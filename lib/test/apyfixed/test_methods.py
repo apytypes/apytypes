@@ -277,6 +277,7 @@ def test_to_float_signed_minimum(bits, frac_bits, array):
     raw = 1 << (bits - 1)
     expected = -(2.0 ** (bits - 1 - frac_bits))
     if array:
+        pytest.importorskip("numpy")
         value = APyFixedArray([raw], bits=bits, frac_bits=frac_bits).to_numpy()[0]
     else:
         value = float(APyFixed(raw, bits=bits, frac_bits=frac_bits))
