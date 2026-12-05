@@ -3,7 +3,7 @@ import math
 
 import pytest
 
-from apytypes import APyCFixed, APyFixed, APyFloat
+from apytypes import APyCFixed, APyFixed, APyFixedArray, APyFloat
 
 
 def test_to_bits():
@@ -268,6 +268,19 @@ def test_to_float():
 def test_to_float_direct_edges():
     assert float(APyFixed(1, bits=64, int_bits=-959)) == 1.1125369292536007e-308
     assert float(APyFixed((1 << 54) - 1, bits=55, int_bits=55)) == float(1 << 54)
+
+
+@pytest.mark.parametrize("bits", [32, 63, 64, 65])
+@pytest.mark.parametrize("frac_bits", [0, 1, 63])
+@pytest.mark.parametrize("array", [False, True])
+def test_to_float_signed_minimum(bits, frac_bits, array):
+    raw = 1 << (bits - 1)
+    expected = -(2.0 ** (bits - 1 - frac_bits))
+    if array:
+        value = APyFixedArray([raw], bits=bits, frac_bits=frac_bits).to_numpy()[0]
+    else:
+        value = float(APyFixed(raw, bits=bits, frac_bits=frac_bits))
+    assert value == expected
 
 
 def test_from_float():

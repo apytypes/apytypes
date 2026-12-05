@@ -1581,7 +1581,8 @@ private:
             }
             sign = std::int64_t(man) < 0;
         }
-        man = std::uint64_t(std::abs(std::int64_t(man)));
+        // Unsigned negation also handles the minimum signed 64-bit value.
+        man = sign ? -man : man;
         unsigned man_leading_zeros = leading_zeros(man);
 
         // Compute the shift amount and exponent value
@@ -1602,7 +1603,7 @@ private:
             man += std::uint64_t(1) << rnd_pow2;
             int pow2 = right_shift_n + 53;
 
-            if (man >= (std::uint64_t(1) << pow2)) {
+            if (pow2 < 64 && man >= (std::uint64_t(1) << pow2)) {
                 exp++;
                 man >>= rnd_pow2;
             } else {
