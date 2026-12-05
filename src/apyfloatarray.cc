@@ -1733,8 +1733,9 @@ APyFloatArray APyFloatArray::_cast(
     const int SPEC_MAN_BITS_DELTA = new_man_bits - man_bits;
     const std::int64_t BIAS_DELTA = std::int64_t(bias) - std::int64_t(new_bias);
 
-    // If longer word lengths, use simpler/faster method
-    if (new_exp_bits >= exp_bits && new_man_bits >= man_bits) {
+    // Use the faster method only if the destination covers the source exponent range.
+    if (new_exp_bits >= exp_bits && new_man_bits >= man_bits && new_bias >= bias
+        && new_bias - bias <= DST_MAX_EXP - SRC_MAX_EXP) {
         for (std::size_t i = 0; i < _data.size(); i++) {
             result._data[i] = array_floating_point_cast_no_quant(
                 _data[i],
