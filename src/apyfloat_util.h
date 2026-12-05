@@ -750,9 +750,9 @@ template <typename QNTZ_FUNC_SIGNATURE>
         const std::int64_t tmp_exp = 1 - BIAS_DELTA;
         const exp_t subn_adjustment = count_trailing_bits(src.man);
         const std::int64_t left_shift_amount = src_spec.man_bits - subn_adjustment;
-        if (tmp_exp < left_shift_amount) {
+        if (tmp_exp <= left_shift_amount) {
             // The result remains subnormal
-            new_man = src.man << tmp_exp;
+            new_man = src.man << (tmp_exp - 1);
             new_exp = 0;
         } else {
             // The result becomes normal
