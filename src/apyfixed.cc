@@ -73,6 +73,14 @@ APyFixed::APyFixed(int bits, int int_bits)
 {
 }
 
+APyFixed::APyFixed(APyFixedSpec spec, std::initializer_list<apy_limb_t> limbs)
+    : _bits { spec.bits }
+    , _int_bits { spec.int_bits }
+    , _data(limbs)
+{
+    APY_ASSERT(limbs.size() == bits_to_limbs(_bits));
+}
+
 template <typename _IT>
 APyFixed::APyFixed(int bits, int int_bits, _IT begin, _IT end)
     : APyFixed(bits, int_bits)
@@ -115,40 +123,39 @@ inline APyFixed APyFixed::_apyfixed_base_add_sub(const APyFixed& rhs) const
     const int res_frac_bits = std::max(rhs_f_bits, f_bits);
     const int res_bits = res_int_bits + res_frac_bits;
 
-    APyFixed result(res_bits, res_int_bits);
     auto lhs_shift_amount = unsigned(res_frac_bits - f_bits);
     auto rhs_shift_amount = unsigned(res_frac_bits - rhs_f_bits);
 
     if (unsigned(res_bits) <= APY_LIMB_SIZE_BITS) {
-        // Result bits fits in a single limb. Use native operation
-        result._data[0] = base_op {}(
+        const auto limb = base_op {}(
             _data[0] << lhs_shift_amount, rhs._data[0] << rhs_shift_amount
         );
-    } else {
-        // Resulting number of bits is more than one limb. Use ripple-carry operation
-        ScratchVector<apy_limb_t, 8> operand(bits_to_limbs(res_bits));
-        _cast_no_quantize_no_overflow(
-            std::begin(_data),
-            std::end(_data),
-            std::begin(result._data),
-            std::end(result._data),
-            lhs_shift_amount
-        );
-        _cast_no_quantize_no_overflow(
-            std::begin(rhs._data),
-            std::end(rhs._data),
-            std::begin(operand),
-            std::end(operand),
-            rhs_shift_amount
-        );
-        ripple_carry_op {}(
-            result._data.data(), // dst
-            result._data.data(), // src1
-            operand.data(),      // src2
-            result.vector_size() // limb vector length
-        );
+        return APyFixed({ res_bits, res_int_bits }, { limb });
     }
 
+    // Multi-limb result: align the operands and use the ripple-carry operation.
+    APyFixed result(res_bits, res_int_bits);
+    ScratchVector<apy_limb_t, 8> operand(bits_to_limbs(res_bits));
+    _cast_no_quantize_no_overflow(
+        std::begin(_data),
+        std::end(_data),
+        std::begin(result._data),
+        std::end(result._data),
+        lhs_shift_amount
+    );
+    _cast_no_quantize_no_overflow(
+        std::begin(rhs._data),
+        std::end(rhs._data),
+        std::begin(operand),
+        std::end(operand),
+        rhs_shift_amount
+    );
+    ripple_carry_op {}(
+        result._data.data(), // dst
+        result._data.data(), // src1
+        operand.data(),      // src2
+        result.vector_size() // limb vector length
+    );
     return result;
 }
 
@@ -167,24 +174,19 @@ APyFixed APyFixed::operator*(const APyFixed& rhs) const
     const int res_int_bits = int_bits() + rhs.int_bits();
     const int res_bits = bits() + rhs.bits();
 
-    // Result fixed-point number
-    APyFixed result(res_bits, res_int_bits);
-
     // Single-limb result specialization
     if (unsigned(res_bits) <= APY_LIMB_SIZE_BITS) {
-        result._data[0] = _data[0] * rhs._data[0];
-        return result; // early exit
+        return APyFixed({ res_bits, res_int_bits }, { _data[0] * rhs._data[0] });
     }
 
     // Both arguments are single limb, result two limbs
     if (unsigned(bits()) <= APY_LIMB_SIZE_BITS
         && unsigned(rhs.bits()) <= APY_LIMB_SIZE_BITS) {
         auto [high, low] = long_signed_mult(_data[0], rhs._data[0]);
-        result._data[1] = high;
-        result._data[0] = low;
-        return result; // early exit
+        return APyFixed({ res_bits, res_int_bits }, { low, high });
     }
 
+    APyFixed result(res_bits, res_int_bits);
     const bool lhs_negative = is_negative();
     const bool rhs_negative = rhs.is_negative();
     const std::size_t lhs_scratch = lhs_negative ? _data.size() : 0;
@@ -218,13 +220,11 @@ APyFixed APyFixed::operator/(const APyFixed& rhs) const
     const int res_int_bits = 1 + int_bits() + rhs.frac_bits();
     const int res_frac_bits = frac_bits() + rhs.int_bits();
     const int res_bits = res_int_bits + res_frac_bits;
-    APyFixed result(res_bits, res_int_bits);
 
     if (unsigned(res_bits) <= APY_LIMB_SIZE_BITS) {
         apy_limb_signed_t numerator = _data[0] << rhs.bits();
         apy_limb_signed_t denominator = rhs._data[0];
-        result._data[0] = numerator / denominator;
-        return result; // early exit
+        return APyFixed({ res_bits, res_int_bits }, { apy_limb_t(numerator / denominator) });
     }
 
 #if (COMPILER_LIMB_SIZE == 64)
@@ -249,9 +249,10 @@ APyFixed APyFixed::operator/(const APyFixed& rhs) const
 
         numerator <<= rhs.bits();
         auto tmp_res = numerator / denominator;
-        result._data[0] = apy_limb_t(tmp_res);
-        result._data[1] = apy_limb_t(tmp_res >> APY_LIMB_SIZE_BITS);
-        return result;
+        return APyFixed(
+            { res_bits, res_int_bits },
+            { apy_limb_t(tmp_res), apy_limb_t(tmp_res >> APY_LIMB_SIZE_BITS) }
+        );
     }
 #endif
 #endif
@@ -277,9 +278,10 @@ APyFixed APyFixed::operator/(const APyFixed& rhs) const
 
         numerator <<= rhs.bits();
         auto tmp_res = numerator / denominator;
-        result._data[0] = apy_limb_t(tmp_res);
-        result._data[1] = apy_limb_t(tmp_res >> APY_LIMB_SIZE_BITS);
-        return result;
+        return APyFixed(
+            { res_bits, res_int_bits },
+            { apy_limb_t(tmp_res), apy_limb_t(tmp_res >> APY_LIMB_SIZE_BITS) }
+        );
     }
 #endif
 
@@ -290,6 +292,7 @@ APyFixed APyFixed::operator/(const APyFixed& rhs) const
     ScratchVector<apy_limb_t, 16> scratch(scratch_size);
 
     // Perform generic division (negation handled internally)
+    APyFixed result(res_bits, res_int_bits);
     fixed_point_division_generic(
         std::begin(result._data),
         std::begin(_data),
@@ -496,16 +499,15 @@ bool APyFixed::operator>(const double rhs) const
 APyFixed APyFixed::operator-() const
 {
     const int res_bits = _bits + 1;
-    APyFixed result(res_bits, _int_bits + 1);
     if (unsigned(res_bits) <= APY_LIMB_SIZE_BITS) {
-        // Result bits fits in a single limb. Use native negation
-        result._data[0] = -_data[0];
-    } else {
-        const bool was_zero
-            = limb_vector_negate(_data.cbegin(), _data.cend(), result._data.begin());
-        if (result.vector_size() > vector_size()) {
-            result._data.back() = (is_negative() || was_zero) ? 0 : ~apy_limb_t(0);
-        }
+        return APyFixed({ res_bits, _int_bits + 1 }, { -_data[0] });
+    }
+
+    APyFixed result(res_bits, _int_bits + 1);
+    const bool was_zero
+        = limb_vector_negate(_data.cbegin(), _data.cend(), result._data.begin());
+    if (result.vector_size() > vector_size()) {
+        result._data.back() = (is_negative() || was_zero) ? 0 : ~apy_limb_t(0);
     }
     return result;
 }
@@ -520,12 +522,13 @@ APyFixed APyFixed::operator~() const
 APyFixed APyFixed::abs() const
 {
     const int res_bits = _bits + 1;
-    APyFixed result(res_bits, _int_bits + 1);
     if (unsigned(res_bits) <= APY_LIMB_SIZE_BITS) {
-        result._data[0] = std::abs(apy_limb_signed_t(_data[0]));
-    } else {
-        limb_vector_abs(_data.begin(), _data.end(), result._data.begin());
+        const auto magnitude = std::abs(apy_limb_signed_t(_data[0]));
+        return APyFixed({ res_bits, _int_bits + 1 }, { apy_limb_t(magnitude) });
     }
+
+    APyFixed result(res_bits, _int_bits + 1);
+    limb_vector_abs(_data.begin(), _data.end(), result._data.begin());
     return result;
 }
 
