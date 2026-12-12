@@ -109,6 +109,16 @@ def test_float_matrix_creation_200(benchmark) -> None:
     benchmark(APyFloatArray.from_float, a, 4, 7)
 
 
+def test_float_list_creation_40000(benchmark) -> None:
+    values = np.random.rand(40_000).tolist()
+    benchmark(APyFloatArray.from_float, values, 4, 7)
+
+
+def test_float_nested_list_creation_200(benchmark) -> None:
+    rows = np.random.rand(200, 200).tolist()
+    benchmark(APyFloatArray.from_float, rows, 4, 7)
+
+
 def test_float_matrix_to_numpy_20(benchmark) -> None:
     a = APyFloatArray.from_float(np.random.rand(20, 20) - 0.5, 4, 7)
 

@@ -1320,6 +1320,85 @@ void APyFloatArray::python_unpickle(
     new (apyfloatarray) APyFloatArray(fp_res);
 }
 
+namespace {
+
+// The first branch establishes the rank and extents. Every sibling is checked
+// against that shape while its values are appended in row-major order.
+void append_float_sequence(
+    nb::handle sequence,
+    const APyFloatSpec& spec,
+    std::vector<APyFloatData>& data,
+    std::vector<std::size_t>& shape,
+    std::size_t depth,
+    bool infer_shape
+)
+{
+    auto ragged = [] {
+        return std::domain_error(
+            "APyFloatArray.from_float: inhomogeneous sequence shape"
+        );
+    };
+
+    if (infer_shape) {
+        shape.push_back(0);
+    } else if (depth == shape.size()) {
+        throw ragged();
+    }
+
+    if (Py_EnterRecursiveCall(" while traversing APyFloatArray input")) {
+        throw nb::python_error();
+    }
+    struct RecursionGuard {
+        ~RecursionGuard() { Py_LeaveRecursiveCall(); }
+    } guard;
+
+    const auto [exp_bits, man_bits, bias] = spec;
+    std::size_t count = 0;
+    for (nb::handle item : sequence) {
+        ++count;
+        APyFloatData value;
+        if (nb::isinstance<nb::float_>(item)) {
+            floating_point_from_double(PyFloat_AsDouble(item.ptr()), spec, value);
+        } else if (nb::isinstance<nb::int_>(item)) {
+            const auto num = nb::borrow<nb::int_>(item);
+            value = APyFloat::from_integer(num, exp_bits, man_bits, bias).get_data();
+        } else if (nb::isinstance<APyFixed>(item)) {
+            const auto& num = nb::cast<const APyFixed&>(item);
+            value = APyFloat::from_fixed(num, exp_bits, man_bits, bias).get_data();
+        } else if (nb::isinstance<APyFloat>(item)) {
+            const auto& num = nb::cast<const APyFloat&>(item);
+            value = num.cast(exp_bits, man_bits, bias, QuantizationMode::RND_CONV)
+                        .get_data();
+        } else if (is_iterable_and_exclude<nb::str, nb::set, nb::dict>(item)) {
+            append_float_sequence(
+                item, spec, data, shape, depth + 1, infer_shape && count == 1
+            );
+            continue;
+        } else {
+            throw nb::type_error(
+                fmt::format(
+                    "APyFloatArray.from_float: unexpected type when traversing "
+                    "iterable sequence: {}",
+                    nb::repr(item.type()).c_str()
+                )
+                    .c_str()
+            );
+        }
+        if (depth + 1 != shape.size()) {
+            throw ragged();
+        }
+        data.push_back(value);
+    }
+
+    if (infer_shape) {
+        shape[depth] = count;
+    } else if (shape[depth] != count) {
+        throw ragged();
+    }
+}
+
+} // namespace
+
 APyFloatArray APyFloatArray::from_numbers(
     const nb::typed<nb::iterable, nb::any>& number_seq,
     int exp_bits,
@@ -1336,41 +1415,13 @@ APyFloatArray APyFloatArray::from_numbers(
     check_exponent_format(exp_bits, "APyFloatArray.from_float");
     check_mantissa_format(man_bits, "APyFloatArray.from_float");
 
-    APyFloatArray result(
-        python_iterable_extract_shape<false, nb::float_, nb::int_, APyFixed, APyFloat>(
-            number_seq, "APyFloatArray.from_float"
-        ),
-        exp_bits,
-        man_bits,
-        bias
-    );
-
-    const auto py_objs = python_iterable_walk<nb::float_, nb::int_, APyFixed, APyFloat>(
-        number_seq, "APyFloatArray.from_float"
-    );
-
-    for (std::size_t i = 0; i < result._data.size(); i++) {
-        if (nb::isinstance<nb::float_>(py_objs[i])) {
-            double val = static_cast<double>(nb::cast<nb::float_>(py_objs[i]));
-            auto&& fp = APyFloat::from_double(val, exp_bits, man_bits, result.bias);
-            result._data[i] = fp.get_data();
-        } else if (nb::isinstance<nb::int_>(py_objs[i])) {
-            auto&& obj = nb::cast<nb::int_>(py_objs[i]);
-            auto&& fp = APyFloat::from_integer(obj, exp_bits, man_bits, result.bias);
-            result._data[i] = fp.get_data();
-        } else if (nb::isinstance<APyFixed>(py_objs[i])) {
-            auto&& fx = nb::cast<APyFixed>(py_objs[i]);
-            auto&& fp = APyFloat::from_fixed(fx, exp_bits, man_bits, bias);
-            result._data[i] = fp.get_data();
-        } else if (nb::isinstance<APyFloat>(py_objs[i])) {
-            auto&& obj = nb::cast<APyFloat>(py_objs[i]);
-            auto&& fp = obj.cast(exp_bits, man_bits, bias, QuantizationMode::RND_CONV);
-            result._data[i] = fp.get_data();
-        } else {
-            APYTYPES_UNREACHABLE();
-        }
-    }
-    return result;
+    const APyFloatSpec spec { std::uint8_t(exp_bits),
+                              std::uint8_t(man_bits),
+                              bias ? *bias : ieee_bias(exp_bits) };
+    std::vector<std::size_t> shape;
+    vector_type data;
+    append_float_sequence(number_seq, spec, data, shape, 0, true);
+    return APyFloatArray(shape, spec, std::move(data));
 }
 
 APyFloatArray APyFloatArray::from_array(
@@ -1402,23 +1453,16 @@ APyFloatArray APyFloatArray::from_array(
 
 void APyFloatArray::_set_values_from_ndarray(const nb::ndarray<nb::c_contig>& ndarray)
 {
-    // Double value used for converting.
-    APyFloat double_caster(11, 52, 1023);
+    const APyFloatSpec dst = spec();
 
 #define CHECK_AND_SET_VALUES_FROM_NPTYPE(__TYPE__)                                     \
     do {                                                                               \
         if (ndarray.dtype() == nb::dtype<__TYPE__>()) {                                \
-            auto ndarray_view = ndarray.view<__TYPE__, nb::ndim<1>>();                 \
-            for (std::size_t i = 0; i < ndarray.size(); i++) {                         \
-                double value = static_cast<double>(ndarray_view.data()[i]);            \
-                double_caster.set_data(                                                \
-                    { sign_of_double(value),                                           \
-                      exp_t(exp_of_double(value)),                                     \
-                      man_of_double(value) }                                           \
+            const auto* src = static_cast<const __TYPE__*>(ndarray.data());            \
+            for (std::size_t i = 0; i < _nitems; i++) {                                \
+                floating_point_from_double(                                            \
+                    static_cast<double>(src[i]), dst, _data[i]                         \
                 );                                                                     \
-                APyFloat fp                                                            \
-                    = double_caster.cast_from_double(exp_bits, man_bits, bias);        \
-                _data[i] = fp.get_data();                                              \
             }                                                                          \
             return; /* Conversion completed, exit function */                          \
         }                                                                              \

@@ -60,6 +60,16 @@ public:
     );
 
 private:
+    APyFloatArray(
+        const std::vector<std::size_t>& shape, APyFloatSpec spec, vector_type&& data
+    )
+        : APyArray(shape, 1, std::move(data))
+        , exp_bits(spec.exp_bits)
+        , man_bits(spec.man_bits)
+        , bias(spec.bias)
+    {
+    }
+
     //! Default constructor (not available)
     APyFloatArray() = delete;
 
