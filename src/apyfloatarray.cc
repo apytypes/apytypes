@@ -256,9 +256,17 @@ APyFloatArray APyFloatArray::operator*(const APyFloatArray& rhs) const
     const QuantizationMode& qntz = get_float_quantization_mode();
     APyFloatArray res(_shape, res_exp_bits, res_man_bits, res_bias);
 
-    // Perform multiplication
-    auto mul = FloatingPointMultiplier<>(spec(), rhs.spec(), res.spec(), qntz);
-    mul(_data.data(), rhs._data.data(), res._data.data(), _nitems);
+    if (unsigned(man_bits + rhs.man_bits) <= _MAN_LIMIT_BITS) {
+        const _FloatingPointMultiplierShort mul(spec(), rhs.spec(), res.spec(), qntz);
+        dispatch_quantization_mode(qntz, [&](auto mode) {
+            mul.multiply_array<decltype(mode)::value>(
+                _data.data(), rhs._data.data(), res._data.data(), _nitems
+            );
+        });
+    } else {
+        auto mul = FloatingPointMultiplier<>(spec(), rhs.spec(), res.spec(), qntz);
+        mul(_data.data(), rhs._data.data(), res._data.data(), _nitems);
+    }
 
     return res;
 }
