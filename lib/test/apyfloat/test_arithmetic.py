@@ -1173,6 +1173,21 @@ def test_div_special_cases(
 
 
 @pytest.mark.float_div
+@pytest.mark.parametrize(
+    "numerator_bits,denominator_bits", [(32, 31), (33, 31), (61, 2)]
+)
+def test_div_scaled_numerator_word_boundary(numerator_bits: int, denominator_bits: int):
+    # The scaled numerator occupies 64 bits, or 65 in the fallback case.
+    # Pick x one ulp below y so the quotient must be normalized to just below 1.
+    y = APyFloat(0, 7, (1 << denominator_bits) - 1, 4, denominator_bits)
+    x_man = (y.man << (numerator_bits - denominator_bits)) - 1
+    x = APyFloat(0, 7, x_man, 4, numerator_bits)
+    assert (x / y).is_identical(
+        APyFloat(0, 6, (1 << numerator_bits) - 1, 4, numerator_bits)
+    )
+
+
+@pytest.mark.float_div
 @pytest.mark.parametrize("apyfloat", [APyFloat, APyCFloat])
 def test_div_with_one(apyfloat: type[APyCFloat]):
     """Test division with one."""
