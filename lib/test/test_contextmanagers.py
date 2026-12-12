@@ -1,6 +1,7 @@
 import pytest
 
 from apytypes import (
+    APyCFixedArray,
     APyFixed,
     APyFixedAccumulatorContext,
     APyFixedArray,
@@ -212,6 +213,31 @@ class TestFxCastContext:
             assert (_ := a.cast(int_bits=3, frac_bits=0)).is_identical(
                 APyFixedArray([3], int_bits=3, frac_bits=0)
             )
+
+    @pytest.mark.parametrize(
+        ("mode", "expected"),
+        [
+            (QuantizationMode.TRN_INF, [2 - 1j, -2 + 3j]),
+            (QuantizationMode.TRN_ZERO, [1 - 1j, -2 + 2j]),
+        ],
+    )
+    def test_complex_array_cast_quantization_context(self, mode, expected):
+        a = APyCFixedArray.from_complex(
+            [1.25 - 1.75j, -2.5 + 2.5j], int_bits=3, frac_bits=2
+        )
+        rounded = APyCFixedArray.from_complex(expected, int_bits=3, frac_bits=0)
+        truncated = APyCFixedArray.from_complex(
+            [1 - 2j, -3 + 2j], int_bits=3, frac_bits=0
+        )
+
+        with APyFixedCastContext(quantization=mode):
+            assert a.cast(frac_bits=0).is_identical(rounded)
+            assert a.cast(frac_bits=0, quantization=QuantizationMode.TRN).is_identical(
+                truncated
+            )
+            assert a.cast(frac_bits=0).is_identical(rounded)
+
+        assert a.cast(frac_bits=0).is_identical(truncated)
 
     def test_cast_context_default_stoch_seed(self):
         seed = get_fixed_quantization_seed()

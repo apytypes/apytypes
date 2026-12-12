@@ -195,6 +195,22 @@ def test_c_striding():
     )
 
 
+def test_from_fixed_without_intermediate_double_rounding():
+    # 1.125 + 2**-65 rounds to 1.25 with two mantissa bits. A binary64
+    # intermediate would lose the low bit and round the resulting tie to 1.0.
+    above_midpoint = (9 << 62) + 1
+    real = APyFixed(above_midpoint, int_bits=2, frac_bits=65)
+    cplx = APyCFixed((-above_midpoint, above_midpoint), int_bits=2, frac_bits=65)
+
+    assert APyCFloatArray.from_complex(
+        [real, cplx], exp_bits=5, man_bits=2, bias=10
+    ).is_identical(
+        APyCFloatArray.from_complex(
+            [1.25, -1.25 + 1.25j], exp_bits=5, man_bits=2, bias=10
+        )
+    )
+
+
 def test_from_complex():
     fx = APyFixed.from_float(-1.25, int_bits=10, frac_bits=5)
     cfx = APyCFixed.from_complex(-2.0 + 3.5j, int_bits=7, frac_bits=3)
