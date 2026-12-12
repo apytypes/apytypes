@@ -45,6 +45,7 @@ docs = [
     "docutils",
     "numpy>=2",
     "scipy",
+    "pychop",
     "cocotb>=2",
 ]
 test = ["numpy>=2", "pytest>=8.2"]
@@ -59,6 +60,7 @@ comparison = [
     "numfi>=0.5",
     "numpy>=2",
     "matplotlib>=3.7",
+    "verifloat",
 ]
 
 [build-system]
@@ -75,6 +77,7 @@ parentdir_prefix_version = "apytypes-"
 fallback_version = "0.0+UNKNOWN"
 
 [tool.pytest.ini_options]
+addopts = ["--durations=10", "--durations-min=0"]
 markers = [
     "float_neg : custom marker for grouping tests for floating-point negation",
     "float_add : custom marker for grouping tests for floating-point addition",
