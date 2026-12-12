@@ -3392,26 +3392,22 @@ APyCFixedArray::rmatmul(const APyFixedArray& lhs) const
             );
             ComplexRealFixedPointInnerProduct* inner_product_ptr = &inner_product;
 
-            const std::size_t limbs_per_col = 2 * bits_to_limbs(_bits) * _shape[0];
-            std::vector<apy_limb_t> cache_col(n_threads * limbs_per_col);
+            std::vector<apy_limb_t> cache_col(
+                res_cols > 1 ? n_threads * N * _itemsize : 0
+            );
 
             auto matmul_task = [&](std::size_t x) {
                 const std::size_t thread_i = ThisThread::get_index().value_or(0);
-                const auto current_col
-                    = std::begin(cache_col) + thread_i * limbs_per_col;
+                const auto current_col = matmul_rhs_column(
+                    _data.begin(),
+                    cache_col.begin(),
+                    x,
+                    N,
+                    res_cols,
+                    _itemsize,
+                    thread_i
+                );
                 auto&& current_inner_product = inner_product_ptr[thread_i];
-
-                if (_ndim > 1) {
-                    for (std::size_t row = 0; row < _shape[0]; row++) {
-                        std::copy_n(
-                            _data.begin() + (x + row * res_cols) * _itemsize,
-                            _itemsize,
-                            current_col + row * _itemsize
-                        );
-                    }
-                } else {
-                    std::copy_n(_data.begin(), _data.size(), current_col);
-                }
 
                 for (std::size_t row = 0; row < M; row++) {
                     current_inner_product(
@@ -3455,19 +3451,14 @@ APyCFixedArray::rmatmul(const APyFixedArray& lhs) const
             ComplexRealFixedPointInnerProduct inner_product(
                 spec(), lhs.spec(), res.spec(), mode
             );
-            std::vector<apy_limb_t> current_col(2 * bits_to_limbs(_bits) * _shape[0]);
+            std::vector<apy_limb_t> cache_col(res_cols > 1 ? N * _itemsize : 0);
 
             for (std::size_t x = 0; x < res_cols; x++) {
-                VECTORIZE_LOOP
-                for (std::size_t row = 0; row < _shape[0]; row++) {
-                    std::copy_n(
-                        _data.begin() + (x + row * res_cols) * _itemsize,
-                        _itemsize,
-                        std::begin(current_col) + row * _itemsize
-                    );
-                }
+                const auto current_col = matmul_rhs_column(
+                    _data.begin(), cache_col.begin(), x, N, res_cols, _itemsize, 0
+                );
                 inner_product(
-                    std::begin(current_col),
+                    current_col,
                     lhs._data.begin(),
                     res._data.begin() + x * res._itemsize,
                     N
@@ -3698,25 +3689,21 @@ APyCFixedArray APyCFixedArray::checked_2d_matmul(
     ComplexFixedPointInnerProduct* inner_product_ptr = &inner_product;
 
     // RHS column cache
-    const std::size_t limbs_per_col = 2 * bits_to_limbs(rhs._bits) * rhs._shape[0];
-    std::vector<apy_limb_t> cache_col(n_threads * limbs_per_col);
+    std::vector<apy_limb_t> cache_col(res_cols > 1 ? n_threads * N * rhs._itemsize : 0);
 
     // The matmul task
     auto matmul_task = [&](std::size_t x) {
         const std::size_t thread_i = ThisThread::get_index().value_or(0);
-        const auto current_col = std::begin(cache_col) + thread_i * limbs_per_col;
+        const auto current_col = matmul_rhs_column(
+            rhs._data.begin(),
+            cache_col.begin(),
+            x,
+            N,
+            res_cols,
+            rhs._itemsize,
+            thread_i
+        );
         auto&& inner_product = inner_product_ptr[thread_i];
-
-        // Copy column from `rhs` and use as the current working column. As reading
-        // columns from `rhs` is cache-inefficient, we like to do this only once for
-        // each element in the resulting matrix.
-        for (std::size_t row = 0; row < rhs._shape[0]; row++) {
-            std::copy_n(
-                rhs._data.begin() + (x + row * res_cols) * rhs._itemsize,
-                rhs._itemsize,
-                current_col + row * rhs._itemsize
-            );
-        }
 
         // dst = A x b
         inner_product(
@@ -3775,21 +3762,20 @@ APyCFixedArray APyCFixedArray::checked_2d_matmul(
     );
     ComplexRealFixedPointInnerProduct* inner_product_ptr = &inner_product;
 
-    const std::size_t limbs_per_col = rhs._shape[0] * bits_to_limbs(rhs.bits());
-    std::vector<apy_limb_t> cache_col(n_threads * limbs_per_col);
+    std::vector<apy_limb_t> cache_col(res_cols > 1 ? n_threads * N * rhs._itemsize : 0);
 
     auto matmul_task = [&](std::size_t x) {
         const std::size_t thread_i = ThisThread::get_index().value_or(0);
-        const auto current_col = std::begin(cache_col) + thread_i * limbs_per_col;
+        const auto current_col = matmul_rhs_column(
+            rhs._data.begin(),
+            cache_col.begin(),
+            x,
+            N,
+            res_cols,
+            rhs._itemsize,
+            thread_i
+        );
         auto&& current_inner_product = inner_product_ptr[thread_i];
-
-        for (std::size_t row = 0; row < rhs._shape[0]; row++) {
-            std::copy_n(
-                rhs._data.begin() + (x + row * res_cols) * rhs._itemsize,
-                rhs._itemsize,
-                current_col + row * rhs._itemsize
-            );
-        }
 
         current_inner_product(
             std::begin(_data),                         // src1, A: [M x N]

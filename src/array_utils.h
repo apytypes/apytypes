@@ -10,10 +10,36 @@
 #include <nanobind/stl/variant.h>
 namespace nb = nanobind;
 
+#include <algorithm>
 #include <cstddef>
 #include <unordered_set>
 #include <variant>
 #include <vector>
+
+//! A vector or single-column matrix is already contiguous. Pack only strided columns.
+template <typename SrcIt, typename CacheIt>
+SrcIt matmul_rhs_column(
+    SrcIt rhs,
+    CacheIt cache,
+    std::size_t col,
+    std::size_t rows,
+    std::size_t cols,
+    std::size_t itemsize,
+    std::size_t worker
+)
+{
+    if (cols == 1 || rows == 0) {
+        return rhs;
+    }
+
+    auto packed = cache + worker * rows * itemsize;
+    for (std::size_t row = 0; row < rows; ++row) {
+        std::copy_n(
+            rhs + (row * cols + col) * itemsize, itemsize, packed + row * itemsize
+        );
+    }
+    return packed;
+}
 
 //! Typed Python tuple, used as key when slicing an APyTypes array using a `tuple`.
 //! Python signature: `tuple[int | slice | types.EllipsisType, ...]`

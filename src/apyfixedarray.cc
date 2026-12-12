@@ -2531,25 +2531,21 @@ APyFixedArray APyFixedArray::_checked_2d_matmul(
     FixedPointInnerProduct* inner_product_ptr = &inner_product;
 
     // RHS column cache
-    const std::size_t limbs_per_col = rhs._shape[0] * bits_to_limbs(rhs._bits);
-    std::vector<apy_limb_t> cache_col(n_threads * limbs_per_col);
+    std::vector<apy_limb_t> cache_col(res_cols > 1 ? n_threads * N * rhs._itemsize : 0);
 
     // The matmul task
     auto matmul_task = [&](std::size_t x) {
         const std::size_t thread_i = ThisThread::get_index().value_or(0);
-        const auto current_col = std::begin(cache_col) + thread_i * limbs_per_col;
+        const auto current_col = matmul_rhs_column(
+            rhs._data.begin(),
+            cache_col.begin(),
+            x,
+            N,
+            res_cols,
+            rhs._itemsize,
+            thread_i
+        );
         auto&& inner_product = inner_product_ptr[thread_i];
-
-        // Copy column from `rhs` and use as the current working column. As reading
-        // columns from `rhs` is cache-inefficient, we like to do this only once for
-        // each element in the resulting matrix.
-        for (std::size_t row = 0; row < rhs._shape[0]; row++) {
-            std::copy_n(
-                rhs._data.begin() + (x + row * res_cols) * rhs._itemsize,
-                rhs._itemsize,
-                current_col + row * rhs._itemsize
-            );
-        }
 
         // dst = A x b
         inner_product(
