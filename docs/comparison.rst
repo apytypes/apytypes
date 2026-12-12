@@ -17,7 +17,9 @@ Comparison matrix
       - `numfi <https://github.com/ZZZZzzzzac/numfi>`_
       - `pychop <https://github.com/inEXASCALE/pychop>`_
       - `pyfixp <https://github.com/chipmuenk/pyfixp>`_
+      - `pyfxp <https://github.com/ericsmacedo/pyfxp>`_
       - `spfpm <https://github.com/rwpenney/spfpm>`_
+      - `VeriFloat <https://github.com/yeoshuyi/VeriFloat>`_
     * - Custom fixed-point formats
       - Yes
       - Yes
@@ -25,6 +27,8 @@ Comparison matrix
       - Yes
       - Yes
       - Yes [#numfifootnote]_
+      - Yes
+      - Yes
       - Yes
       - Yes
       - Yes
@@ -38,6 +42,8 @@ Comparison matrix
       - Yes
       - No
       - No
+      - No
+      - Yes
     * - Maximum word length [#wlfootnote]_
       - None
       - 53/None [#enclfixfootnote]_
@@ -47,6 +53,8 @@ Comparison matrix
       - 64 [#numfifootnote]_
       - 53 [#pychopfootnote]_
       - 53 [#pyfixpfootnote]_
+      - 53 [#pyfxpfootnote]_ (64 claimed)
+      - None
       - None
     * - Resizing of fixed-point results
       - Yes
@@ -57,7 +65,9 @@ Comparison matrix
       - Yes [#numfifootnote]_
       - Yes [#pychopfootnote]_
       - Yes [#pyfixpfootnote]_
+      - Yes [#pyfxpfootnote]_
       - No
+      - Yes
     * - Arrays
       - Yes
       - Yes
@@ -67,6 +77,8 @@ Comparison matrix
       - Yes
       - Yes [#pychopfootnote]_
       - Yes [#pyfixpfootnote]_
+      - Yes [#pyfxpfootnote]_
+      - No
       - No
     * - Matrix multiplication (``@``)
       - Yes
@@ -77,6 +89,8 @@ Comparison matrix
       - No
       - Yes [#pychopfootnote]_
       - Yes [#pyfixpfootnote]_
+      - Yes [#pyfxpfootnote]_
+      - N/A
       - N/A
     * - Written in
       - C++/Python
@@ -87,7 +101,9 @@ Comparison matrix
       - Python
       - Python [#pychopfootnote]_
       - Python [#pyfixpfootnote]_
+      - Python [#pyfxpfootnote]_
       - Python
+      - C++/Python
 
 .. rubric:: Footnotes
 
@@ -95,6 +111,7 @@ Comparison matrix
 .. [#numfifootnote] ``numfi`` is limited to 64 total bits (including results of e.g. multiplication).
 .. [#pychopfootnote] ``pychop`` is essentially a package to simply quantize floating-point NumPy, PyTorch, and JAX-arrays to a corresponding fixed-point or floating-point representation. Computation still happens at the precision of the underlying array.
 .. [#pyfixpfootnote] ``pyfixp`` is essentially a package to simply quantize floating-point NumPy-arrays with doubles to a corresponding fixed-point representation. Computation still happens at the precision of the underlying array.
+.. [#pyfxpfootnote] ``pyfxp`` is essentially a package to simply quantize floating-point NumPy-arrays with doubles to a corresponding fixed-point representation. Computation still happens at the precision of the underlying array.
 .. [#fpbinaryfootnote] ``fpbinary`` provides a helper function to convert an array to a list with fixed-point numbers.
 .. [#wlfootnote] Word length counts all integer bits (including the sign bit) plus all fractional bits. The precision limit applies to intermediate results as well. A binary64 product is exact for two signed 27-bit operands, but can lose a bit for two signed 28-bit operands; see `The issue with using double for storing fixed-point numbers`_.
 
@@ -110,6 +127,7 @@ Comparison matrix
       - `PyChop <https://github.com/inEXASCALE/pychop>`_
       - `PyMPF <https://github.com/florianschanda/PyMPF>`_
       - `gfloat <https://github.com/graphcore-research/gfloat>`_
+      - `VeriFloat <https://github.com/yeoshuyi/VeriFloat>`_
     * - Custom fixed-point formats
       - Yes
       - No
@@ -118,6 +136,7 @@ Comparison matrix
       - Yes [#pychopfootnotefp]_
       - No
       - No
+      - Yes
     * - Custom floating-point formats
       - Yes
       - Yes
@@ -126,12 +145,14 @@ Comparison matrix
       - Yes [#pychopfootnotefp]_
       - Yes
       - Yes [#gfloatfootnote]_
+      - Yes
     * - Binary representation of number [#binaryfootnote]_
       - Yes
       - No
       - No
       - No
       - No
+      - Yes
       - Yes
       - Yes
     * - Maximum wordlength
@@ -142,6 +163,7 @@ Comparison matrix
       - Yes [#pychopfootnotefp]_
       - 18 bits for exponent, none for mantissa
       - Yes [#gfloatfootnote]_
+      - 60 bits for exponent, :math:`2^{24}` for mantissa
     * - Stochastic rounding
       - Yes
       - No
@@ -150,6 +172,7 @@ Comparison matrix
       - Yes
       - No
       - Yes [#gfloatfootnote]_
+      - Yes
     * - Arrays
       - Yes
       - No
@@ -158,6 +181,7 @@ Comparison matrix
       - Yes [#pychopfootnotefp]_
       - No
       - Yes [#gfloatfootnote]_
+      - Yes
     * - Matrix multiplication (``@``)
       - Yes
       - N/A
@@ -166,6 +190,7 @@ Comparison matrix
       - Yes [#pychopfootnotefp]_
       - N/A
       - Yes [#gfloatfootnote]_
+      - Yes
     * - Written in
       - C++/Python
       - C/Python
@@ -174,6 +199,7 @@ Comparison matrix
       - Python [#pychopfootnotefp]_
       - Python
       - Python [#gfloatfootnote]_
+      - C++/Python
 
 .. rubric:: Footnotes
 
@@ -248,6 +274,12 @@ output midpoint; an ambiguous tie puts quotients from *both* sides there.
 
 See :doc:`examples/binary64_fixed_point` for the worked examples, rounding
 modes, and a comparison of APyTypes with PyChop on NumPy binary64 results.
+
+For an inner product of signed 8-bit inputs with seven fractional bits,
+**1,024 terms** are guaranteed exact with single-precision accumulation;
+**1,025 terms** can already lose a product LSB. See
+:doc:`examples/single_precision_inner_product` for the bound and a comparison
+with PyChop using binary32 storage and accumulation.
 
 Performance comparison
 ----------------------
