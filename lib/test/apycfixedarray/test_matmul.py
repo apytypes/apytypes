@@ -1,3 +1,5 @@
+import sys
+
 import pytest
 
 from apytypes import (
@@ -7,7 +9,9 @@ from apytypes import (
     APyFixedArray,
     QuantizationMode,
     fx,
+    n_threads,
     outer,
+    reset_thread_pool,
 )
 
 
@@ -162,6 +166,33 @@ def test_mixed_matrix_multiplication_real_complex_and_complex_real():
             frac_bits=0,
         )
     )
+
+
+@pytest.mark.skipif(sys.platform == "emscripten", reason="Thread pool unavailable")
+@pytest.mark.parametrize(
+    ("lhs_complex", "rhs_complex"), [(True, False), (False, True), (True, True)]
+)
+def test_threaded_matmul_accumulator_context(lhs_complex, rhs_complex):
+    # 16**3 MACs exceed the complex fixed-point thread-pool threshold of 2500.
+    values = [
+        [complex((row % 5 - 2) / 2, (col % 7 - 3) / 2) for col in range(16)]
+        for row in range(16)
+    ]
+    matrix = APyCFixedArray.from_complex(values, int_bits=3, frac_bits=1)
+    lhs = matrix if lhs_complex else matrix.real
+    rhs = matrix.T if rhs_complex else matrix.T.real
+
+    original_threads = n_threads()
+    try:
+        with APyFixedAccumulatorContext(
+            int_bits=8, frac_bits=0, quantization=QuantizationMode.TRN_INF
+        ):
+            reset_thread_pool(1)
+            serial = lhs @ rhs
+            reset_thread_pool(2)
+            assert (lhs @ rhs).is_identical(serial)
+    finally:
+        reset_thread_pool(original_threads)
 
 
 def _python_matrix_product(lhs, rhs):
@@ -616,6 +647,21 @@ def test_complex_real_matrix_multiplication():
         _ = b @ a
 
 
+def test_complex_vector_real_matrix_accumulator_context():
+    vector = APyCFixedArray.from_complex(
+        [0.5 - 0.5j, 1 + 0.5j], int_bits=2, frac_bits=1
+    )
+    matrix = APyFixedArray.from_float([[1, 0, -1], [1, -1, 1]], int_bits=2, frac_bits=0)
+
+    # Round each product toward positive infinity before summing each column.
+    with APyFixedAccumulatorContext(
+        int_bits=3, frac_bits=0, quantization=QuantizationMode.TRN_INF
+    ):
+        assert (vector @ matrix).is_identical(
+            APyCFixedArray.from_complex([2 + 1j, -1, 1 + 2j], int_bits=3, frac_bits=0)
+        )
+
+
 def test_complex_real_matrix_vector_multiplication():
     a = APyCFixedArray.from_complex(
         [
@@ -671,6 +717,20 @@ def test_real_complex_matrix_multiplication():
     )
     with pytest.raises(ValueError, match=r"APyCFixedArray\.__matmul__: input shape"):
         _ = b @ a
+
+
+def test_real_vector_complex_matrix_accumulator_context():
+    vector = APyFixedArray.from_float([1, -1], int_bits=2, frac_bits=0)
+    matrix = APyCFixedArray.from_complex(
+        [[0.5 - 0.5j, 1, 1.5j], [0.5 - 0.5j, 0.5j, -1]], int_bits=2, frac_bits=1
+    )
+
+    with APyFixedAccumulatorContext(
+        int_bits=3, frac_bits=0, quantization=QuantizationMode.TRN_INF
+    ):
+        assert (vector @ matrix).is_identical(
+            APyCFixedArray.from_complex([1 + 1j, 1, 1 + 2j], int_bits=3, frac_bits=0)
+        )
 
 
 def test_real_complex_matrix_vector_multiplication():
