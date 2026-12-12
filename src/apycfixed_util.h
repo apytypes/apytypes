@@ -485,7 +485,9 @@ struct ComplexRealFixedPointInnerProduct {
             APY_ASSERT(acc_mode->bits == dst_spec.bits);
             APY_ASSERT(acc_mode->int_bits == dst_spec.int_bits);
             product_bits = src1_spec.bits + src2_spec.bits;
-            product_int_bits = src1_spec.int_bits + src2_spec.int_bits;
+            const int product_int_bits = src1_spec.int_bits + src2_spec.int_bits;
+            product_left_shift = (dst_spec.bits - dst_spec.int_bits)
+                - (product_bits - product_int_bits);
             f = &F::inner_product</*is_acc_context=*/true>;
         } else {
             f = &F::inner_product</*is_acc_context=*/false>;
@@ -592,23 +594,21 @@ private:
                 );
 
                 if constexpr (is_acc_context) {
-                    quantize(
+                    quantize_precomputed_shift(
                         std::begin(product) + 0 * product_limbs,
                         std::begin(product) + 1 * product_limbs,
                         product_bits,
-                        product_int_bits,
-                        acc_mode->bits,
-                        acc_mode->int_bits,
-                        acc_mode->quantization
+                        product_left_shift,
+                        acc_mode->quantization,
+                        rnd64_fx
                     );
-                    quantize(
+                    quantize_precomputed_shift(
                         std::begin(product) + 1 * product_limbs,
                         std::begin(product) + 2 * product_limbs,
                         product_bits,
-                        product_int_bits,
-                        acc_mode->bits,
-                        acc_mode->int_bits,
-                        acc_mode->quantization
+                        product_left_shift,
+                        acc_mode->quantization,
+                        rnd64_fx
                     );
                     overflow(
                         std::begin(product) + 0 * product_limbs,
@@ -646,7 +646,7 @@ private:
 
     std::size_t src1_limbs, src2_limbs, dst_limbs, product_limbs;
     std::optional<APyFixedAccumulatorOption> acc_mode;
-    int product_bits, product_int_bits;
+    int product_bits, product_left_shift;
     mutable ScratchVector<apy_limb_t, 8> op1_abs;
     mutable ScratchVector<apy_limb_t, 8> op2_abs;
     mutable ScratchVector<apy_limb_t, 16> product;
@@ -857,7 +857,9 @@ struct ComplexFixedPointInnerProduct {
             APY_ASSERT(acc_mode->bits == dst_spec.bits);
             APY_ASSERT(acc_mode->int_bits == dst_spec.int_bits);
             product_bits = src1_spec.bits + src2_spec.bits;
-            product_int_bits = src1_spec.int_bits + src2_spec.int_bits;
+            const int product_int_bits = src1_spec.int_bits + src2_spec.int_bits;
+            product_left_shift = (dst_spec.bits - dst_spec.int_bits)
+                - (product_bits - product_int_bits);
             f = &F::inner_product</*is_acc_context=*/true>;
         } else {
             f = &F::inner_product</*is_acc_context=*/false>;
@@ -1020,24 +1022,22 @@ private:
                 // inner product takes place within an accumulator context.
                 if constexpr (is_acc_context) {
                     // Real
-                    quantize(
+                    quantize_precomputed_shift(
                         std::begin(product) + 0 * product_limbs,
                         std::begin(product) + 1 * product_limbs,
                         product_bits,
-                        product_int_bits,
-                        acc_mode->bits,
-                        acc_mode->int_bits,
-                        acc_mode->quantization
+                        product_left_shift,
+                        acc_mode->quantization,
+                        rnd64_fx
                     );
                     // Imag
-                    quantize(
+                    quantize_precomputed_shift(
                         std::begin(product) + 1 * product_limbs,
                         std::begin(product) + 2 * product_limbs,
                         product_bits,
-                        product_int_bits,
-                        acc_mode->bits,
-                        acc_mode->int_bits,
-                        acc_mode->quantization
+                        product_left_shift,
+                        acc_mode->quantization,
+                        rnd64_fx
                     );
                     // Real
                     overflow(
@@ -1079,7 +1079,7 @@ private:
 
     std::size_t src1_limbs, src2_limbs, dst_limbs, product_limbs;
     std::optional<APyFixedAccumulatorOption> acc_mode;
-    int product_bits, product_int_bits;
+    int product_bits, product_left_shift;
     mutable ScratchVector<apy_limb_t, 8> op1_abs;
     mutable ScratchVector<apy_limb_t, 8> op2_abs;
     mutable ScratchVector<apy_limb_t, 16> product;

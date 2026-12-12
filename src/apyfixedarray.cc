@@ -2167,31 +2167,31 @@ APyFixedArray APyFixedArray::cast(
     const auto overflow_mode = overflow.value_or(cast_option.overflow);
 
     // The new result array (`bit_specifier_sanitize()` called in constructor)
-    std::size_t result_limbs = bits_to_limbs(new_bits);
-    std::size_t pad_limbs
-        = bits_to_limbs(fixed_point_cast_bits(_bits, _int_bits, new_bits, new_int_bits))
-        - result_limbs;
+    const auto result_limbs = bits_to_limbs(new_bits);
+    const auto working_limbs = bits_to_limbs(
+        fixed_point_cast_bits(_bits, _int_bits, new_bits, new_int_bits, overflow_mode)
+    );
+    const auto result_size = checked_size_mul(_nitems, result_limbs);
     APyFixedArray::vector_type result_data(
-        checked_size_mul(_nitems, result_limbs) + pad_limbs
+        result_size + (working_limbs - result_limbs)
     );
 
-    // Do the casting: `fixed_point_cast_unsafe` is safe to use because of `pad_limbs`
-    for (std::size_t i = 0; i < _nitems; i++) {
-        fixed_point_cast_unsafe(
-            std::begin(_data) + (i + 0) * _itemsize,
-            std::begin(_data) + (i + 1) * _itemsize,
-            std::begin(result_data) + (i + 0) * result_limbs,
-            std::begin(result_data) + (i + 1) * result_limbs + pad_limbs,
-            _bits,
-            _int_bits,
-            new_bits,
-            new_int_bits,
-            quantization_mode,
-            overflow_mode
-        );
-    }
+    fixed_point_cast_array(
+        _data.data(),
+        result_data.data(),
+        _nitems,
+        _itemsize,
+        result_limbs,
+        working_limbs,
+        _bits,
+        _int_bits,
+        new_bits,
+        new_int_bits,
+        quantization_mode,
+        overflow_mode
+    );
 
-    result_data.resize(checked_size_mul(_nitems, result_limbs));
+    result_data.resize(result_size);
     return APyFixedArray(_shape, new_bits, new_int_bits, std::move(result_data));
 }
 

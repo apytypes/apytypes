@@ -12,6 +12,26 @@ from apytypes import (
 )
 
 
+@pytest.mark.parametrize(
+    ("lhs_type", "lhs_bits", "rhs_type", "rhs_bits", "expected"),
+    [
+        (APyFixedArray, 6, APyFixedArray, 4, 3),
+        (APyCFixedArray, (6, 2), APyFixedArray, 4, (3, 1)),
+        (APyCFixedArray, (6, 2), APyCFixedArray, (4, 4), (2, 4)),
+    ],
+)
+def test_weighted_accumulator_exact_products(
+    lhs_type, lhs_bits, rhs_type, rhs_bits, expected
+):
+    # Each product loses three zero bits: a random draw must never round it up.
+    lhs = lhs_type([lhs_bits], bits=6, frac_bits=3)
+    rhs = rhs_type([rhs_bits], bits=6, frac_bits=3)
+    with APyFixedAccumulatorContext(
+        bits=8, frac_bits=3, quantization=QuantizationMode.STOCH_WEIGHTED
+    ):
+        assert (lhs @ rhs).to_bits() == expected
+
+
 @pytest.mark.parametrize("fixed_array", [APyFixedArray, APyCFixedArray])
 def test_dimension_mismatch_raises(fixed_array: type[APyCFixedArray]):
     ##

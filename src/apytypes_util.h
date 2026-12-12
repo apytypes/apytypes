@@ -494,20 +494,28 @@ string_trim_zeros(const std::string& str)
 }
 
 //! Perform arithmetic right shift on a limb vector.
-template <class RANDOM_ACCESS_ITERATOR>
+template <bool SINGLE_LIMB = false, class RANDOM_ACCESS_ITERATOR>
 [[maybe_unused]] static APY_INLINE void limb_vector_asr(
     RANDOM_ACCESS_ITERATOR it_begin, RANDOM_ACCESS_ITERATOR it_end, unsigned shift_amnt
 )
 {
     APY_ASSERT(it_begin < it_end);
 
-    // Return early if no shift or no vector
+    if constexpr (SINGLE_LIMB) {
+        const unsigned shift = std::min<unsigned>(shift_amnt, APY_LIMB_SIZE_BITS - 1);
+        *it_begin = apy_limb_signed_t(*it_begin) >> shift;
+        return;
+    }
+
+    const std::size_t vec_size = std::distance(it_begin, it_end);
+    if (vec_size == 1) {
+        return limb_vector_asr<true>(it_begin, it_end, shift_amnt);
+    }
     if (!shift_amnt) {
         return;
     }
 
     apy_limb_t sign_limb = apy_limb_signed_t(*(it_end - 1)) >> (APY_LIMB_SIZE_BITS - 1);
-    std::size_t vec_size = std::distance(it_begin, it_end);
     unsigned limb_skip = shift_amnt / APY_LIMB_SIZE_BITS;
     if (limb_skip >= vec_size) {
         std::fill(it_begin, it_end, sign_limb);
@@ -595,20 +603,28 @@ static APY_INLINE void limb_vector_lsl_inner(
 }
 
 //! Perform logical left shift on a limb vector.
-template <class RANDOM_ACCESS_ITERATOR>
+template <bool SINGLE_LIMB = false, class RANDOM_ACCESS_ITERATOR>
 [[maybe_unused]] static APY_INLINE void limb_vector_lsl(
     RANDOM_ACCESS_ITERATOR it_begin, RANDOM_ACCESS_ITERATOR it_end, unsigned shift_amnt
 )
 {
     APY_ASSERT(it_begin < it_end);
 
-    // Return early if no shift or no vector
+    if constexpr (SINGLE_LIMB) {
+        *it_begin = shift_amnt < APY_LIMB_SIZE_BITS ? *it_begin << shift_amnt : 0;
+        return;
+    }
+
+    const auto vec_size = std::distance(it_begin, it_end);
+    if (vec_size == 1) {
+        return limb_vector_lsl<true>(it_begin, it_end, shift_amnt);
+    }
     if (!shift_amnt) {
         return;
     }
 
     unsigned int limb_skip = shift_amnt / APY_LIMB_SIZE_BITS;
-    if (std::ptrdiff_t(limb_skip) >= std::distance(it_begin, it_end)) {
+    if (std::ptrdiff_t(limb_skip) >= vec_size) {
         std::fill(it_begin, it_end, 0);
         return; // early return
     }
@@ -781,7 +797,7 @@ limb_vector_is_zero(RANDOM_ACCESS_ITERATOR cbegin_it, RANDOM_ACCESS_ITERATOR cen
 //! Reduce the first `n` bits in a limb vector over bitwise `or`. Return bool.
 //! Unconditionally Return `false` when `n == 0`. Undefined behaviour if `n` is
 //! greater than the number of bits in the limb vector.
-template <class RANDOM_ACCESS_ITERATOR>
+template <bool SINGLE_LIMB = false, class RANDOM_ACCESS_ITERATOR>
 [[maybe_unused, nodiscard]] static APY_INLINE bool limb_vector_or_reduce(
     RANDOM_ACCESS_ITERATOR cbegin_it, RANDOM_ACCESS_ITERATOR cend_it, unsigned n
 )
@@ -789,6 +805,13 @@ template <class RANDOM_ACCESS_ITERATOR>
     (void)cend_it;
     APY_ASSERT(cbegin_it < cend_it);
     APY_ASSERT(std::distance(cbegin_it, cend_it) >= (n ? bits_to_limbs(n) : 0));
+
+    if constexpr (SINGLE_LIMB) {
+        APY_ASSERT(n <= APY_LIMB_SIZE_BITS);
+        const apy_limb_t mask
+            = n == APY_LIMB_SIZE_BITS ? APY_NUMBER_MASK : (apy_limb_t(1) << n) - 1;
+        return (*cbegin_it & mask) != 0;
+    }
 
     // The full limbs can be reduced as full integers
     const unsigned full_limbs = n / APY_LIMB_SIZE_BITS;
