@@ -45,6 +45,7 @@ docs = [
     "docutils",
     "numpy>=2",
     "scipy",
+    "pychop",
     "cocotb>=2",
 ]
 test = ["numpy>=2", "pytest>=8.2"]
