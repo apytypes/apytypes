@@ -1690,25 +1690,17 @@ APyCFloatArray APyCFloatArray::checked_2d_matmul(const APyCFloatArray& rhs) cons
     ComplexFloatingPointInnerProduct* inner_prod_ptr = &inner_prod;
 
     // RHS column cache
-    const std::size_t n_col_elements = 2 * rhs._shape[0];
-    std::vector<APyFloatData> cache_col(n_threads * n_col_elements);
+    std::vector<APyFloatData> cache_col(
+        res_cols > 1 ? n_threads * N * rhs._itemsize : 0
+    );
 
     // THe matmul task
     auto matmul_task = [&](std::size_t x) {
         const std::size_t thread_i = ThisThread::get_index().value_or(0);
-        const auto current_col = cache_col.data() + n_col_elements * thread_i;
+        const auto current_col = matmul_rhs_column(
+            rhs._data.data(), cache_col.data(), x, N, res_cols, rhs._itemsize, thread_i
+        );
         auto&& inner_product = inner_prod_ptr[thread_i];
-
-        // Copy column from `rhs` and use as the current working column. As reading
-        // columns from `rhs` is cache-inefficient, we like to do this only once for
-        // each element in the resulting matrix.
-        for (std::size_t row = 0; row < rhs._shape[0]; row++) {
-            std::copy_n(
-                rhs._data.begin() + (x + row * res_cols) * rhs._itemsize,
-                rhs._itemsize,
-                current_col + row * rhs._itemsize
-            );
-        }
 
         // dst = A x b
         inner_product(
