@@ -38,8 +38,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bug where fixed-point rounding can cause overflow if the number of bits
   are exactly a multiple of the limb size. In turn, an overflow bug in
   `from_float` for binary64 floating-point is fixed (#1043).
-- Subnormal values are preserved when widening the mantissa of `APyFloatArray`
-  without changing the bias.
+- Conversion of the minimum signed 64-bit fixed-point value to Python floats
+  and NumPy arrays.
 - Proper nesting using multiple levels of APyTypes contexts.
 - Utility functions `fp` and `fx` automatically detect complex-valued arrays.
 - Correct output bias for logical operations on `APyFloat`.
@@ -51,6 +51,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Floating-point addition with mixed formats.
 - Floating-point addition when subnormals are rounded to normals for large mantissas.
 - Overflow handling for floating-point addition with Jamming.
+- Subnormal values are preserved when widening the mantissa of `APyFloatArray`
+  without changing the bias.
 
 ### Changed
 
