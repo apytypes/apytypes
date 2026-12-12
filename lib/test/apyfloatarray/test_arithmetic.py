@@ -264,6 +264,18 @@ def test_array_sub_scalar(
 
 
 @pytest.mark.float_array
+@pytest.mark.parametrize("mode", list(QuantizationMode))
+def test_short_array_mul_quantization(mode: QuantizationMode):
+    a = APyFloatArray.from_bits(range(256), exp_bits=4, man_bits=3)
+    b = APyFloatArray.from_float([-1.5] * len(a), exp_bits=3, man_bits=2)
+    with APyFloatQuantizationContext(mode, seed=42):
+        result = a * b
+    with APyFloatQuantizationContext(mode, seed=42):
+        expected = a * b[0]
+    assert result.is_identical(expected)
+
+
+@pytest.mark.float_array
 @pytest.mark.parametrize("float_array", [APyFloatArray, APyCFloatArray])
 def test_array_mul(float_array: type[APyCFloatArray]):
     a = float_array.from_float([0, 0.125, 2.5, 12], 5, 7)

@@ -29,6 +29,7 @@
 #include <optional>    // std::optional
 #include <stdexcept>   // std::overflow_error
 #include <string_view> // std::string_view
+#include <type_traits> // std::integral_constant
 #include <utility>     // std::pair
 
 /*!
@@ -345,59 +346,48 @@ template <QuantizationMode QNTZ, bool SUPPORT_NEGATIVE_BITS_TO_QUANTIZE = false>
     }
 }
 
-//! Return a specialized quantization function
-[[maybe_unused]] static APY_INLINE auto
-get_qntz_func(QuantizationMode qntz, bool support_negative_bits_to_quantize = false)
+//! Dispatch a runtime quantization mode to a compile-time mode tag.
+template <typename Func>
+static APY_INLINE auto dispatch_quantization_mode(QuantizationMode qntz, Func func)
 {
-#define GET_QNTZ_FUNC_ALTERNATIVE(Q, SUPPORT)                                          \
-    case Q:                                                                            \
-        return _qntz_func<Q, SUPPORT>
+#define DISPATCH_MODE(Q)                                                               \
+    case QuantizationMode::Q:                                                          \
+        return func(std::integral_constant<QuantizationMode, QuantizationMode::Q> {})
 
-    if (support_negative_bits_to_quantize) {
-        switch (qntz) {
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::RND_CONV, true);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::RND_CONV_ODD, true);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::TRN_INF, true);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::TRN, true);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::TRN_AWAY, true);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::TRN_ZERO, true);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::TRN_MAG, true);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::RND_INF, true);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::RND_ZERO, true);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::RND, true);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::RND_MIN_INF, true);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::JAM, true);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::JAM_UNBIASED, true);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::STOCH_WEIGHTED, true);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::STOCH_EQUAL, true);
-        }
-    } else { /* !support_negatibe_bits_to_quantize */
-        switch (qntz) {
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::RND_CONV, false);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::RND_CONV_ODD, false);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::TRN_INF, false);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::TRN, false);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::TRN_AWAY, false);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::TRN_ZERO, false);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::TRN_MAG, false);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::RND_INF, false);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::RND_ZERO, false);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::RND, false);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::RND_MIN_INF, false);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::JAM, false);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::JAM_UNBIASED, false);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::STOCH_WEIGHTED, false);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::STOCH_EQUAL, false);
-        }
+    switch (qntz) {
+        DISPATCH_MODE(RND_CONV);
+        DISPATCH_MODE(RND_CONV_ODD);
+        DISPATCH_MODE(TRN_INF);
+        DISPATCH_MODE(TRN);
+        DISPATCH_MODE(TRN_AWAY);
+        DISPATCH_MODE(TRN_ZERO);
+        DISPATCH_MODE(TRN_MAG);
+        DISPATCH_MODE(RND_INF);
+        DISPATCH_MODE(RND_ZERO);
+        DISPATCH_MODE(RND);
+        DISPATCH_MODE(RND_MIN_INF);
+        DISPATCH_MODE(JAM);
+        DISPATCH_MODE(JAM_UNBIASED);
+        DISPATCH_MODE(STOCH_WEIGHTED);
+        DISPATCH_MODE(STOCH_EQUAL);
     }
+#undef DISPATCH_MODE
 
-    // No quantization function found...
     throw NotImplementedException(
         "get_qntz_func(): unknown quantization, did you pass `int` as "
         "`QuantizationMode`?"
     );
+}
 
-#undef GET_QNTZ_FUNC_ALTERNATIVE
+//! Return a specialized quantization function
+[[maybe_unused]] static APY_INLINE auto
+get_qntz_func(QuantizationMode qntz, bool support_negative_bits_to_quantize = false)
+{
+    return dispatch_quantization_mode(qntz, [=](auto mode) {
+        constexpr auto Q = decltype(mode)::value;
+        return support_negative_bits_to_quantize ? _qntz_func<Q, true>
+                                                 : _qntz_func<Q, false>;
+    });
 }
 
 //! Quantize mantissa when the result is guaranteed to be either be 0 or 1.
@@ -2503,6 +2493,37 @@ public:
         const APyFloatData* src1, const APyFloatData* src2, APyFloatData* dst
     ) const
     {
+        multiply(src1, src2, dst, qntz, qntz_func);
+    }
+
+    //! Elementwise array products always discard at least two mantissa bits:
+    //! the destination mantissa width is the maximum of the operand widths.
+    template <QuantizationMode Q>
+    void multiply_array(
+        const APyFloatData* src1,
+        const APyFloatData* src2,
+        APyFloatData* dst,
+        std::size_t nitems
+    ) const
+    {
+        // A distinct callable type keeps rounding statically bound even when the
+        // compiler chooses not to inline the whole multiplication kernel.
+        constexpr auto round = [](auto&&... args) { _qntz_func<Q>(args...); };
+        for (std::size_t i = 0; i < nitems; ++i) {
+            multiply(src1 + i, src2 + i, dst + i, Q, round);
+        }
+    }
+
+private:
+    template <typename Round>
+    APY_INLINE void multiply(
+        const APyFloatData* src1,
+        const APyFloatData* src2,
+        APyFloatData* dst,
+        QuantizationMode mode,
+        Round round
+    ) const
+    {
         _floating_point_mul_short(
             src1,
             src2,
@@ -2510,8 +2531,8 @@ public:
             src1_spec,
             src2_spec,
             dst_spec,
-            qntz,
-            qntz_func,
+            mode,
+            round,
             SUM_MAN_BITS,
             SRC1_MAX_EXP,
             SRC2_MAX_EXP,
@@ -2526,7 +2547,6 @@ public:
         );
     }
 
-private:
     // Set first during functor initialization
     APyFloatSpec src1_spec, src2_spec, dst_spec;
     QuantizationMode qntz;
