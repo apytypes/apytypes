@@ -143,33 +143,31 @@ apy_limb_t apy_unsigned_multiplication(
     APY_ASSERT(src0_limbs >= src1_limbs);
     APY_ASSERT(src1_limbs > 0);
 
-#if COMPILER_LIMB_SIZE == 64 && defined(__SIZEOF_INT128__)
-    std::memset(dest, 0, (src0_limbs + src1_limbs) * sizeof(*dest));
-    for (std::size_t i = 0; i < src1_limbs; i++) {
-        unsigned __int128 carry = 0;
-        const unsigned __int128 rhs = src1[i];
-
-        for (std::size_t j = 0; j < src0_limbs; j++) {
-            const unsigned __int128 acc
-                = (unsigned __int128)src0[j] * rhs + dest[i + j] + carry;
-            dest[i + j] = (apy_limb_t)acc;
-            carry = acc >> COMPILER_LIMB_SIZE;
-        }
-        dest[i + src0_limbs] = (apy_limb_t)carry;
+#if COMPILER_LIMB_SIZE == 32 || defined(__SIZEOF_INT128__)
+#if COMPILER_LIMB_SIZE == 32
+    using wide_t = std::uint64_t;
+#else
+    using wide_t = unsigned __int128;
+#endif
+    // The first row initializes the destination; later rows add to it.
+    wide_t carry = 0;
+    const wide_t first_rhs = src1[0];
+    for (std::size_t j = 0; j < src0_limbs; j++) {
+        const wide_t acc = src0[j] * first_rhs + carry;
+        dest[j] = apy_limb_t(acc);
+        carry = acc >> COMPILER_LIMB_SIZE;
     }
-#elif COMPILER_LIMB_SIZE == 32
-    std::memset(dest, 0, (src0_limbs + src1_limbs) * sizeof(*dest));
-    for (std::size_t i = 0; i < src1_limbs; i++) {
-        std::uint64_t carry = 0;
-        const std::uint64_t rhs = src1[i];
+    dest[src0_limbs] = apy_limb_t(carry);
 
+    for (std::size_t i = 1; i < src1_limbs; i++) {
+        carry = 0;
+        const wide_t rhs = src1[i];
         for (std::size_t j = 0; j < src0_limbs; j++) {
-            const std::uint64_t acc
-                = (std::uint64_t)src0[j] * rhs + dest[i + j] + carry;
-            dest[i + j] = (apy_limb_t)acc;
+            const wide_t acc = src0[j] * rhs + dest[i + j] + carry;
+            dest[i + j] = apy_limb_t(acc);
             carry = acc >> COMPILER_LIMB_SIZE;
         }
-        dest[i + src0_limbs] = (apy_limb_t)carry;
+        dest[i + src0_limbs] = apy_limb_t(carry);
     }
 #else
     // Fallback for 64-bit limbs on compilers
