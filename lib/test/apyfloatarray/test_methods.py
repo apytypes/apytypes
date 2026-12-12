@@ -523,6 +523,24 @@ def test_cast(float_array: type[APyCFloatArray]):
 
 
 @pytest.mark.float_array
+@pytest.mark.parametrize("sign", [0, 1])
+@pytest.mark.parametrize("man_bits", [11, 23])
+def test_cast_widen_subnormal_mantissa(sign, man_bits):
+    mantissas = list(range(1 << 10))
+    signs = [sign] * len(mantissas)
+    exponents = [0] * len(mantissas)
+    source = APyFloatArray(signs, exponents, mantissas, exp_bits=5, man_bits=10)
+    expected = APyFloatArray(
+        signs,
+        exponents,
+        [man << (man_bits - 10) for man in mantissas],
+        exp_bits=5,
+        man_bits=man_bits,
+    )
+    assert source.cast(man_bits=man_bits).is_identical(expected)
+
+
+@pytest.mark.float_array
 @pytest.mark.parametrize("exp_bits", range(4, 8))
 @pytest.mark.parametrize("man_bits", range(7, 12))
 @pytest.mark.parametrize(
