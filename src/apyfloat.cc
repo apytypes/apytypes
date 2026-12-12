@@ -145,12 +145,12 @@ APyFloat APyFloat::from_double(
     check_exponent_format(exp_bits, "APyFloat.from_float");
     check_mantissa_format(man_bits, "APyFloat.from_float");
 
-    APyFloat apytypes_double(
-        sign_of_double(value), exp_of_double(value), man_of_double(value), 11, 52, 1023
-    );
-    return apytypes_double.cast_from_double(
-        exp_bits, man_bits, bias ? *bias : APyFloat::ieee_bias(exp_bits)
-    );
+    const APyFloatSpec dst { std::uint8_t(exp_bits),
+                             std::uint8_t(man_bits),
+                             bias ? *bias : ieee_bias(exp_bits) };
+    APyFloatData data;
+    floating_point_from_double(value, dst, data);
+    return APyFloat(data, dst.exp_bits, dst.man_bits, dst.bias);
 }
 
 APyFloat APyFloat::from_integer(
@@ -246,92 +246,10 @@ APyFloat APyFloat::cast_from_double(
     std::uint8_t new_exp_bits, std::uint8_t new_man_bits, exp_t new_bias
 ) const
 {
-    if (new_exp_bits == 11 && new_man_bits == 52 && new_bias == 1023) {
-        return *this;
-    }
-    APyFloat res(new_exp_bits, new_man_bits, new_bias);
-
-    res.sign = sign;
-    // Handle special values first
-    if (exp == 2047) {
-        if (man) {
-            res.set_to_nan();
-            return res;
-        }
-        res.set_to_inf();
-        return res;
-    }
-    if (is_zero()) {
-        res.set_to_zero();
-        return res;
-    }
-
-    // Initial value for exponent
-    std::int64_t new_exp;
-
-    // Normalize the exponent and mantissa if converting from a subnormal
-    man_t prev_man;
-    if (is_zero_exponent()) {
-        const exp_t subn_adjustment = count_trailing_bits(man);
-        new_exp = (std::int64_t)exp - 1074 + (std::int64_t)res.bias + subn_adjustment;
-        const man_t remainder = man % (1ULL << subn_adjustment);
-        prev_man = remainder << (man_bits - subn_adjustment);
-    } else {
-        new_exp = (std::int64_t)exp - 1023 + (std::int64_t)res.bias;
-        prev_man = man;
-    }
-
-    std::int8_t man_bits_delta = res.man_bits - 52;
-
-    // Check if the number will be converted to a subnormal
-    if (new_exp <= 0) {
-        if (new_exp < -static_cast<std::int64_t>(res.man_bits)) {
-            // Exponent too small after rounding
-            res.set_to_zero();
-            return res;
-        }
-        prev_man |= leading_one();
-        // Prepare for right shift to adjust the mantissa
-        man_bits_delta += new_exp - 1;
-        new_exp = 0;
-    }
-
-    // Initial value for mantissa
-    man_t new_man;
-
-    if (man_bits_delta < 0) { // Quantization of mantissa needed
-        const man_t bits_to_discard = -man_bits_delta;
-        new_man = prev_man >> bits_to_discard;
-        // Calculate quantization bit
-        man_t G, // Guard (bit after LSB)
-            T,   // Sticky bit, logical OR of all the bits after the guard bit
-            B;   // Quantization bit to add to LSB
-
-        G = (prev_man >> (bits_to_discard - 1)) & 1;
-        T = (prev_man & ((1ULL << (bits_to_discard - 1)) - 1)) != 0;
-
-        // Using 'new_man' directly here is fine since G can only be '0' or '1',
-        // thus calculating the LSB of 'new_man' is not needed.
-        B = G & (new_man | T);
-
-        new_man += B;
-        if (static_cast<std::uint64_t>(new_man) > res.man_mask()) {
-            ++new_exp;
-            new_man = 0;
-        }
-    } else {
-        new_man = (prev_man << man_bits_delta);
-    }
-
-    if (new_exp >= res.max_exponent()) {
-        // Always set to infinity on overflow for RNe
-        res.set_to_inf();
-        return res;
-    }
-
-    res.man = new_man;
-    res.exp = new_exp;
-    return res;
+    const APyFloatSpec dst { new_exp_bits, new_man_bits, new_bias };
+    APyFloatData data;
+    floating_point_from_double_fields(sign, exp, man, dst, data);
+    return APyFloat(data, dst.exp_bits, dst.man_bits, dst.bias);
 }
 
 APyFloat APyFloat::cast_no_quant(

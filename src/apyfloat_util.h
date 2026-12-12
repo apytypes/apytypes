@@ -57,6 +57,84 @@ static const APyFixed FX_ONE = APyFixed(2, 2, { 1 });
     return src.exp == 0 && src.man == 0;
 }
 
+// Convert binary64 fields to a validated destination format, rounding ties to even.
+[[maybe_unused]] static APY_INLINE void floating_point_from_double_fields(
+    bool sign, exp_t src_exp, man_t src_man, const APyFloatSpec& dst, APyFloatData& out
+)
+{
+    if (dst == APyFloatSpec { 11, 52, 1023 }) {
+        // Preserve all bits, including the NaN payload.
+        out = { sign, src_exp, src_man };
+        return;
+    }
+
+    const exp_t max_exp = (1ULL << dst.exp_bits) - 1;
+    if (src_exp == 2047) {
+        out = { sign, max_exp, man_t(src_man != 0) };
+        return;
+    }
+    if (src_exp == 0 && src_man == 0) {
+        out = { sign, src_exp, src_man };
+        return;
+    }
+
+    std::int64_t exp;
+    man_t man;
+    if (src_exp == 0) {
+        const exp_t adjustment = count_trailing_bits(src_man);
+        exp = std::int64_t(dst.bias) - 1074 + adjustment;
+        const man_t remainder = src_man % (1ULL << adjustment);
+        man = remainder << (52 - adjustment);
+    } else {
+        exp = std::int64_t(src_exp) - 1023 + dst.bias;
+        man = src_man;
+    }
+
+    int shift = dst.man_bits - 52;
+    if (exp <= 0) {
+        if (exp < -std::int64_t(dst.man_bits)) {
+            out = { sign, 0, 0 };
+            return;
+        }
+        man |= 1ULL << 52;
+        shift += int(exp) - 1;
+        exp = 0;
+    }
+
+    if (shift < 0) {
+        const int discard = -shift;
+        const man_t guard = (man >> (discard - 1)) & 1;
+        const bool sticky = (man & ((1ULL << (discard - 1)) - 1)) != 0;
+        // Round up on a tie only if the retained mantissa is odd.
+        man >>= discard;
+        man += guard & (man | sticky);
+        if (man == (1ULL << dst.man_bits)) {
+            ++exp;
+            man = 0;
+        }
+    } else {
+        man <<= shift;
+    }
+
+    if (exp >= max_exp) {
+        out = { sign, max_exp, 0 };
+        return;
+    }
+    out = { sign, exp_t(exp), man };
+}
+
+[[maybe_unused]] static APY_INLINE void
+floating_point_from_double(double value, const APyFloatSpec& dst, APyFloatData& out)
+{
+    floating_point_from_double_fields(
+        sign_of_double(value),
+        exp_t(exp_of_double(value)),
+        man_of_double(value),
+        dst,
+        out
+    );
+}
+
 [[maybe_unused]] static APY_INLINE bool
 is_max_exponent(const APyFloatData& src, std::uint8_t exp_bits)
 {
