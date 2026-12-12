@@ -18,6 +18,7 @@ libraries = {
     "fxpmath": "compare_fxpmath",
     "numfi": "compare_numfi",
     "spfpm": "compare_spfpm",
+    "verifloat": "compare_verifloat",
 }
 
 CREATE_TWO_SCALARS = (
