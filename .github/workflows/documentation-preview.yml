@@ -1,0 +1,120 @@
+name: documentation preview
+
+on:
+  workflow_run:
+    workflows: [documentation]
+    types: [completed]
+  pull_request_target:
+    branches: [main]
+    types: [closed]
+
+permissions:
+  actions: read
+  pull-requests: write
+
+jobs:
+  preview:
+    if: >-
+      github.repository == 'apytypes/apytypes' &&
+      (github.event_name == 'pull_request_target' ||
+       (github.event.workflow_run.event == 'pull_request' &&
+        github.event.workflow.path == '.github/workflows/documentation.yml' &&
+        github.event.workflow_run.conclusion == 'success'))
+    runs-on: ubuntu-latest
+    # All PRs share one gh-pages branch. Queue both updates and removals.
+    concurrency:
+      group: documentation-preview-branch
+      queue: max
+    steps:
+      - name: Identify the current PR using GitHub metadata, not the artifact
+        id: pr
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLOSED_PR: ${{ github.event.pull_request.number }}
+          HEAD_OWNER: ${{ github.event.workflow_run.head_repository.owner.login }}
+          HEAD_REPO_ID: ${{ github.event.workflow_run.head_repository.id }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request_target ]]; then
+            state=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$CLOSED_PR" --jq .state)
+            [[ "$state" == closed ]] || exit 0  # Reopened while queued.
+            number=$CLOSED_PR
+          else
+            # workflow_run.pull_requests can be empty for fork builds.
+            number=$(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" \
+              -f state=open -f base=main -f head="$HEAD_OWNER:$HEAD_BRANCH" |
+              jq -r --arg repo "$HEAD_REPO_ID" --arg sha "$HEAD_SHA" \
+                '.[] | select((.head.repo.id | tostring) == $repo and .head.sha == $sha) | .number')
+            [[ -n "$number" ]] || exit 0  # Closed, retargeted or superseded.
+          fi
+          [[ "$number" =~ ^[1-9][0-9]*$ ]]
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+
+      - name: Download this build's preview
+        if: steps.pr.outputs.number && github.event_name == 'workflow_run'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: docs-preview-${{ github.event.workflow_run.run_attempt }}
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/preview-archive
+          skip-decompress: true
+
+      - name: Unpack static files outside the checkout
+        if: steps.pr.outputs.number && github.event_name == 'workflow_run'
+        run: |
+          # zipfile confines extraction to this directory and does not recreate symlinks.
+          python3 -I -m zipfile -e "$RUNNER_TEMP"/preview-archive/* "$RUNNER_TEMP/preview-html"
+          test -f "$RUNNER_TEMP/preview-html/index.html"
+
+      - name: Generate token for the preview repository only
+        if: steps.pr.outputs.number
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
+        with:
+          client-id: ${{ secrets.PREVIEW_APP_ID }}
+          private-key: ${{ secrets.PREVIEW_APP_PRIVATE_KEY }}
+          owner: apytypes
+          repositories: apytypes-preview
+          permission-contents: write
+
+      - name: Check out the preview site, never the PR
+        if: steps.pr.outputs.number
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          repository: apytypes/apytypes-preview
+          ref: gh-pages
+          token: ${{ steps.app.outputs.token }}
+
+      - name: Update the PR directory
+        if: steps.pr.outputs.number
+        env:
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
+        run: |
+          target="pr-preview/pr-$PR_NUMBER"
+          test ! -L pr-preview
+          git rm -rq --ignore-unmatch -- "$target"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_run ]]; then
+            mkdir -p "$target"
+            rsync -r --exclude='.*' "$RUNNER_TEMP/preview-html/" "$target/"
+            touch .nojekyll
+            git add -f -- .nojekyll "$target"
+          fi
+          if ! git diff --cached --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -qm "Update documentation preview for PR #$PR_NUMBER"
+            git push origin HEAD:gh-pages
+          fi
+
+      - name: Update the preview comment
+        if: steps.pr.outputs.number
+        uses: marocchino/sticky-pull-request-comment@67d0dec7b07ed060a405f9b2a64b8ab319fdd7db  # v2.9.2
+        with:
+          number: ${{ steps.pr.outputs.number }}
+          header: pr-preview
+          message: >-
+            ${{ github.event_name == 'pull_request_target' && 'Documentation preview removed.' ||
+                format('[View the documentation preview](https://apytypes.github.io/apytypes-preview/pr-preview/pr-{0}/).', steps.pr.outputs.number) }}
