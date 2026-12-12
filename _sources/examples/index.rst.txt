@@ -56,6 +56,23 @@ These are examples of how APyTypes can be used.
 
 .. raw:: html
 
+    <div class="sphx-glr-thumbcontainer" tooltip="1,024 terms are guaranteed exact; 1,025 need not be. The inputs here have eight bits total: one sign bit and seven fractional bits. We compare the full-precision APyTypes inner product with inputs quantized by PyChop, stored as NumPy float32, and multiplied and accumulated in binary32. The accumulator starts at zero; we do not round intermediate sums back to the 8-bit input format.">
+
+.. only:: html
+
+  .. image:: /examples/images/thumb/sphx_glr_single_precision_inner_product_thumb.png
+    :alt:
+
+  :doc:`/examples/single_precision_inner_product`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">How long can an 8-bit inner product be in single precision?</div>
+    </div>
+
+
+.. raw:: html
+
     <div class="sphx-glr-thumbcontainer" tooltip="It is possible to easily go between NumPy and APyTypes and therefore also use plotting tools like Matplotlib in an integrated manner.">
 
 .. only:: html
@@ -158,6 +175,23 @@ These are examples of how APyTypes can be used.
 
 .. raw:: html
 
+    <div class="sphx-glr-thumbcontainer" tooltip="Can we multiply or divide in double precision, then round back to fixed-point? The following pairs of operations have exactly representable inputs, but the two results become the same double. PyChop quantizes that double correctly; the information loss happens before it sees the value.">
+
+.. only:: html
+
+  .. image:: /examples/images/thumb/sphx_glr_binary64_fixed_point_thumb.png
+    :alt:
+
+  :doc:`/examples/binary64_fixed_point`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Rounding fixed-point results after binary64 arithmetic</div>
+    </div>
+
+
+.. raw:: html
+
     <div class="sphx-glr-thumbcontainer" tooltip="This example demonstrates how to invert a matrix using the LDLT decomposition. It illustrates that an algorithm written for NumPy can be directly applied to APyTypes objects, which is useful for determining the required word length, testing, and verification of hardware implementations.">
 
 .. only:: html
@@ -185,12 +219,14 @@ These are examples of how APyTypes can be used.
 
    /examples/apyfloat
    /examples/apyfixed
+   /examples/single_precision_inner_product
    /examples/numpy_integration
    /examples/approximate_multiplication
    /examples/ode_solver
    /examples/vectorrotation
    /examples/reciprocal_lookup
    /examples/test_fp8_mul
+   /examples/binary64_fixed_point
    /examples/ldlt_matrix_inversion
 
 

@@ -253,12 +253,14 @@
 <li class="toctree-l1 current has-children current-page"><a class="current reference internal" href="#">Examples</a><input aria-label="Toggle navigation of Examples" checked="" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
 <li class="toctree-l2"><a class="reference internal" href="apyfloat.html">APyFloat</a></li>
 <li class="toctree-l2"><a class="reference internal" href="apyfixed.html">APyFixed</a></li>
+<li class="toctree-l2"><a class="reference internal" href="single_precision_inner_product.html">How long can an 8-bit inner product be in single precision?</a></li>
 <li class="toctree-l2"><a class="reference internal" href="numpy_integration.html">NumPy integration</a></li>
 <li class="toctree-l2"><a class="reference internal" href="approximate_multiplication.html">Approximate floating-point multiplication</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ode_solver.html">Floating-point ODE solver</a></li>
 <li class="toctree-l2"><a class="reference internal" href="vectorrotation.html">Fixed-point vector rotation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="reciprocal_lookup.html">Reciprocal lookup table</a></li>
 <li class="toctree-l2"><a class="reference internal" href="test_fp8_mul.html">cocotb integration</a></li>
+<li class="toctree-l2"><a class="reference internal" href="binary64_fixed_point.html">Rounding fixed-point results after binary64 arithmetic</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ldlt_matrix_inversion.html">LDLT matrix inversion</a></li>
 </ul>
 </li>
@@ -316,6 +318,9 @@
 </div><div class="sphx-glr-thumbcontainer" tooltip="APyTypes provide a class for configurable floating-point numbers: APyFixed."><img alt="" src="../_images/sphx_glr_apyfixed_thumb.png" />
 <p><a class="reference internal" href="apyfixed.html"><span class="doc">APyFixed</span></a></p>
   <div class="sphx-glr-thumbnail-title">APyFixed</div>
+</div><div class="sphx-glr-thumbcontainer" tooltip="1,024 terms are guaranteed exact; 1,025 need not be. The inputs here have eight bits total: one sign bit and seven fractional bits. We compare the full-precision APyTypes inner product with inputs quantized by PyChop, stored as NumPy float32, and multiplied and accumulated in binary32. The accumulator starts at zero; we do not round intermediate sums back to the 8-bit input format."><img alt="" src="../_images/sphx_glr_single_precision_inner_product_thumb.png" />
+<p><a class="reference internal" href="single_precision_inner_product.html"><span class="doc">How long can an 8-bit inner product be in single precision?</span></a></p>
+  <div class="sphx-glr-thumbnail-title">How long can an 8-bit inner product be in single precision?</div>
 </div><div class="sphx-glr-thumbcontainer" tooltip="It is possible to easily go between NumPy and APyTypes and therefore also use plotting tools like Matplotlib in an integrated manner."><img alt="" src="../_images/sphx_glr_numpy_integration_thumb.png" />
 <p><a class="reference internal" href="numpy_integration.html"><span class="doc">NumPy integration</span></a></p>
   <div class="sphx-glr-thumbnail-title">NumPy integration</div>
@@ -334,6 +339,9 @@
 </div><div class="sphx-glr-thumbcontainer" tooltip="Reference models and code for verification can be written swiftly using APyTypes, and incorporated using cocotb. Below is an exhaustive test of an eight-bit floating-point multiplier with round to nearest, ties to even."><img alt="" src="../_images/sphx_glr_test_fp8_mul_thumb.png" />
 <p><a class="reference internal" href="test_fp8_mul.html"><span class="doc">cocotb integration</span></a></p>
   <div class="sphx-glr-thumbnail-title">cocotb integration</div>
+</div><div class="sphx-glr-thumbcontainer" tooltip="Can we multiply or divide in double precision, then round back to fixed-point? The following pairs of operations have exactly representable inputs, but the two results become the same double. PyChop quantizes that double correctly; the information loss happens before it sees the value."><img alt="" src="../_images/sphx_glr_binary64_fixed_point_thumb.png" />
+<p><a class="reference internal" href="binary64_fixed_point.html"><span class="doc">Rounding fixed-point results after binary64 arithmetic</span></a></p>
+  <div class="sphx-glr-thumbnail-title">Rounding fixed-point results after binary64 arithmetic</div>
 </div><div class="sphx-glr-thumbcontainer" tooltip="This example demonstrates how to invert a matrix using the LDLT decomposition. It illustrates that an algorithm written for NumPy can be directly applied to APyTypes objects, which is useful for determining the required word length, testing, and verification of hardware implementations."><img alt="" src="../_images/sphx_glr_ldlt_matrix_inversion_thumb.png" />
 <p><a class="reference internal" href="ldlt_matrix_inversion.html"><span class="doc">LDLT matrix inversion</span></a></p>
   <div class="sphx-glr-thumbnail-title">LDLT matrix inversion</div>

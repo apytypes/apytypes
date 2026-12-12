@@ -1,0 +1,569 @@
+<!doctype html>
+<html class="no-js" lang="en" data-content_root="../">
+  <head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="LDLT matrix inversion" href="ldlt_matrix_inversion.html"><link rel="prev" title="cocotb integration" href="test_fp8_mul.html">
+        <link rel="prefetch" href="../_static/apytypeslogo.svg" as="image">
+
+    <link rel="shortcut icon" href="../_static/apytypes.ico"><!-- Generated with Sphinx 9.1.1 and Furo 2025.12.19 -->
+        <title>Rounding fixed-point results after binary64 arithmetic - APyTypes documentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=d111a655" />
+    <link rel="stylesheet" type="text/css" href="../_static/styles/furo.css?v=7bdb33bb" />
+    <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
+    <link rel="stylesheet" type="text/css" href="../_static/sg_gallery.css?v=c83e6b79" />
+    <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-binder.css?v=f4aeca0c" />
+    <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-dataframe.css?v=2082cf3c" />
+    <link rel="stylesheet" type="text/css" href="../_static/sg_gallery-rendered-html.css?v=1277b6f3" />
+    <link rel="stylesheet" type="text/css" href="../_static/styles/furo-extensions.css?v=8dab3a3b" />
+    
+    
+
+
+<style>
+  body {
+    --color-code-background: #f2f2f2;
+  --color-code-foreground: #1e1e1e;
+  --color-brand-primary: #01889F;
+  --color-brand-content: #01889F;
+  --color-brand-visited: #7ebd01;
+  
+  }
+  @media not print {
+    body[data-theme="dark"] {
+      --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  --color-brand-primary: #01889F;
+  --color-brand-content: #01889F;
+  --color-brand-visited: #7ebd01;
+  
+    }
+    @media (prefers-color-scheme: dark) {
+      body:not([data-theme="light"]) {
+        --color-code-background: #202020;
+  --color-code-foreground: #d0d0d0;
+  --color-brand-primary: #01889F;
+  --color-brand-content: #01889F;
+  --color-brand-visited: #7ebd01;
+  
+      }
+    }
+  }
+</style></head>
+  <body>
+    
+    <script>
+      document.body.dataset.theme = localStorage.getItem("theme") || "auto";
+    </script>
+    
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display: none;">
+  <symbol id="svg-toc" viewBox="0 0 24 24">
+    <title>Contents</title>
+    <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 1024 1024">
+      <path d="M408 442h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8zm-8 204c0 4.4 3.6 8 8 8h480c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8H408c-4.4 0-8 3.6-8 8v56zm504-486H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zm0 632H120c-4.4 0-8 3.6-8 8v56c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-56c0-4.4-3.6-8-8-8zM115.4 518.9L271.7 642c5.8 4.6 14.4.5 14.4-6.9V388.9c0-7.4-8.5-11.5-14.4-6.9L115.4 505.1a8.74 8.74 0 0 0 0 13.8z"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-menu" viewBox="0 0 24 24">
+    <title>Menu</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-menu">
+      <line x1="3" y1="12" x2="21" y2="12"></line>
+      <line x1="3" y1="6" x2="21" y2="6"></line>
+      <line x1="3" y1="18" x2="21" y2="18"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-arrow-right" viewBox="0 0 24 24">
+    <title>Expand</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather-chevron-right">
+      <polyline points="9 18 15 12 9 6"></polyline>
+    </svg>
+  </symbol>
+  <symbol id="svg-sun" viewBox="0 0 24 24">
+    <title>Light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="feather-sun">
+      <circle cx="12" cy="12" r="5"></circle>
+      <line x1="12" y1="1" x2="12" y2="3"></line>
+      <line x1="12" y1="21" x2="12" y2="23"></line>
+      <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+      <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+      <line x1="1" y1="12" x2="3" y2="12"></line>
+      <line x1="21" y1="12" x2="23" y2="12"></line>
+      <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+      <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon" viewBox="0 0 24 24">
+    <title>Dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-moon">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z" />
+    </svg>
+  </symbol>
+  <symbol id="svg-sun-with-moon" viewBox="0 0 24 24">
+    <title>Auto light/dark, in light mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path style="opacity: 50%" d="M 5.411 14.504 C 5.471 14.504 5.532 14.504 5.591 14.504 C 3.639 16.319 4.383 19.569 6.931 20.352 C 7.693 20.586 8.512 20.551 9.25 20.252 C 8.023 23.207 4.056 23.725 2.11 21.184 C 0.166 18.642 1.702 14.949 4.874 14.536 C 5.051 14.512 5.231 14.5 5.411 14.5 L 5.411 14.504 Z"/>
+      <line x1="14.5" y1="3.25" x2="14.5" y2="1.25"/>
+      <line x1="14.5" y1="15.85" x2="14.5" y2="17.85"/>
+      <line x1="10.044" y1="5.094" x2="8.63" y2="3.68"/>
+      <line x1="19" y1="14.05" x2="20.414" y2="15.464"/>
+      <line x1="8.2" y1="9.55" x2="6.2" y2="9.55"/>
+      <line x1="20.8" y1="9.55" x2="22.8" y2="9.55"/>
+      <line x1="10.044" y1="14.006" x2="8.63" y2="15.42"/>
+      <line x1="19" y1="5.05" x2="20.414" y2="3.636"/>
+      <circle cx="14.5" cy="9.55" r="3.6"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-moon-with-sun" viewBox="0 0 24 24">
+    <title>Auto light/dark, in dark mode</title>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round"
+      class="icon-custom-derived-from-feather-sun-and-tabler-moon">
+      <path d="M 8.282 7.007 C 8.385 7.007 8.494 7.007 8.595 7.007 C 5.18 10.184 6.481 15.869 10.942 17.24 C 12.275 17.648 13.706 17.589 15 17.066 C 12.851 22.236 5.91 23.143 2.505 18.696 C -0.897 14.249 1.791 7.786 7.342 7.063 C 7.652 7.021 7.965 7 8.282 7 L 8.282 7.007 Z"/>
+      <line style="opacity: 50%" x1="18" y1="3.705" x2="18" y2="2.5"/>
+      <line style="opacity: 50%" x1="18" y1="11.295" x2="18" y2="12.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="4.816" x2="14.464" y2="3.964"/>
+      <line style="opacity: 50%" x1="20.711" y1="10.212" x2="21.563" y2="11.063"/>
+      <line style="opacity: 50%" x1="14.205" y1="7.5" x2="13.001" y2="7.5"/>
+      <line style="opacity: 50%" x1="21.795" y1="7.5" x2="23" y2="7.5"/>
+      <line style="opacity: 50%" x1="15.316" y1="10.184" x2="14.464" y2="11.036"/>
+      <line style="opacity: 50%" x1="20.711" y1="4.789" x2="21.563" y2="3.937"/>
+      <circle style="opacity: 50%" cx="18" cy="7.5" r="2.169"/>
+    </svg>
+  </symbol>
+  <symbol id="svg-pencil" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-pencil-code">
+      <path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4" />
+      <path d="M13.5 6.5l4 4" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+  <symbol id="svg-eye" viewBox="0 0 24 24">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1" stroke-linecap="round" stroke-linejoin="round" class="icon-tabler-eye-code">
+      <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+      <path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" />
+      <path
+        d="M11.11 17.958c-3.209 -.307 -5.91 -2.293 -8.11 -5.958c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6c-.21 .352 -.427 .688 -.647 1.008" />
+      <path d="M20 21l2 -2l-2 -2" />
+      <path d="M17 17l-2 2l2 2" />
+    </svg>
+  </symbol>
+</svg>
+
+<input type="checkbox" class="sidebar-toggle" name="__navigation" id="__navigation" aria-label="Toggle site navigation sidebar">
+<input type="checkbox" class="sidebar-toggle" name="__toc" id="__toc" aria-label="Toggle table of contents sidebar">
+<label class="overlay sidebar-overlay" for="__navigation"></label>
+<label class="overlay toc-overlay" for="__toc"></label>
+
+<a class="skip-to-content muted-link" href="#furo-main-content">Skip to content</a>
+
+
+
+<div class="page">
+  <header class="mobile-header">
+    <div class="header-left">
+      <label class="nav-overlay-icon" for="__navigation">
+        <span class="icon"><svg><use href="#svg-menu"></use></svg></span>
+      </label>
+    </div>
+    <div class="header-center">
+      <a href="../index.html"><div class="brand">APyTypes  documentation</div></a>
+    </div>
+    <div class="header-right">
+      <div class="theme-toggle-container theme-toggle-header">
+        <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+          <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+          <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+          <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+          <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+        </button>
+      </div>
+      <label class="toc-overlay-icon toc-header-icon" for="__toc">
+        <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+      </label>
+    </div>
+  </header>
+  <aside class="sidebar-drawer">
+    <div class="sidebar-container">
+      
+      <div class="sidebar-sticky"><a class="sidebar-brand" href="../index.html">
+  <div class="sidebar-logo-container">
+    <img class="sidebar-logo" src="../_static/apytypeslogo.svg" alt="Logo"/>
+  </div>
+  
+  <span class="sidebar-brand-text">APyTypes  documentation</span>
+  
+</a><form class="sidebar-search-container" method="get" action="../search.html" role="search">
+  <input class="sidebar-search" placeholder="Search" name="q" aria-label="Search">
+  <input type="hidden" name="check_keywords" value="yes">
+  <input type="hidden" name="area" value="default">
+</form>
+<div id="searchbox"></div><div class="sidebar-scroll"><div class="sidebar-tree">
+  <p class="caption" role="heading"><span class="caption-text">Contents:</span></p>
+<ul class="current">
+<li class="toctree-l1 has-children"><a class="reference internal" href="../api/index.html"><code class="docutils literal notranslate"><span class="pre">apytypes</span></code> Python package</a><input aria-label="Toggle navigation of apytypes Python package" class="toctree-checkbox" id="toctree-checkbox-1" name="toctree-checkbox-1" role="switch" type="checkbox"/><label for="toctree-checkbox-1"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../api/apycfixed.html"><code class="docutils literal notranslate"><span class="pre">APyCFixed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../api/apycfixedarray.html"><code class="docutils literal notranslate"><span class="pre">APyCFixedArray</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../api/apycfloat.html"><code class="docutils literal notranslate"><span class="pre">APyCFloat</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../api/apycfloatarray.html"><code class="docutils literal notranslate"><span class="pre">APyCFloatArray</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../api/apyfixed.html"><code class="docutils literal notranslate"><span class="pre">APyFixed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../api/apyfixedarray.html"><code class="docutils literal notranslate"><span class="pre">APyFixedArray</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../api/apyfloat.html"><code class="docutils literal notranslate"><span class="pre">APyFloat</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../api/apyfloatarray.html"><code class="docutils literal notranslate"><span class="pre">APyFloatArray</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../api/arrayfunctions.html">Array functions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../api/codegeneration.html">Code generation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../api/context.html">Context handling</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../api/quantizationoverflow.html">Quantization and overflow handling</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../api/third-party.html">Third-party array libraries</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../api/threading.html">Threading</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../api/utils.html">Utility functions</a></li>
+</ul>
+</li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../cpp_api/index.html">APyTypes C++ API</a><input aria-label="Toggle navigation of APyTypes C++ API" class="toctree-checkbox" id="toctree-checkbox-2" name="toctree-checkbox-2" role="switch" type="checkbox"/><label for="toctree-checkbox-2"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul>
+<li class="toctree-l2"><a class="reference internal" href="../cpp_api/apybuffer.html"><code class="docutils literal notranslate"><span class="pre">apybuffer.h</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../cpp_api/apycfixed.html"><code class="docutils literal notranslate"><span class="pre">APyCFixed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../cpp_api/apycfixedarray.html"><code class="docutils literal notranslate"><span class="pre">APyCFixedArray</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../cpp_api/apycfixed_util.html"><code class="docutils literal notranslate"><span class="pre">apycfixed_util.h</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../cpp_api/apyfixed.html"><code class="docutils literal notranslate"><span class="pre">APyFixed</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../cpp_api/apyfixedarray.html"><code class="docutils literal notranslate"><span class="pre">APyFixedArray</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../cpp_api/apyfixed_util.html"><code class="docutils literal notranslate"><span class="pre">apyfixed_util.h</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../cpp_api/apyfloat.html"><code class="docutils literal notranslate"><span class="pre">APyFloat</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../cpp_api/apyfloatarray.html"><code class="docutils literal notranslate"><span class="pre">APyFloatArray</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../cpp_api/apyfloat_util.html"><code class="docutils literal notranslate"><span class="pre">apyfloat_util.h</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../cpp_api/apytypes_common.html"><code class="docutils literal notranslate"><span class="pre">apytypes_common.h</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../cpp_api/apytypes_mp.html"><code class="docutils literal notranslate"><span class="pre">apytypes_mp.h</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../cpp_api/apytypes_scratch_vector.html"><code class="docutils literal notranslate"><span class="pre">apytypes_scratch_vector.h</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../cpp_api/apytypes_simd.html"><code class="docutils literal notranslate"><span class="pre">apytypes_simd.h</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../cpp_api/apytypes_util.html"><code class="docutils literal notranslate"><span class="pre">apytypes_util.h</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../cpp_api/broadcast.html"><code class="docutils literal notranslate"><span class="pre">broadcast.h</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../cpp_api/ieee754.html"><code class="docutils literal notranslate"><span class="pre">ieee754.h</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../cpp_api/python_util.html"><code class="docutils literal notranslate"><span class="pre">python_util.h</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../cpp_api/array_utils.html"><code class="docutils literal notranslate"><span class="pre">array_utils.h</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l1 current has-children"><a class="reference internal" href="index.html">Examples</a><input aria-label="Toggle navigation of Examples" checked="" class="toctree-checkbox" id="toctree-checkbox-3" name="toctree-checkbox-3" role="switch" type="checkbox"/><label for="toctree-checkbox-3"><span class="icon"><svg><use href="#svg-arrow-right"></use></svg></span></label><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="apyfloat.html">APyFloat</a></li>
+<li class="toctree-l2"><a class="reference internal" href="apyfixed.html">APyFixed</a></li>
+<li class="toctree-l2"><a class="reference internal" href="single_precision_inner_product.html">How long can an 8-bit inner product be in single precision?</a></li>
+<li class="toctree-l2"><a class="reference internal" href="numpy_integration.html">NumPy integration</a></li>
+<li class="toctree-l2"><a class="reference internal" href="approximate_multiplication.html">Approximate floating-point multiplication</a></li>
+<li class="toctree-l2"><a class="reference internal" href="ode_solver.html">Floating-point ODE solver</a></li>
+<li class="toctree-l2"><a class="reference internal" href="vectorrotation.html">Fixed-point vector rotation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="reciprocal_lookup.html">Reciprocal lookup table</a></li>
+<li class="toctree-l2"><a class="reference internal" href="test_fp8_mul.html">cocotb integration</a></li>
+<li class="toctree-l2 current current-page"><a class="current reference internal" href="#">Rounding fixed-point results after binary64 arithmetic</a></li>
+<li class="toctree-l2"><a class="reference internal" href="ldlt_matrix_inversion.html">LDLT matrix inversion</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../playground.html">APyTypes Playground</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../performance.html">Computational performance</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../comparison.html">Comparison</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../development.html">Development</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../publications.html">Publications</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../licenses.html">Licenses</a></li>
+</ul>
+
+</div>
+</div>
+
+      </div>
+      
+    </div>
+  </aside>
+  <div class="main">
+    <div class="content">
+      <div class="article-container">
+        <a href="#" class="back-to-top muted-link">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+            <path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8v12z"></path>
+          </svg>
+          <span>Back to top</span>
+        </a>
+        <div class="content-icon-container">
+          <div class="view-this-page">
+  <a class="muted-link" href="../_sources/examples/binary64_fixed_point.rst.txt" title="View this page">
+    <svg><use href="#svg-eye"></use></svg>
+    <span class="visually-hidden">View this page</span>
+  </a>
+</div>
+<div class="theme-toggle-container theme-toggle-content">
+            <button class="theme-toggle" aria-label="Toggle Light / Dark / Auto color theme">
+              <svg class="theme-icon-when-auto-light"><use href="#svg-sun-with-moon"></use></svg>
+              <svg class="theme-icon-when-auto-dark"><use href="#svg-moon-with-sun"></use></svg>
+              <svg class="theme-icon-when-dark"><use href="#svg-moon"></use></svg>
+              <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
+            </button>
+          </div>
+          <label class="toc-overlay-icon toc-content-icon" for="__toc">
+            <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
+          </label>
+        </div>
+        <article role="main" id="furo-main-content">
+          <div class="sphx-glr-download-link-note admonition note">
+<p class="admonition-title">Note</p>
+<p><a class="reference internal" href="#sphx-glr-download-examples-binary64-fixed-point-py"><span class="std std-ref">Go to the end</span></a>
+to download the full example code.</p>
+</div>
+<section class="sphx-glr-example-title" id="rounding-fixed-point-results-after-binary64-arithmetic">
+<span id="sphx-glr-examples-binary64-fixed-point-py"></span><h1>Rounding fixed-point results after binary64 arithmetic<a class="headerlink" href="#rounding-fixed-point-results-after-binary64-arithmetic" title="Link to this heading">¶</a></h1>
+<p>Can we multiply or divide in double precision, then round back to fixed-point?
+The following pairs of operations have exactly representable inputs, but the
+two results become <em>the same double</em>. PyChop quantizes that double correctly;
+the information loss happens before it sees the value.</p>
+<p>We compare APyTypes fixed-point arithmetic with the NumPy backend of
+<a class="reference external" href="https://pychop.readthedocs.io/en/stable/fix_point.html">PyChop</a>. All inputs
+and outputs in this example have one integer bit (the sign bit), so 27
+fractional bits give a 28-bit word. Results are printed in output LSBs so
+that a one-LSB difference is visible. The exact reference uses Python fractions.</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><span class="kn">from</span><span class="w"> </span><span class="nn">fractions</span><span class="w"> </span><span class="kn">import</span> <a class="sphx-glr-backref-module-fractions sphx-glr-backref-type-py-class reference external" href="https://docs.python.org/3/library/fractions.html#fractions.Fraction" title="fractions.Fraction"><span class="n">Fraction</span></a><span class="w">
+</span><span class="w">
+</span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span><span class="w">
+</span><span class="kn">import</span><span class="w"> </span><span class="nn">pychop</span><span class="w">
+</span><span class="w">
+</span><span class="kn">from</span><span class="w"> </span><span class="nn">apytypes</span><span class="w"> </span><span class="kn">import</span> <a class="sphx-glr-backref-module-apytypes sphx-glr-backref-type-py-class reference internal" href="../api/apyfixedarray.html#apytypes.APyFixedArray" title="apytypes.APyFixedArray"><span class="n">APyFixedArray</span></a><span class="p">,</span> <span class="n">QuantizationMode</span><span class="w">
+</span><span class="w">
+</span><span class="n">pychop</span><span class="o">.</span><span class="n">backend</span><span class="p">(</span><span class="s2">&quot;</span><span class="s2">numpy</span><span class="s2">&quot;</span><span class="p">)</span><span class="w">
+</span><span class="w">
+</span><span class="w">
+</span><span class="k">def</span><span class="w"> </span><span class="nf">compare</span><span class="p">(</span><span class="n">fixed</span><span class="p">,</span> <span class="n">doubles</span><span class="p">,</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="list"><span class="n">exact_lsbs</span></a><span class="p">,</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">frac_bits</span></a><span class="p">)</span><span class="p">:</span><span class="w">
+</span><span class="w">    </span><span class="sd">&quot;&quot;&quot;Show the same four operations rounded to nearest and toward zero.&quot;&quot;&quot;</span><span class="w">
+</span>    <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">scale</span></a> <span class="o">=</span> <span class="mi">1</span> <span class="o">&lt;&lt;</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">frac_bits</span></a><span class="w">
+</span>    <span class="k">for</span> <span class="n">mode</span><span class="p">,</span> <span class="n">apy_mode</span><span class="p">,</span> <span class="n">round_exact</span> <span class="ow">in</span> <span class="p">[</span><span class="w">
+</span>        <span class="p">(</span><span class="s2">&quot;</span><span class="s2">nearest</span><span class="s2">&quot;</span><span class="p">,</span> <a class="sphx-glr-backref-module-apytypes sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../api/quantizationoverflow.html#apytypes.QuantizationMode" title="apytypes.QuantizationMode"><span class="n">QuantizationMode</span><span class="o">.</span><span class="n">RND_CONV</span></a><span class="p">,</span> <span class="nb">round</span><span class="p">)</span><span class="p">,</span><span class="w">
+</span>        <span class="p">(</span><span class="s2">&quot;</span><span class="s2">towards_zero</span><span class="s2">&quot;</span><span class="p">,</span> <a class="sphx-glr-backref-module-apytypes sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../api/quantizationoverflow.html#apytypes.QuantizationMode" title="apytypes.QuantizationMode"><span class="n">QuantizationMode</span><span class="o">.</span><span class="n">TRN_ZERO</span></a><span class="p">,</span> <span class="nb">int</span><span class="p">)</span><span class="p">,</span><span class="w">
+</span>    <span class="p">]</span><span class="p">:</span><span class="w">
+</span>        <span class="n">quantizer</span> <span class="o">=</span> <span class="n">pychop</span><span class="o">.</span><span class="n">Chopf</span><span class="p">(</span><span class="n">ibits</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">fbits</span><span class="o">=</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">frac_bits</span></a><span class="p">,</span> <span class="n">rmode</span><span class="o">=</span><span class="n">mode</span><span class="p">)</span><span class="w">
+</span>        <span class="n">chopped</span> <span class="o">=</span> <span class="p">(</span><span class="n">quantizer</span><span class="p">(</span><span class="n">doubles</span><span class="p">)</span> <span class="o">*</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">scale</span></a><span class="p">)</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><a class="sphx-glr-backref-module-numpy sphx-glr-backref-type-py-attribute reference external" href="https://numpy.org/doc/stable/reference/arrays.scalars.html#numpy.int64" title="numpy.int64"><span class="n">np</span><span class="o">.</span><span class="n">int64</span></a><span class="p">)</span><span class="w">
+</span>        <span class="n">rounded</span> <span class="o">=</span> <span class="n">fixed</span><span class="o">.</span><span class="n">cast</span><span class="p">(</span><span class="n">int_bits</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">frac_bits</span></a><span class="o">=</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">frac_bits</span></a><span class="p">,</span> <span class="n">quantization</span><span class="o">=</span><span class="n">apy_mode</span><span class="p">)</span><span class="w">
+</span>        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="se">\n</span><span class="si">{</span><span class="n">mode</span><span class="si">}</span><span class="s2"> (output LSBs)</span><span class="s2">&quot;</span><span class="p">)</span><span class="w">
+</span>        <span class="nb">print</span><span class="p">(</span><span class="s2">&quot;</span><span class="s2">    binary64     exact - binary64    correct    APyTypes     PyChop</span><span class="s2">&quot;</span><span class="p">)</span><span class="w">
+</span>        <span class="k">for</span> <span class="n">value</span><span class="p">,</span> <span class="n">exact</span><span class="p">,</span> <span class="n">apy_bits</span><span class="p">,</span> <span class="n">chop_bits</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="w">
+</span>            <span class="n">doubles</span> <span class="o">*</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">scale</span></a><span class="p">,</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="list"><span class="n">exact_lsbs</span></a><span class="p">,</span> <span class="n">rounded</span><span class="o">.</span><span class="n">to_bits</span><span class="p">(</span><span class="p">)</span><span class="p">,</span> <span class="n">chopped</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="w">
+</span>        <span class="p">)</span><span class="p">:</span><span class="w">
+</span>            <span class="n">offset</span> <span class="o">=</span> <span class="n">exact</span> <span class="o">-</span> <a class="sphx-glr-backref-module-fractions sphx-glr-backref-type-py-class reference external" href="https://docs.python.org/3/library/fractions.html#fractions.Fraction" title="fractions.Fraction"><span class="n">Fraction</span></a><span class="p">(</span><span class="n">value</span><span class="p">)</span><span class="w">
+</span>            <span class="n">correct</span> <span class="o">=</span> <span class="n">round_exact</span><span class="p">(</span><span class="n">exact</span><span class="p">)</span><span class="w">
+</span>            <span class="k">assert</span> <span class="n">apy_bits</span> <span class="o">==</span> <span class="n">correct</span><span class="w">
+</span>            <span class="nb">print</span><span class="p">(</span><span class="w">
+</span>                <span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">value</span><span class="si">:</span><span class="s2">12.1f</span><span class="si">}</span><span class="s2">   </span><span class="si">{</span><span class="n">offset</span><span class="si">!s:</span><span class="s2">&gt;18</span><span class="si">}</span><span class="s2">&quot;</span><span class="w">
+</span>                <span class="sa">f</span><span class="s2">&quot;</span><span class="s2">  </span><span class="si">{</span><span class="n">correct</span><span class="si">:</span><span class="s2">9</span><span class="si">}</span><span class="s2">  </span><span class="si">{</span><span class="n">apy_bits</span><span class="si">:</span><span class="s2">9</span><span class="si">}</span><span class="s2">  </span><span class="si">{</span><span class="n">chop_bits</span><span class="si">:</span><span class="s2">9</span><span class="si">}</span><span class="s2">&quot;</span><span class="w">
+</span>            <span class="p">)</span><span class="w">
+</span></pre></div></div>
+<section id="multiplication-losing-the-last-product-bit">
+<h2>Multiplication: losing the last product bit<a class="headerlink" href="#multiplication-losing-the-last-product-bit" title="Link to this heading">¶</a></h2>
+<p>A signed <span class="math notranslate nohighlight">\(m\)</span>-bit stored integer has magnitude at most
+<span class="math notranslate nohighlight">\(2^{m-1}\)</span>. With <span class="math notranslate nohighlight">\(m+n\le55\)</span>, the product magnitude is at most
+<span class="math notranslate nohighlight">\(2^{53}\)</span> and binary64 represents it exactly. At 28 bits each, a
+product can need 54 significant bits. Multiplying in APyTypes keeps the
+full product until the final cast.</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">frac_bits</span></a> <span class="o">=</span> <span class="mi">27</span><span class="w">
+</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">scale</span></a> <span class="o">=</span> <span class="mi">1</span> <span class="o">&lt;&lt;</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">frac_bits</span></a><span class="w">
+</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="list"><span class="n">a</span></a> <span class="o">=</span> <span class="p">[</span><span class="mi">97329151</span><span class="p">,</span> <span class="mi">97315201</span><span class="p">,</span> <span class="mi">102760447</span><span class="p">,</span> <span class="mi">102746113</span><span class="p">]</span><span class="w">
+</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="list"><span class="n">b</span></a> <span class="o">=</span> <span class="p">[</span><span class="mi">97329153</span><span class="p">,</span> <span class="mi">97343105</span><span class="p">,</span> <span class="mi">102760449</span><span class="p">,</span> <span class="mi">102774785</span><span class="p">]</span><span class="w">
+</span><a class="sphx-glr-backref-module-apytypes sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../api/apyfixedarray.html#apytypes.APyFixedArray" title="apytypes.APyFixedArray"><span class="n">x</span></a> <span class="o">=</span> <a class="sphx-glr-backref-module-apytypes sphx-glr-backref-type-py-class reference internal" href="../api/apyfixedarray.html#apytypes.APyFixedArray" title="apytypes.APyFixedArray"><span class="n">APyFixedArray</span></a><span class="p">(</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="list"><span class="n">a</span></a><span class="p">,</span> <span class="n">int_bits</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">frac_bits</span></a><span class="o">=</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">frac_bits</span></a><span class="p">)</span><span class="w">
+</span><a class="sphx-glr-backref-module-apytypes sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../api/apyfixedarray.html#apytypes.APyFixedArray" title="apytypes.APyFixedArray"><span class="n">y</span></a> <span class="o">=</span> <a class="sphx-glr-backref-module-apytypes sphx-glr-backref-type-py-class reference internal" href="../api/apyfixedarray.html#apytypes.APyFixedArray" title="apytypes.APyFixedArray"><span class="n">APyFixedArray</span></a><span class="p">(</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="list"><span class="n">b</span></a><span class="p">,</span> <span class="n">int_bits</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">frac_bits</span></a><span class="o">=</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">frac_bits</span></a><span class="p">)</span><span class="w">
+</span><span class="w">
+</span><a class="sphx-glr-backref-module-numpy sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html#numpy.ndarray" title="numpy.ndarray"><span class="n">products</span></a> <span class="o">=</span> <a class="sphx-glr-backref-module-apytypes sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../api/apyfixedarray.html#apytypes.APyFixedArray" title="apytypes.APyFixedArray"><span class="n">x</span></a><span class="o">.</span><span class="n">to_numpy</span><span class="p">(</span><span class="p">)</span> <span class="o">*</span> <a class="sphx-glr-backref-module-apytypes sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../api/apyfixedarray.html#apytypes.APyFixedArray" title="apytypes.APyFixedArray"><span class="n">y</span></a><span class="o">.</span><span class="n">to_numpy</span><span class="p">(</span><span class="p">)</span><span class="w">
+</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="list"><span class="n">exact_lsbs</span></a> <span class="o">=</span> <span class="p">[</span><a class="sphx-glr-backref-module-fractions sphx-glr-backref-type-py-class reference external" href="https://docs.python.org/3/library/fractions.html#fractions.Fraction" title="fractions.Fraction"><span class="n">Fraction</span></a><span class="p">(</span><span class="n">i</span> <span class="o">*</span> <span class="n">j</span><span class="p">,</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">scale</span></a><span class="p">)</span> <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">j</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="list"><span class="n">a</span></a><span class="p">,</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="list"><span class="n">b</span></a><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span><span class="p">]</span><span class="w">
+</span><span class="nb">print</span><span class="p">(</span><span class="s2">&quot;</span><span class="s2">28-bit multiplication</span><span class="s2">&quot;</span><span class="p">)</span><span class="w">
+</span><span class="n">compare</span><span class="p">(</span><a class="sphx-glr-backref-module-apytypes sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../api/apyfixedarray.html#apytypes.APyFixedArray" title="apytypes.APyFixedArray"><span class="n">x</span></a> <span class="o">*</span> <a class="sphx-glr-backref-module-apytypes sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../api/apyfixedarray.html#apytypes.APyFixedArray" title="apytypes.APyFixedArray"><span class="n">y</span></a><span class="p">,</span> <a class="sphx-glr-backref-module-numpy sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html#numpy.ndarray" title="numpy.ndarray"><span class="n">products</span></a><span class="p">,</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="list"><span class="n">exact_lsbs</span></a><span class="p">,</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">frac_bits</span></a><span class="p">)</span><span class="w">
+</span></pre></div></div>
+<div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span>28-bit multiplication
+
+nearest (output LSBs)
+    binary64     exact - binary64    correct    APyTypes     PyChop
+  70579080.5         -1/134217728   70579080   70579080   70579080
+  70579080.5          1/134217728   70579081   70579081   70579080
+  78675968.0         -1/134217728   78675968   78675968   78675968
+  78675968.0          1/134217728   78675968   78675968   78675968
+
+towards_zero (output LSBs)
+    binary64     exact - binary64    correct    APyTypes     PyChop
+  70579080.5         -1/134217728   70579080   70579080   70579080
+  70579080.5          1/134217728   70579080   70579080   70579080
+  78675968.0         -1/134217728   78675967   78675967   78675968
+  78675968.0          1/134217728   78675968   78675968   78675968
+</pre></div>
+</div>
+<p>The first two products lie on opposite sides of 70579080.5 LSBs. Both
+become exactly that midpoint in binary64. Truncation still works, but
+<strong>every nearest tie rule</strong> (even, odd, toward either infinity, toward or
+away from zero) fails on one row: neither exact result was a tie.
+The last two products instead straddle the even grid point 78675968.
+Nearest works there, but <strong>directed rounding</strong> cannot tell which side to
+choose. Both jamming modes (<code class="docutils literal notranslate"><span class="pre">JAM</span></code> and <code class="docutils literal notranslate"><span class="pre">JAM_UNBIASED</span></code>) need different
+odd neighbors on either side, too.</p>
+<p>For <strong>equal-probability stochastic rounding</strong>, the first pair has the same
+two neighbors but the last pair does not. <strong>Weighted stochastic rounding</strong>
+needs the exact fractional distance: even the first pair needs different
+probabilities, one just below one half and the other just above.</p>
+</section>
+<section id="division-a-false-tie-versus-an-ambiguous-tie">
+<h2>Division: a false tie versus an ambiguous tie<a class="headerlink" href="#division-a-false-tie-versus-an-ambiguous-tie" title="Link to this heading">¶</a></h2>
+<p>Even <span class="math notranslate nohighlight">\(1/3\)</span> is inexact in binary64. What matters for nearest rounding
+is whether two quotients can reach the same midpoint from <em>opposite</em> sides.
+With 29-bit operands and output, they can.</p>
+<div class="highlight-Python notranslate"><div class="highlight"><pre><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">frac_bits</span></a> <span class="o">=</span> <span class="mi">28</span><span class="w">
+</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">scale</span></a> <span class="o">=</span> <span class="mi">1</span> <span class="o">&lt;&lt;</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">frac_bits</span></a><span class="w">
+</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="list"><span class="n">a</span></a> <span class="o">=</span> <span class="p">[</span><span class="mi">178956969</span><span class="p">,</span> <span class="mi">178956970</span><span class="p">,</span> <span class="mi">223696208</span><span class="p">,</span> <span class="mi">178956967</span><span class="p">]</span><span class="w">
+</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="list"><span class="n">b</span></a> <span class="o">=</span> <span class="p">[</span><span class="mi">178956970</span><span class="p">,</span> <span class="mi">178956971</span><span class="p">,</span> <span class="mi">223696213</span><span class="p">,</span> <span class="mi">178956971</span><span class="p">]</span><span class="w">
+</span><a class="sphx-glr-backref-module-apytypes sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../api/apyfixedarray.html#apytypes.APyFixedArray" title="apytypes.APyFixedArray"><span class="n">x</span></a> <span class="o">=</span> <a class="sphx-glr-backref-module-apytypes sphx-glr-backref-type-py-class reference internal" href="../api/apyfixedarray.html#apytypes.APyFixedArray" title="apytypes.APyFixedArray"><span class="n">APyFixedArray</span></a><span class="p">(</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="list"><span class="n">a</span></a><span class="p">,</span> <span class="n">int_bits</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">frac_bits</span></a><span class="o">=</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">frac_bits</span></a><span class="p">)</span><span class="w">
+</span><a class="sphx-glr-backref-module-apytypes sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../api/apyfixedarray.html#apytypes.APyFixedArray" title="apytypes.APyFixedArray"><span class="n">y</span></a> <span class="o">=</span> <a class="sphx-glr-backref-module-apytypes sphx-glr-backref-type-py-class reference internal" href="../api/apyfixedarray.html#apytypes.APyFixedArray" title="apytypes.APyFixedArray"><span class="n">APyFixedArray</span></a><span class="p">(</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="list"><span class="n">b</span></a><span class="p">,</span> <span class="n">int_bits</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">frac_bits</span></a><span class="o">=</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">frac_bits</span></a><span class="p">)</span><span class="w">
+</span><span class="w">
+</span><span class="c1"># APyTypes division also has a finite result width. Extend the numerator</span><span class="w">
+</span><span class="c1"># exactly before dividing: the extra fractional bits resolve distances as</span><span class="w">
+</span><span class="c1"># small as 1/(2*b) output LSBs from a midpoint.</span><span class="w">
+</span><a class="sphx-glr-backref-module-apytypes sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../api/apyfixedarray.html#apytypes.APyFixedArray" title="apytypes.APyFixedArray"><span class="n">wide_x</span></a> <span class="o">=</span> <a class="sphx-glr-backref-module-apytypes sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../api/apyfixedarray.html#apytypes.APyFixedArray" title="apytypes.APyFixedArray"><span class="n">x</span></a><span class="o">.</span><span class="n">cast</span><span class="p">(</span><span class="n">int_bits</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">frac_bits</span></a><span class="o">=</span><span class="mi">2</span> <span class="o">*</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">frac_bits</span></a> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span><span class="w">
+</span><a class="sphx-glr-backref-module-numpy sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html#numpy.ndarray" title="numpy.ndarray"><span class="n">quotients</span></a> <span class="o">=</span> <a class="sphx-glr-backref-module-apytypes sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../api/apyfixedarray.html#apytypes.APyFixedArray" title="apytypes.APyFixedArray"><span class="n">x</span></a><span class="o">.</span><span class="n">to_numpy</span><span class="p">(</span><span class="p">)</span> <span class="o">/</span> <a class="sphx-glr-backref-module-apytypes sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../api/apyfixedarray.html#apytypes.APyFixedArray" title="apytypes.APyFixedArray"><span class="n">y</span></a><span class="o">.</span><span class="n">to_numpy</span><span class="p">(</span><span class="p">)</span><span class="w">
+</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="list"><span class="n">exact_lsbs</span></a> <span class="o">=</span> <span class="p">[</span><a class="sphx-glr-backref-module-fractions sphx-glr-backref-type-py-class reference external" href="https://docs.python.org/3/library/fractions.html#fractions.Fraction" title="fractions.Fraction"><span class="n">Fraction</span></a><span class="p">(</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">scale</span></a> <span class="o">*</span> <span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">)</span> <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">j</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="list"><span class="n">a</span></a><span class="p">,</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="list"><span class="n">b</span></a><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span><span class="p">]</span><span class="w">
+</span><span class="nb">print</span><span class="p">(</span><span class="s2">&quot;</span><span class="s2">29-bit division</span><span class="s2">&quot;</span><span class="p">)</span><span class="w">
+</span><span class="n">compare</span><span class="p">(</span><a class="sphx-glr-backref-module-apytypes sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../api/apyfixedarray.html#apytypes.APyFixedArray" title="apytypes.APyFixedArray"><span class="n">wide_x</span></a> <span class="o">/</span> <a class="sphx-glr-backref-module-apytypes sphx-glr-backref-type-py-class sphx-glr-backref-instance reference internal" href="../api/apyfixedarray.html#apytypes.APyFixedArray" title="apytypes.APyFixedArray"><span class="n">y</span></a><span class="p">,</span> <a class="sphx-glr-backref-module-numpy sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://numpy.org/doc/stable/reference/generated/numpy.ndarray.html#numpy.ndarray" title="numpy.ndarray"><span class="n">quotients</span></a><span class="p">,</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="list"><span class="n">exact_lsbs</span></a><span class="p">,</span> <a class="sphx-glr-backref-module-builtins sphx-glr-backref-type-py-class sphx-glr-backref-instance reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="int"><span class="n">frac_bits</span></a><span class="p">)</span><span class="w">
+</span></pre></div></div>
+<div class="sphx-glr-script-out highlight-none notranslate"><div class="highlight"><pre><span></span>29-bit division
+
+nearest (output LSBs)
+    binary64     exact - binary64    correct    APyTypes     PyChop
+ 268435454.5         -1/178956970  268435454  268435454  268435454
+ 268435454.5          1/357913942  268435455  268435455  268435454
+ 268435450.0         -2/223696213  268435450  268435450  268435450
+ 268435450.0          2/178956971  268435450  268435450  268435450
+
+towards_zero (output LSBs)
+    binary64     exact - binary64    correct    APyTypes     PyChop
+ 268435454.5         -1/178956970  268435454  268435454  268435454
+ 268435454.5          1/357913942  268435454  268435454  268435454
+ 268435450.0         -2/223696213  268435449  268435449  268435450
+ 268435450.0          2/178956971  268435450  268435450  268435450
+</pre></div>
+</div>
+<p>The first two quotients must round to 268435454 and 268435455; PyChop
+receives the same midpoint both times. The last two must truncate to
+268435449 and 268435450; PyChop receives the same integer both times.</p>
+<p>Why does this nearest-rounding ambiguity require 29 bits?
+With 28 bits, let <span class="math notranslate nohighlight">\(S=2^{27}\)</span> and consider magnitudes
+<span class="math notranslate nohighlight">\(a/b\le1\)</span>, with <span class="math notranslate nohighlight">\(0&lt;b\le S\)</span>. The binary64 error is at most
+<span class="math notranslate nohighlight">\(1/S^2\)</span>. For <span class="math notranslate nohighlight">\(b=S\)</span> the quotient is already an exact grid point.
+Otherwise, a quotient distinct from a grid point <span class="math notranslate nohighlight">\(k/S\)</span> is at least
+<span class="math notranslate nohighlight">\(1/(Sb)&gt;1/S^2\)</span> away, too far to round there.</p>
+<p>To round to a midpoint <span class="math notranslate nohighlight">\(h/(2S)\)</span> with odd <span class="math notranslate nohighlight">\(h\)</span>, the integer
+<span class="math notranslate nohighlight">\(2Sa-hb\)</span> must have magnitude at most <span class="math notranslate nohighlight">\(2b/S&lt;2\)</span>. It cannot
+be zero (that would require <span class="math notranslate nohighlight">\(2S\)</span> to divide <span class="math notranslate nohighlight">\(b\)</span>). If two
+quotients got there from opposite sides, their residuals would be +1 and
+-1. Adding them shows that <span class="math notranslate nohighlight">\(2S\)</span> divides <span class="math notranslate nohighlight">\(h(b_1+b_2)\)</span>, which
+is impossible: <span class="math notranslate nohighlight">\(h\)</span> is odd and <span class="math notranslate nohighlight">\(0&lt;b_1+b_2&lt;2S\)</span>. So a false tie
+is possible at 28 bits, but not from both sides of the same midpoint.
+Coarser formats of the same kind have their midpoints on this 28-bit grid.</p>
+<p>Weighted stochastic rounding need not wait for a midpoint collision:
+already at 28 bits, the distinct quotients 134217726/134217727 and
+134217725/134217726 give the same double but need different probabilities.</p>
+<p class="sphx-glr-timing"><strong>Total running time of the script:</strong> (0 minutes 0.002 seconds)</p>
+<div class="sphx-glr-footer sphx-glr-footer-example docutils container" id="sphx-glr-download-examples-binary64-fixed-point-py">
+<div class="sphx-glr-download sphx-glr-download-jupyter docutils container">
+<p><a class="reference download internal" download="" href="../_downloads/d91fb8b8f31cea5662764e990c292a1a/binary64_fixed_point.ipynb"><code class="xref download docutils literal notranslate"><span class="pre">Download</span> <span class="pre">Jupyter</span> <span class="pre">notebook:</span> <span class="pre">binary64_fixed_point.ipynb</span></code></a></p>
+</div>
+<div class="sphx-glr-download sphx-glr-download-python docutils container">
+<p><a class="reference download internal" download="" href="../_downloads/c162f2022ff99b5eeeb05846642b1e8f/binary64_fixed_point.py"><code class="xref download docutils literal notranslate"><span class="pre">Download</span> <span class="pre">Python</span> <span class="pre">source</span> <span class="pre">code:</span> <span class="pre">binary64_fixed_point.py</span></code></a></p>
+</div>
+<div class="sphx-glr-download sphx-glr-download-zip docutils container">
+<p><a class="reference download internal" download="" href="../_downloads/8bf5b2319a4c85d3717c3d0f7de687f1/binary64_fixed_point.zip"><code class="xref download docutils literal notranslate"><span class="pre">Download</span> <span class="pre">zipped:</span> <span class="pre">binary64_fixed_point.zip</span></code></a></p>
+</div>
+</div>
+<p class="sphx-glr-signature"><a class="reference external" href="https://sphinx-gallery.github.io">Gallery generated by Sphinx-Gallery</a></p>
+</section>
+</section>
+
+        </article>
+      </div>
+      <footer>
+        
+        <div class="related-pages">
+          <a class="next-page" href="ldlt_matrix_inversion.html">
+              <div class="page-info">
+                <div class="context">
+                  <span>Next</span>
+                </div>
+                <div class="title">LDLT matrix inversion</div>
+              </div>
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+            </a>
+          <a class="prev-page" href="test_fp8_mul.html">
+              <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
+              <div class="page-info">
+                <div class="context">
+                  <span>Previous</span>
+                </div>
+                
+                <div class="title">cocotb integration</div>
+                
+              </div>
+            </a>
+        </div>
+        <div class="bottom-of-page">
+          <div class="left-details">
+            <div class="copyright">
+                Copyright &#169; 2023-2025, Oscar Gustafsson, Mikael Henriksson, Theodor Lindberg
+            </div>
+            Made with <a href="https://www.sphinx-doc.org/">Sphinx</a> and <a class="muted-link" href="https://pradyunsg.me">@pradyunsg</a>'s
+            
+            <a href="https://github.com/pradyunsg/furo">Furo</a>
+            
+          </div>
+          <div class="right-details">
+            <div class="icons">
+              <a class="muted-link " href="https://github.com/apytypes/apytypes" aria-label="GitHub">
+                <svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 16 16">
+                    <path fill-rule="evenodd" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"></path>
+                </svg>
+            </a>
+              
+            </div>
+          </div>
+        </div>
+        
+      </footer>
+    </div>
+    <aside class="toc-drawer">
+      
+      
+      <div class="toc-sticky toc-scroll">
+        <div class="toc-title-container">
+          <span class="toc-title">
+            On this page
+          </span>
+        </div>
+        <div class="toc-tree-container">
+          <div class="toc-tree">
+            <ul>
+<li><a class="reference internal" href="#">Rounding fixed-point results after binary64 arithmetic</a><ul>
+<li><a class="reference internal" href="#multiplication-losing-the-last-product-bit">Multiplication: losing the last product bit</a></li>
+<li><a class="reference internal" href="#division-a-false-tie-versus-an-ambiguous-tie">Division: a false tie versus an ambiguous tie</a></li>
+</ul>
+</li>
+</ul>
+
+          </div>
+        </div>
+      </div>
+      
+      
+    </aside>
+  </div>
+</div><script src="../_static/documentation_options.js?v=5929fcd5"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../_static/scripts/furo.js?v=46bd48cc"></script>
+    <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
+    <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
+    <script src="../_static/copybutton.js?v=f281be69"></script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    </body>
+</html>
