@@ -519,6 +519,18 @@ def test_add_61_bit_hidden_carry(apyfloat: type[APyCFloat], man: int):
 
 
 @pytest.mark.float_sub
+@pytest.mark.parametrize("man_bits", [60, 61])
+def test_sub_wide_sticky_below_power_of_two(man_bits: int):
+    one = APyFloat(0, 127, 0, 8, man_bits)
+    half_ulp = APyFloat(0, 127 - man_bits - 2, 0, 8, man_bits)
+    just_above_half = APyFloat(0, half_ulp.exp, 1, 8, man_bits)
+    predecessor = APyFloat(0, 126, (1 << man_bits) - 1, 8, man_bits)
+
+    assert (one - half_ulp).is_identical(one)
+    assert (one - just_above_half).is_identical(predecessor)
+
+
+@pytest.mark.float_sub
 @pytest.mark.parametrize("apyfloat", [APyFloat, APyCFloat])
 @pytest.mark.parametrize(
     ("lhs_exp", "lhs_man", "rhs_exp", "rhs_man", "expected_exp", "expected_man"),

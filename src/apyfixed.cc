@@ -185,25 +185,25 @@ APyFixed APyFixed::operator*(const APyFixed& rhs) const
         return result; // early exit
     }
 
-    // Scratch data:
-    // * abs_op1:   _data.size()
-    // * abs_op2:   rhs._data.size()
-    // * prod_abs:  _data.size() + rhs._data.size()
-    std::size_t scratch_size = 2 * (_data.size() + rhs._data.size());
-    ScratchVector<apy_limb_t, 16> scratch(scratch_size);
-
-    // Perform the product
-    fixed_point_product(
-        std::begin(_data),                                    // src1
-        std::begin(rhs._data),                                // src2
-        std::begin(result._data),                             // dst
-        vector_size(),                                        // src1_limbs
-        rhs.vector_size(),                                    // src2_limbs
-        bits_to_limbs(res_bits),                              // dst_limbs
-        std::begin(scratch),                                  // op1_abs
-        std::begin(scratch) + _data.size(),                   // op2_abs
-        std::begin(scratch) + _data.size() + rhs._data.size() // prod_abs
+    const bool lhs_negative = is_negative();
+    const bool rhs_negative = rhs.is_negative();
+    const std::size_t lhs_scratch = lhs_negative ? _data.size() : 0;
+    const std::size_t rhs_scratch = rhs_negative ? rhs._data.size() : 0;
+    const std::size_t prod_limbs = _data.size() + rhs._data.size();
+    // The unsigned kernel writes every product limb, even when the result uses fewer.
+    const bool needs_product_scratch = result._data.size() < prod_limbs;
+    ScratchVector<apy_limb_t, 16> scratch(
+        lhs_scratch + rhs_scratch + (needs_product_scratch ? prod_limbs : 0)
     );
+    const FixedPointMagnitude lhs(
+        _data.data(), _data.size(), lhs_negative, scratch.data()
+    );
+    const FixedPointMagnitude right(
+        rhs._data.data(), rhs._data.size(), rhs_negative, scratch.data() + lhs_scratch
+    );
+    auto* product = needs_product_scratch ? scratch.data() + lhs_scratch + rhs_scratch
+                                          : result._data.data();
+    fixed_point_product(lhs, right, result._data.data(), result._data.size(), product);
 
     return result;
 }
