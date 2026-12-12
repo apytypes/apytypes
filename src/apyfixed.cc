@@ -1394,7 +1394,8 @@ APyFixed APyFixed::cast(
 
     // Result that temporarily can hold all the necessary bits
     APyFixed result(
-        fixed_point_cast_bits(_bits, _int_bits, new_bits, new_int_bits), new_int_bits
+        fixed_point_cast_bits(_bits, _int_bits, new_bits, new_int_bits, overflow_mode),
+        new_int_bits
     );
     fixed_point_cast_unsafe(
         std::begin(_data),

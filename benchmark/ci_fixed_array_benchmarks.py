@@ -1,6 +1,27 @@
 import numpy as np
+import pytest
 
-from apytypes import APyFixed, APyFixedArray
+from apytypes import APyFixed, APyFixedArray, OverflowMode, QuantizationMode
+
+
+@pytest.mark.parametrize(
+    ("bits", "dst_frac_bits", "quantization", "overflow"),
+    [
+        (20, 9, QuantizationMode.TRN, OverflowMode.WRAP),
+        (20, 20, QuantizationMode.TRN, OverflowMode.WRAP),
+        (20, 9, QuantizationMode.RND_CONV, OverflowMode.WRAP),
+        (20, 9, QuantizationMode.RND_CONV, OverflowMode.SAT),
+        (64, 61, QuantizationMode.TRN, OverflowMode.WRAP),
+        (64, 61, QuantizationMode.TRN, OverflowMode.SAT),
+        (128, 9, QuantizationMode.TRN, OverflowMode.WRAP),
+    ],
+)
+def test_fixed_array_cast(
+    benchmark, bits, dst_frac_bits, quantization, overflow
+) -> None:
+    values = np.random.default_rng(0).uniform(-8, 8, 4096)
+    a = APyFixedArray.from_float(values, bits=bits, int_bits=4)
+    benchmark(a.cast, 3, dst_frac_bits, quantization, overflow)
 
 
 def test_fixed_matrix_multiplication_20(benchmark) -> None:
