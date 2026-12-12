@@ -1436,9 +1436,76 @@ template <
     return;
 }
 
-//! Floating-point addition of `src1` and `src2` for when`_floating_point_add_same_wl`
-//! or `_floating_point_sum_diff_wl` can't be used. Works in all cases, but is the
-//! slowest.
+// Finite operands, ordered by magnitude, with their significands at the result
+// precision. Two low bits fit even at 61 mantissa bits; keep the alignment
+// remainder separately so a subtraction can normalize left without losing a tie.
+static APY_INLINE APyFloatData add_wide_significands(
+    man_t mx,
+    man_t my,
+    std::int64_t delta,
+    std::int64_t exp,
+    unsigned bits,
+    exp_t max_exp,
+    bool sign,
+    bool same_sign,
+    QuantizationMode qntz,
+    decltype(get_qntz_func(qntz)) round
+)
+{
+    const man_t one = man_t(1) << bits;
+    if (mx < one && exp > 1) {
+        // A subnormal from a different format can be normal at the result bias.
+        const auto shift = std::min<std::int64_t>(bits + 1 - bit_width(mx), exp - 1);
+        mx <<= shift;
+        delta -= shift;
+        exp -= shift;
+    }
+
+    mx <<= 2;
+    my <<= 2;
+    bool sticky = false;
+    if (delta <= 0) {
+        // |y| <= |x|, so the aligned significand still fits.
+        my <<= -delta;
+    } else if (delta < std::int64_t(_MAN_T_SIZE_BITS)) {
+        sticky = (my & ((man_t(1) << delta) - 1)) != 0;
+        my >>= delta;
+    } else {
+        sticky = my != 0;
+        my = 0;
+    }
+
+    // For subtraction, borrow one unit if any fraction was discarded: the
+    // remaining positive tail is then represented by the same sticky flag.
+    man_t sum = same_sign ? mx + my : mx - my - sticky;
+    const bool carry = (same_sign && sum < mx) || ((sum >> 2) >= 2 * one);
+    if (carry || exp == 0) {
+        sticky |= (sum & 1) != 0;
+        sum >>= 1;
+        if (carry) {
+            sum |= one << 2;
+            ++exp;
+        }
+    } else if (sum < (one << 2)) {
+        const unsigned shift = bits + 3 - bit_width(sum);
+        sum <<= std::min<std::int64_t>(shift, exp - 1);
+        exp = exp > shift ? exp - shift : 0;
+    }
+
+    // TRN_MAG truncates an unsigned fixed-point magnitude, but its overflow
+    // rule differs from TRN_ZERO's. Apply the original mode on exponent overflow.
+    if (exp >= max_exp) {
+        return do_infinity(qntz, sign) ? APyFloatData { sign, max_exp, 0 }
+                                       : APyFloatData { sign, max_exp - 1, one - 1 };
+    }
+    man_t man = (sum & ((one << 2) - 1)) | man_t(sticky);
+    exp_t result_exp = exp_t(exp);
+    round(man, result_exp, max_exp, 2, sign, one, 1);
+    return { sign, result_exp, man };
+}
+
+//! Addition/subtraction for wide significands or stochastic rounding modes
+//! not handled by the short adders.
 template <
     const bool SUB = false,
     typename RANDOM_ACCESS_ITERATOR_IN1,
@@ -1452,7 +1519,8 @@ template <
     const APyFloatSpec& src2_spec,
     const APyFloatSpec& dst_spec,
     const QuantizationMode& qntz,
-    const exp_t RES_MAX_EXP
+    const exp_t RES_MAX_EXP,
+    decltype(get_qntz_func(qntz)) round
 )
 {
 
@@ -1523,6 +1591,22 @@ template <
 
     man_t mx = true_man(x_wide, dst_spec);
     man_t my = true_man(y_wide, dst_spec);
+
+    if (round) {
+        z = add_wide_significands(
+            mx,
+            my,
+            exp_delta,
+            new_exp,
+            dst_spec.man_bits,
+            RES_MAX_EXP,
+            x_sign,
+            same_sign,
+            qntz,
+            round
+        );
+        return;
+    }
 
     const APyFixed apy_mx(2 + dst_spec.man_bits, 2, { UINT64_TO_LIMB(mx) });
     const APyFixed apy_my(2 + dst_spec.man_bits, 2 - exp_delta, { UINT64_TO_LIMB(my) });
@@ -2689,6 +2773,13 @@ public:
         , qntz { qntz }
     {
         RES_MAX_EXP = exp_t((1ULL << dst_spec.exp_bits) - 1);
+        // Preserve the extended random fraction and RNG sequence for stochastic modes.
+        if (qntz != QuantizationMode::STOCH_EQUAL
+            && qntz != QuantizationMode::STOCH_WEIGHTED) {
+            round = get_qntz_func(
+                qntz == QuantizationMode::TRN_MAG ? QuantizationMode::TRN_ZERO : qntz
+            );
+        }
     }
 
     void operator()(
@@ -2696,7 +2787,7 @@ public:
     ) const
     {
         _floating_point_add_general<IS_SUBTRACT>(
-            src1, src2, dst, src1_spec, src2_spec, dst_spec, qntz, RES_MAX_EXP
+            src1, src2, dst, src1_spec, src2_spec, dst_spec, qntz, RES_MAX_EXP, round
         );
     }
 
@@ -2707,6 +2798,7 @@ private:
 
     // Reusable constants used in the addition
     exp_t RES_MAX_EXP;
+    decltype(get_qntz_func(qntz)) round = nullptr;
 };
 
 template <
