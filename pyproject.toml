@@ -60,6 +60,7 @@ comparison = [
     "numfi>=0.5",
     "numpy>=2",
     "matplotlib>=3.7",
+    "verifloat",
 ]
 
 [build-system]
