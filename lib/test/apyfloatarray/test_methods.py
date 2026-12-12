@@ -523,6 +523,20 @@ def test_cast(float_array: type[APyCFloatArray]):
 
 
 @pytest.mark.float_array
+@pytest.mark.parametrize("float_array", [APyFloatArray, APyCFloatArray])
+@pytest.mark.parametrize(
+    ("value", "bias"),
+    [(1.0, 0), (2.0**-126, 126), (3 * 2.0**126, 128)],
+)
+def test_cast_bias_range(float_array: type[APyCFloatArray], value, bias):
+    a = float_array.from_float([value, -value], exp_bits=8, man_bits=23)
+    expected = float_array.from_float(
+        [value, -value], exp_bits=8, man_bits=23, bias=bias
+    )
+    assert a.cast(bias=bias).is_identical(expected)
+
+
+@pytest.mark.float_array
 @pytest.mark.parametrize("exp_bits", range(4, 8))
 @pytest.mark.parametrize("man_bits", range(7, 12))
 @pytest.mark.parametrize(
