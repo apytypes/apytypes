@@ -3,7 +3,7 @@ from itertools import permutations as perm
 
 import pytest
 
-from apytypes import APyCFloat, APyFloat
+from apytypes import APyCFloat, APyFloat, APyFloatQuantizationContext, QuantizationMode
 
 
 def real_is_nan(fp: APyFloat | APyCFloat) -> bool:
@@ -1174,10 +1174,11 @@ def test_div_special_cases(
 
 @pytest.mark.float_div
 @pytest.mark.parametrize(
-    "numerator_bits,denominator_bits", [(32, 31), (33, 31), (61, 2)]
+    ("numerator_bits", "denominator_bits"),
+    [(32, 31), (33, 31), (61, 2), (52, 52), (61, 61)],
 )
 def test_div_scaled_numerator_word_boundary(numerator_bits: int, denominator_bits: int):
-    # The scaled numerator occupies 64 bits, or 65 in the fallback case.
+    # Exercise scaled numerators from one full word up to the 123-bit maximum.
     # Pick x one ulp below y so the quotient must be normalized to just below 1.
     y = APyFloat(0, 7, (1 << denominator_bits) - 1, 4, denominator_bits)
     x_man = (y.man << (numerator_bits - denominator_bits)) - 1
@@ -1185,6 +1186,25 @@ def test_div_scaled_numerator_word_boundary(numerator_bits: int, denominator_bit
     assert (x / y).is_identical(
         APyFloat(0, 6, (1 << numerator_bits) - 1, 4, numerator_bits)
     )
+
+
+@pytest.mark.float_div
+@pytest.mark.parametrize("numerator_bits", [59, 58, 57, 0])
+def test_div_wide_numerator_shift(numerator_bits: int):
+    # 1 / 1.5 with a scaled-numerator shift of 63, 64, 65, or 122.
+    x = APyFloat(0, 7, 0, 4, numerator_bits)
+    y = APyFloat(0, 7, 1 << 60, 4, 61)
+    significand = ((4 << 61) + 1) // 3  # round (4/3) * 2**61 to nearest
+    assert (x / y).is_identical(APyFloat(0, 6, significand - (1 << 61), 4, 61))
+
+
+@pytest.mark.float_div
+def test_div_wide_denominator_rounding():
+    # 1 / (1 + 2**-61) has a tail beyond the intermediate quotient's precision.
+    x = APyFloat(0, 7, 0, 4, 2)
+    y = APyFloat(0, 7, 1, 4, 61)
+    with APyFloatQuantizationContext(QuantizationMode.TO_POS):
+        assert (x / y).is_identical(APyFloat(0, 6, (1 << 61) - 2, 4, 61))
 
 
 @pytest.mark.float_div

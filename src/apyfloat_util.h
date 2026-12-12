@@ -16,6 +16,11 @@
 #include "ieee754.h"
 #include "python_util.h"
 
+#if defined(_MSC_VER) && _MSC_VER >= 1920 && defined(_M_X64) && !defined(_M_ARM64EC)
+#include <immintrin.h> // _udiv128
+#define APYTYPES_HAS_MSVC_UDIV128
+#endif
+
 // Standard header includes
 #include <algorithm>
 #include <cassert>     // assert
@@ -24,6 +29,7 @@
 #include <optional>    // std::optional
 #include <stdexcept>   // std::overflow_error
 #include <string_view> // std::string_view
+#include <utility>     // std::pair
 
 /*!
  * Sizes of APyFloat datatypes
@@ -1849,9 +1855,13 @@ template <
 struct FixedMantissaDivision {
     using Mantissa = APyFixed;
 
+    // Both fixed operands have two integer bits, so their quotient has as many
+    // fractional bits as the numerator has total bits.
+    static constexpr int width(int man_bits) { return 2 + 64 + man_bits; }
+
     static APyFixed mantissa(man_t m, int bits)
     {
-        return APyFixed(2 + 64 + bits, 2, { UINT64_TO_LIMB(m) });
+        return APyFixed(width(bits), 2, { UINT64_TO_LIMB(m) });
     }
 
     void operator()(
@@ -1912,13 +1922,37 @@ struct FixedMantissaDivision {
 
 // Deterministic rounding only needs a guard bit and a sticky bit. Stochastic
 // rounding uses more of the fractional quotient and stays on the fixed-point path.
-struct WordMantissaDivision {
+template <bool Wide> struct WordMantissaDivision {
     using Mantissa = man_t;
 
     int numerator_shift;
     decltype(get_qntz_func(QuantizationMode::RND_CONV)) round;
+    int bits_below_guard = 0; // Precision of the fixed-point quotient (wide path only).
 
     static man_t mantissa(man_t m, int) { return m; }
+
+    static std::pair<man_t, man_t> divmod(man_t mx, man_t my, int shift)
+    {
+        if constexpr (!Wide) {
+            const man_t numerator = mx << shift;
+            return { numerator / my, numerator % my };
+        } else {
+#if defined(__SIZEOF_INT128__)
+            const auto numerator = static_cast<unsigned __int128>(mx) << shift;
+            return { man_t(numerator / my), man_t(numerator % my) };
+#elif defined(APYTYPES_HAS_MSVC_UDIV128)
+            // A wide numerator needs a positive shift. Split at 64 so neither
+            // half is shifted by the word width. The quotient fits in man_t.
+            const man_t hi = shift < 64 ? mx >> (64 - shift) : mx << (shift - 64);
+            const man_t lo = shift < 64 ? mx << shift : 0;
+            man_t remainder;
+            const man_t quotient = _udiv128(hi, lo, my, &remainder);
+            return { quotient, remainder };
+#else
+            static_assert(!Wide, "Wide mantissa division is unavailable");
+#endif
+        }
+    }
 
     void operator()(
         APyFloatData& z,
@@ -1932,13 +1966,12 @@ struct WordMantissaDivision {
     ) const
     {
         const man_t one = man_t(1) << spec.man_bits;
-        const man_t numerator = mx << numerator_shift;
-        man_t quotient = numerator / my;
-        man_t remainder = numerator % my;
+        auto [quotient, remainder] = divmod(mx, my, numerator_shift);
 
         // Normalize a quotient in [0.5, 1) without doubling the scaled numerator:
         // it may already occupy the entire word.
-        if (quotient < one) {
+        const bool normalize = quotient < one;
+        if (normalize) {
             --exp;
             remainder <<= 1;
             quotient = (quotient << 1) | (remainder >= my);
@@ -1954,7 +1987,16 @@ struct WordMantissaDivision {
 
         const man_t twice_remainder = remainder << 1;
         const bool guard = twice_remainder >= my;
-        const bool sticky = remainder != 0 && twice_remainder != my;
+        bool sticky = remainder != 0 && twice_remainder != my;
+        if constexpr (Wide) {
+            // Match the fixed-point path's truncation before final rounding. A
+            // nonzero residual r below the guard survives if r * 2^bits >= my.
+            const man_t residual = twice_remainder - (guard ? my : 0);
+            const int bits = std::min(
+                bits_below_guard - int(normalize), int(_MAN_T_SIZE_BITS - 1)
+            );
+            sticky = residual > ((my - 1) >> bits);
+        }
         man_t man = (quotient << 2) | (man_t(guard) << 1) | sticky;
         if (exp <= 0) {
             const auto shift = std::min<std::int64_t>(1 - exp, _MAN_T_SIZE_BITS - 1);
@@ -2912,18 +2954,27 @@ public:
 
         // The scaled numerator has at most 1 + src2.man_bits + dst.man_bits bits.
         const int shift = dst_spec.man_bits + src2_spec.man_bits - src1_spec.man_bits;
-        if (shift >= 0
-            && unsigned(dst_spec.man_bits + src2_spec.man_bits) < _MAN_T_SIZE_BITS
-            && qntz != QuantizationMode::STOCH_WEIGHTED
+        if (shift >= 0 && qntz != QuantizationMode::STOCH_WEIGHTED
             && qntz != QuantizationMode::STOCH_EQUAL) {
             // TRN_MAG truncates the unsigned mantissa in the fixed-point divider.
             const auto round = get_qntz_func(
                 qntz == QuantizationMode::TRN_MAG ? QuantizationMode::TRN_ZERO : qntz
             );
-            divide_array(WordMantissaDivision { shift, round });
-        } else {
-            divide_array(FixedMantissaDivision {});
+            if (unsigned(dst_spec.man_bits + src2_spec.man_bits) < _MAN_T_SIZE_BITS) {
+                divide_array(WordMantissaDivision<false> { shift, round });
+                return;
+            }
+#if COMPILER_LIMB_SIZE == 64                                                           \
+    && (defined(__SIZEOF_INT128__) || defined(APYTYPES_HAS_MSVC_UDIV128))
+            static_assert(1 + 2 * _MAN_LIMIT_BITS <= 128);
+            const int bits_below_guard
+                = FixedMantissaDivision::width(src1_spec.man_bits) - dst_spec.man_bits
+                - 1;
+            divide_array(WordMantissaDivision<true> { shift, round, bits_below_guard });
+            return;
+#endif
         }
+        divide_array(FixedMantissaDivision {});
     }
 
 private:
@@ -3054,4 +3105,5 @@ private:
     _FloatingPointMultiplierGeneral mul_general;
 };
 
+#undef APYTYPES_HAS_MSVC_UDIV128
 #endif // _APYFLOAT_UTIL_H
