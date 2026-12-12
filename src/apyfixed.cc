@@ -501,17 +501,11 @@ APyFixed APyFixed::operator-() const
         // Result bits fits in a single limb. Use native negation
         result._data[0] = -_data[0];
     } else {
-
-        // Invert all bits of *this, possibly append sign to new limb, and increment lsb
-        std::transform(
-            _data.cbegin(), _data.cend(), result._data.begin(), std::bit_not {}
-        );
+        const bool was_zero
+            = limb_vector_negate(_data.cbegin(), _data.cend(), result._data.begin());
         if (result.vector_size() > vector_size()) {
-            apy_limb_t sign
-                = _data.back() & (apy_limb_t(1) << (APY_LIMB_SIZE_BITS - 1));
-            result._data.back() = sign ? 0 : apy_limb_signed_t(-1);
+            result._data.back() = (is_negative() || was_zero) ? 0 : ~apy_limb_t(0);
         }
-        result.increment_lsb();
     }
     return result;
 }
