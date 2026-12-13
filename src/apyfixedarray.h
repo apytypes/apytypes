@@ -146,8 +146,10 @@ private:
         class ripple_carry_op,
         class two_limb_op,
         class simd_op,
-        class simd_shift_op>
-    inline APyFixedArray _apyfixedarray_base_add_sub(const APyFixedArray& rhs) const;
+        class simd_shift_op,
+        class Op>
+    inline APyFixedArray
+    _apyfixedarray_base_add_sub(const APyFixedArray& rhs, std::string_view name) const;
 
     //! Base addition/subtraction routine for `APyFixedArray` with `APyFixed`
     template <

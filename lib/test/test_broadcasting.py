@@ -1,10 +1,18 @@
 from collections.abc import Callable, Sequence
 from itertools import product
+from operator import add, mul, sub, truediv
 from typing import Any
 
 import pytest
 
-from apytypes import APyCFixedArray, APyCFloatArray, APyFixedArray, APyFloatArray
+from apytypes import (
+    APyCFixedArray,
+    APyCFloatArray,
+    APyFixedArray,
+    APyFloatArray,
+    APyFloatQuantizationContext,
+    QuantizationMode,
+)
 from apytypes.typing import APyArray
 
 # pyright: reportExplicitAny=false
@@ -120,3 +128,45 @@ def test_array_broadcast_arithmetic(
     ref = bin_func(a, b)
     acc = bin_func(apy_from_float(a), apy_from_float(b))
     assert np.all(ref == acc)
+
+
+@pytest.mark.parametrize("op", [add, sub, mul, truediv])
+@pytest.mark.parametrize(
+    "mode", [QuantizationMode.STOCH_EQUAL, QuantizationMode.STOCH_WEIGHTED]
+)
+def test_complex_broadcast_rounding_order(op, mode):
+    a = APyCFloatArray.from_complex([[1.375 - 0.875j], [-2.25 + 1.5j]], 5, 4)
+    b = APyCFloatArray.from_complex([0.75 + 0.625j, 2.25j, -1.875 + 0.25j], 4, 3)
+    for lhs, rhs in [(a, b), (b, a)]:
+        with APyFloatQuantizationContext(mode, seed=42):
+            actual = op(lhs, rhs)
+        with APyFloatQuantizationContext(mode, seed=42):
+            expected = op(lhs.broadcast_to((2, 3)), rhs.broadcast_to((2, 3)))
+        assert actual.is_identical(expected)
+
+
+@pytest.mark.parametrize("op", [mul, truediv])
+def test_mixed_fixed_broadcast_item_sizes(op):
+    a = APyCFixedArray.from_complex([[3 - 4j], [1 + 2j]], int_bits=72, frac_bits=6)
+    b = APyFixedArray.from_float([1.5, -2.0, 4.0], int_bits=4, frac_bits=3)
+    for lhs, rhs in [(a, b), (b, a)]:
+        assert op(lhs, rhs).is_identical(
+            op(lhs.broadcast_to((2, 3)), rhs.broadcast_to((2, 3)))
+        )
+
+
+@pytest.mark.parametrize("op", [add, sub])
+def test_single_limb_complex_broadcast_aligns_binary_points(op):
+    a = APyCFixedArray.from_complex(
+        [[1.25 - 0.5j], [-3 + 0.75j]], int_bits=4, frac_bits=2
+    )
+    b = APyCFixedArray.from_complex([0.125j, 2.5, -1.875j], int_bits=3, frac_bits=3)
+    assert op(a, b).is_identical(op(a.broadcast_to((2, 3)), b.broadcast_to((2, 3))))
+
+
+def test_repeated_float_numerator_different_exponent_widths():
+    a = APyFloatArray.from_float([[float("inf")], [-0.0]], exp_bits=5, man_bits=4)
+    b = APyFloatArray.from_float(
+        [float("inf"), float("nan"), 1.0], exp_bits=4, man_bits=3
+    )
+    assert (a / b).is_identical(a.broadcast_to((2, 3)) / b.broadcast_to((2, 3)))

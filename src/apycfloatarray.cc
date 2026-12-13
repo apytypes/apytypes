@@ -880,7 +880,7 @@ APyFloatArray APyCFloatArray::get_imag() const
 APyCFloatArray APyCFloatArray::operator+(const APyCFloatArray& rhs) const
 {
     if (_shape != rhs._shape) {
-        return try_broadcast_and_then<std::plus<>>(rhs, "__add__");
+        return broadcast_float<FloatingPointAdder, 2>(rhs, "__add__");
     }
 
     const std::uint8_t res_exp_bits = std::max(exp_bits, rhs.exp_bits);
@@ -915,7 +915,7 @@ APyCFloatArray APyCFloatArray::operator+() const { return *this; }
 APyCFloatArray APyCFloatArray::operator-(const APyCFloatArray& rhs) const
 {
     if (_shape != rhs._shape) {
-        return try_broadcast_and_then<std::minus<>>(rhs, "__sub__");
+        return broadcast_float<FloatingPointSubtractor, 2>(rhs, "__sub__");
     }
 
     const std::uint8_t res_exp_bits = std::max(exp_bits, rhs.exp_bits);
@@ -972,7 +972,7 @@ APyCFloatArray APyCFloatArray::rsub(const APyCFloat& lhs) const
 APyCFloatArray APyCFloatArray::operator*(const APyCFloatArray& rhs) const
 {
     if (_shape != rhs._shape) {
-        return try_broadcast_and_then<std::multiplies<>>(rhs, "__mul__");
+        return broadcast_float<ComplexFloatingPointMultiplier>(rhs, "__mul__");
     }
 
     const std::uint8_t res_exp_bits = std::max(exp_bits, rhs.exp_bits);
@@ -1007,7 +1007,7 @@ APyCFloatArray APyCFloatArray::operator*(const APyCFloat& rhs) const
 APyCFloatArray APyCFloatArray::operator/(const APyCFloatArray& rhs) const
 {
     if (_shape != rhs._shape) {
-        return try_broadcast_and_then<std::divides<>>(rhs, "__truediv__");
+        return broadcast_float<ComplexFloatingPointDivider>(rhs, "__truediv__");
     }
 
     const std::uint8_t res_exp_bits = std::max(exp_bits, rhs.exp_bits);

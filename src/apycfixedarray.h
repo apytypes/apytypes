@@ -136,8 +136,10 @@ public:
      * ****************************************************************************** */
 private:
     //! Base addition/subtraction routine for `APyCFixedArray`
-    template <class ripple_carry_op, class simd_op, class simd_shift_op>
-    inline APyCFixedArray _apycfixedarray_base_add_sub(const APyCFixedArray& rhs) const;
+    template <class ripple_carry_op, class simd_op, class simd_shift_op, class Op>
+    inline APyCFixedArray _apycfixedarray_base_add_sub(
+        const APyCFixedArray& rhs, std::string_view name
+    ) const;
 
     //! Base addition/subtraction routine for `APyCFixedArray` with `APyCFixed`
     template <class op, class ripple_carry_op, class simd_op>
