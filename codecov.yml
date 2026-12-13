@@ -1,3 +1,13 @@
+# Expected uploads: 5 from run_coverage (including both macOS runners),
+# 2 from tests-32-bits, 1 from test-clash, and 1 from tests-cocotb.
+# Keep both thresholds in sync when the coverage jobs change.
+codecov:
+  notify:
+    after_n_builds: 9
+
+comment:
+  after_n_builds: 9
+
 cli:
   plugins:
     pycoverage:
