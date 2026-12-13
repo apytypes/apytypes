@@ -1,0 +1,189 @@
+#ifndef _FIXED_ARRAY_CONVERSION_H
+#define _FIXED_ARRAY_CONVERSION_H
+
+#include "apycfixed.h"
+#include "apyfixed_util.h"
+#include "apyfloat.h"
+
+template <typename Array>
+static Array fixed_array_from_sequence(
+    nb::handle sequence,
+    std::optional<int> int_bits,
+    std::optional<int> frac_bits,
+    std::optional<int> bits,
+    std::string_view name
+)
+{
+    const int width = bits_from_optional(bits, int_bits, frac_bits);
+    const int integer = int_bits ? *int_bits : width - *frac_bits;
+    const int fractional = width - integer;
+    const std::size_t limbs = bits_to_limbs(width);
+    const unsigned shift = (APY_LIMB_SIZE_BITS - width) & (APY_LIMB_SIZE_BITS - 1);
+    typename Array::vector_type data;
+    std::vector<std::size_t> shape;
+
+    auto append_double = [&](double value) {
+        if (limbs == 1) {
+            data.push_back(
+                fixed_point_from_double_single_limb(value, fractional, shift)
+            );
+        } else {
+            data.resize(data.size() + limbs);
+            fixed_point_from_double(
+                value, data.end() - limbs, data.end(), width, integer
+            );
+        }
+    };
+    auto append_fixed = [&](auto first, auto last, APyFixedSpec src) {
+        data.resize(data.size() + limbs);
+        fixed_point_cast(
+            first,
+            last,
+            data.end() - limbs,
+            data.end(),
+            src.bits,
+            src.int_bits,
+            width,
+            integer,
+            QuantizationMode::RND_INF,
+            OverflowMode::WRAP
+        );
+    };
+    auto append_leaf = [&](nb::handle item) {
+        constexpr bool complex = std::is_same_v<Array, APyCFixedArray>;
+        if constexpr (complex) {
+            if (PyComplex_CheckExact(item.ptr())) {
+                const auto z = PyComplex_AsCComplex(item.ptr());
+                append_double(z.real);
+                append_double(z.imag);
+                return true;
+            }
+        }
+        if (nb::isinstance<nb::float_>(item)) {
+            append_double(PyFloat_AsDouble(item.ptr()));
+        } else if (nb::isinstance<nb::int_>(item)) {
+            data.resize(data.size() + limbs);
+            if (limbs == 1) {
+                // The Python-integer converter wraps to the destination limb vector
+                // before shifting it arithmetically. Obtain that low limb directly.
+                const auto low
+                    = apy_limb_signed_t(PyLong_AsUnsignedLongLongMask(item.ptr()));
+                fixed_point_from_integer(
+                    low, data.end() - 1, data.end(), width, integer
+                );
+            } else {
+                fixed_point_from_py_integer(
+                    nb::borrow<nb::int_>(item),
+                    data.end() - limbs,
+                    data.end(),
+                    width,
+                    integer
+                );
+            }
+        } else if (nb::isinstance<APyFixed>(item)) {
+            const auto& x = nb::cast<const APyFixed&>(item);
+            append_fixed(x.read_data().begin(), x.read_data().end(), x.spec());
+        } else if (nb::isinstance<APyFloat>(item)) {
+            const auto x = nb::cast<const APyFloat&>(item).to_fixed();
+            append_fixed(x.read_data().begin(), x.read_data().end(), x.spec());
+        } else {
+            if constexpr (complex) {
+                if (nb::isinstance<APyCFixed>(item)) {
+                    const auto& x = nb::cast<const APyCFixed&>(item);
+                    append_fixed(x.real_begin(), x.real_end(), x.spec());
+                    append_fixed(x.imag_begin(), x.imag_end(), x.spec());
+                    return true;
+                }
+            }
+            return false;
+        }
+        if constexpr (complex) {
+            data.insert(data.end(), limbs, 0); // A real leaf has no imaginary part.
+        }
+        return true;
+    };
+    append_numeric_sequence(sequence, append_leaf, shape, name);
+    return Array(shape, width, integer, std::move(data));
+}
+
+// Each source component maps to one or more contiguous limbs. A real source
+// for a complex array skips the already zero-initialized imaginary components.
+template <std::size_t COMPONENT_STRIDE, typename T, typename It>
+static void write_fixed_components(
+    const T* src, It dst, std::size_t count, std::size_t limbs, APyFixedSpec spec
+)
+{
+    if (limbs == 1) {
+        const unsigned sign_shift = APY_LIMB_SIZE_BITS - spec.bits;
+        const int frac_bits = spec.bits - spec.int_bits;
+        if constexpr (std::is_integral_v<T>) {
+            if (frac_bits >= spec.bits) {
+                return; // All integer bits wrap out of the zero-initialized result.
+            }
+            if (frac_bits >= 0) {
+                // Align the binary point and discard overflow in the same unsigned
+                // shift. The signed shift extends the retained sign bit.
+                const unsigned left_shift = sign_shift + frac_bits;
+                for (std::size_t i = 0; i < count; ++i) {
+                    const auto aligned = apy_limb_t(src[i]) << left_shift;
+                    dst[i * COMPONENT_STRIDE]
+                        = apy_limb_signed_t(aligned) >> sign_shift;
+                }
+                return;
+            }
+        } else {
+            for (std::size_t i = 0; i < count; ++i) {
+                dst[i * COMPONENT_STRIDE] = fixed_point_from_double_single_limb(
+                    src[i], frac_bits, sign_shift
+                );
+            }
+            return;
+        }
+    }
+    for (std::size_t i = 0; i < count; ++i) {
+        const auto first = dst + i * COMPONENT_STRIDE * limbs;
+        if constexpr (std::is_integral_v<T>) {
+            fixed_point_from_integer(
+                src[i], first, first + limbs, spec.bits, spec.int_bits
+            );
+        } else {
+            fixed_point_from_double(
+                src[i], first, first + limbs, spec.bits, spec.int_bits
+            );
+        }
+    }
+}
+
+template <std::size_t COMPONENTS, typename It>
+static bool try_write_fixed_ndarray(
+    const nb::ndarray<nb::c_contig>& array, It dst, std::size_t count, APyFixedSpec spec
+)
+{
+    const std::size_t limbs = bits_to_limbs(spec.bits);
+    const auto dtype = array.dtype();
+    if constexpr (COMPONENTS == 2) {
+        if (dtype == nb::dtype<std::complex<double>>()) {
+            write_fixed_components<1>(
+                static_cast<const double*>(array.data()), dst, 2 * count, limbs, spec
+            );
+            return true;
+        }
+    }
+    auto convert = [&](auto sample) {
+        using T = decltype(sample);
+        if (dtype != nb::dtype<T>()) {
+            return false;
+        }
+        write_fixed_components<COMPONENTS>(
+            static_cast<const T*>(array.data()), dst, count, limbs, spec
+        );
+        return true;
+    };
+    return convert(double {}) || convert(float {}) || convert(std::int64_t {})
+        || convert(std::int32_t {}) || convert(std::int16_t {})
+        || convert(std::int8_t {}) || convert(std::uint64_t {})
+        || convert(std::uint32_t {}) || convert(std::uint16_t {})
+        || convert(std::uint8_t {});
+}
+
+#endif // _FIXED_ARRAY_CONVERSION_H

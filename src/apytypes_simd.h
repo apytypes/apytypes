@@ -195,6 +195,7 @@ void vector_shift_div_complex_const(
     apy_limb_t real_constant,
     apy_limb_t imag_constant,
     APyBuffer<apy_limb_t>::vector_type::iterator dst_begin,
+    unsigned numerator_bits,
     unsigned src_shift_amount,
     std::size_t size
 );
@@ -207,6 +208,7 @@ void vector_shift_div_complex(
     APyBuffer<apy_limb_t>::vector_type::const_iterator src1_begin,
     APyBuffer<apy_limb_t>::vector_type::const_iterator src2_begin,
     APyBuffer<apy_limb_t>::vector_type::iterator dst_begin,
+    unsigned numerator_bits,
     unsigned src_shift_amount,
     std::size_t size
 );
@@ -220,6 +222,7 @@ void vector_shift_rdiv_complex(
     apy_limb_t imag_constant,
     APyBuffer<apy_limb_t>::vector_type::const_iterator src_begin,
     APyBuffer<apy_limb_t>::vector_type::iterator dst_begin,
+    unsigned numerator_bits,
     unsigned src_shift_amount,
     std::size_t size
 );

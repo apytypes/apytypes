@@ -1,6 +1,48 @@
 import pytest
 
-from apytypes import APyCFixedArray, APyFixed, APyFixedArray, APyFloat
+from apytypes import APyCFixed, APyCFixedArray, APyFixed, APyFixedArray, APyFloat
+
+
+@pytest.mark.parametrize("fixed_array", [APyFixedArray, APyCFixedArray])
+@pytest.mark.parametrize("bits", [20, 100])
+def test_from_float_one_shot_iterables(fixed_array, bits):
+    rows = [[1 << 75, APyFixed.from_float(1.25, 4, 4)], [-3, -0.5]]
+    if fixed_array is APyCFixedArray:
+        rows[1] = [1.5 - 2.25j, APyCFixed.from_complex(3 - 0.5j, 4, 4)]
+    result = fixed_array.from_float(
+        (iter(row) for row in rows), int_bits=bits - 2, bits=bits
+    )
+    assert result.is_identical(
+        fixed_array.from_float(rows, int_bits=bits - 2, bits=bits)
+    )
+    empty = fixed_array.from_float((iter(()) for _ in range(2)), 1, 19)
+    assert empty.shape == (2, 0)
+    with pytest.raises(ValueError, match="inhomogeneous sequence shape"):
+        fixed_array.from_float(iter([[1], []]), 1, 19)
+
+
+@pytest.mark.parametrize("fixed_array", [APyFixedArray, APyCFixedArray])
+def test_from_large_integers_wraps_to_single_limb(fixed_array):
+    values = [2**255 + 3, -(2**255 + 3), 2**255]
+    expected = fixed_array([12, (-12) % 2**20, 0], bits=20, frac_bits=2)
+    assert fixed_array.from_float(values, bits=20, frac_bits=2).is_identical(expected)
+
+
+@pytest.mark.parametrize("fixed_array", [APyFixedArray, APyCFixedArray])
+@pytest.mark.parametrize("frac_bits", [-3, 0, 7, 20, 23])
+@pytest.mark.parametrize("dtype", ["uint64", "int64"])
+def test_from_numpy_integer_scales_and_wraps(fixed_array, frac_bits, dtype):
+    np = pytest.importorskip("numpy")
+    values = np.array([0, 3, 2**64 - 17, 2**63 + 1], dtype="uint64").view(dtype)
+    scaled = [
+        (int(x) << frac_bits if frac_bits >= 0 else int(x) >> -frac_bits) % 2**20
+        for x in values
+    ]
+    expected = [(x, 0) for x in scaled] if fixed_array is APyCFixedArray else scaled
+    assert (
+        fixed_array.from_array(values, bits=20, frac_bits=frac_bits).to_bits()
+        == expected
+    )
 
 
 @pytest.mark.parametrize("fixed_array", [APyFixedArray, APyCFixedArray])

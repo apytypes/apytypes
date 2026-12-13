@@ -390,6 +390,65 @@ is_iterable_and_exclude(const nanobind::handle& obj)
     return nb::isinstance<nb::iterable>(obj) && !(nb::isinstance<PyTypes>(obj) || ...);
 }
 
+// The first branch establishes the rank and extents. Check each sibling against
+// that shape as its leaves are appended; iterators need not be restartable.
+template <typename AppendLeaf>
+void append_numeric_sequence(
+    nanobind::handle sequence,
+    const AppendLeaf& append_leaf,
+    std::vector<std::size_t>& shape,
+    std::string_view name,
+    std::size_t depth = 0,
+    bool infer_shape = true
+)
+{
+    namespace nb = nanobind;
+    auto ragged = [name] {
+        return std::domain_error(fmt::format("{}: inhomogeneous sequence shape", name));
+    };
+    if (infer_shape) {
+        shape.push_back(0);
+    } else if (depth == shape.size()) {
+        throw ragged();
+    }
+
+    if (Py_EnterRecursiveCall(" while traversing array input")) {
+        throw nb::python_error();
+    }
+    struct RecursionGuard {
+        ~RecursionGuard() { Py_LeaveRecursiveCall(); }
+    } guard;
+
+    std::size_t count = 0;
+    for (nb::handle item : sequence) {
+        ++count;
+        if (append_leaf(item)) {
+            if (depth + 1 != shape.size()) {
+                throw ragged();
+            }
+        } else if (is_iterable_and_exclude<nb::str, nb::set, nb::dict>(item)) {
+            append_numeric_sequence(
+                item, append_leaf, shape, name, depth + 1, infer_shape && count == 1
+            );
+        } else {
+            throw nb::type_error(
+                fmt::format(
+                    "{}: unexpected type when traversing iterable sequence: {}",
+                    name,
+                    nb::repr(item.type()).c_str()
+                )
+                    .c_str()
+            );
+        }
+    }
+
+    if (infer_shape) {
+        shape[depth] = count;
+    } else if (shape[depth] != count) {
+        throw ragged();
+    }
+}
+
 /*!
  * Return the sequence of a python sequence object through recursive descent along the
  * dimensions.

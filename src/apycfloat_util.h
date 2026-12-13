@@ -113,28 +113,23 @@ struct ComplexFloatingPointMultiplier {
         bool is_short_add = qntz != QuantizationMode::STOCH_WEIGHTED
             && std::size_t(dst_spec.man_bits + 5) <= _MAN_T_SIZE_BITS;
 
+        if (is_short_add) {
+            add_same_wl = ADD_F_SHORT(dst_spec, dst_spec, dst_spec, qntz);
+            sub_same_wl = SUB_F_SHORT(dst_spec, dst_spec, dst_spec, qntz);
+        } else {
+            add_general = ADD_F_GENERAL(dst_spec, dst_spec, dst_spec, qntz);
+            sub_general = SUB_F_GENERAL(dst_spec, dst_spec, dst_spec, qntz);
+        }
         if (is_short_mul) {
             mul_short = MUL_F_SHORT(src1_spec, src2_spec, dst_spec, qntz);
-            if (is_short_add) {
-                add_same_wl = ADD_F_SHORT(dst_spec, dst_spec, dst_spec, qntz);
-                sub_same_wl = SUB_F_SHORT(dst_spec, dst_spec, dst_spec, qntz);
-                f = &F::product</*SHORT_MUL=*/true, /*SHORT_ADD=*/true>;
-            } else { /* !is_short_add */
-                add_general = ADD_F_GENERAL(dst_spec, dst_spec, dst_spec, qntz);
-                sub_general = SUB_F_GENERAL(dst_spec, dst_spec, dst_spec, qntz);
-                f = &F::product</*SHORT_MUL=*/true, /*SHORT_ADD=*/false>;
-            }
-        } else { /* !is_short_mul */
+            dispatch_quantization_mode(qntz, [&](auto mode) {
+                constexpr auto Q = decltype(mode)::value;
+                f = is_short_add ? &F::product<true, true, Q>
+                                 : &F::product<true, false, Q>;
+            });
+        } else {
             mul_general = MUL_F_GENERAL(src1_spec, src2_spec, dst_spec, qntz);
-            if (is_short_add) {
-                add_same_wl = ADD_F_SHORT(dst_spec, dst_spec, dst_spec, qntz);
-                sub_same_wl = SUB_F_SHORT(dst_spec, dst_spec, dst_spec, qntz);
-                f = &F::product</*SHORT_MUL=*/false, /*SHORT_ADD=*/true>;
-            } else { /* !is_short_add */
-                add_general = ADD_F_GENERAL(dst_spec, dst_spec, dst_spec, qntz);
-                sub_general = SUB_F_GENERAL(dst_spec, dst_spec, dst_spec, qntz);
-                f = &F::product</*SHORT_MUL=*/false, /*SHORT_ADD=*/false>;
-            }
+            f = is_short_add ? &F::product<false, true> : &F::product<false, false>;
         }
     }
 
@@ -150,7 +145,10 @@ struct ComplexFloatingPointMultiplier {
     }
 
 private:
-    template <bool SHORT_MUL, bool SHORT_ADD>
+    template <
+        bool SHORT_MUL,
+        bool SHORT_ADD,
+        QuantizationMode Q = QuantizationMode::RND_CONV>
     void product(
         const APyFloatData* src1,
         const APyFloatData* src2,
@@ -167,10 +165,10 @@ private:
 
             // Perform partial products: a*c, a*d, b*c, b*d
             if constexpr (SHORT_MUL) {
-                mul_short(a, c, &ac);
-                mul_short(a, d, &ad);
-                mul_short(b, c, &bc);
-                mul_short(b, d, &bd);
+                mul_short.multiply_rounded<Q>(a, c, &ac);
+                mul_short.multiply_rounded<Q>(a, d, &ad);
+                mul_short.multiply_rounded<Q>(b, c, &bc);
+                mul_short.multiply_rounded<Q>(b, d, &bd);
             } else {
                 mul_general(a, c, &ac);
                 mul_general(a, d, &ad);
@@ -245,9 +243,9 @@ struct ComplexFloatingPointDivider {
     {
         using F = ComplexFloatingPointDivider<SRC1_INC, SRC2_INC, DST_INC>;
         if (src1_spec == dst_spec && src2_spec == dst_spec) {
-            f = &F::template complex_div</* PROMOTE_RHS = */ false>;
-        } else { /* SUM_MAN_BITS > _MAN_LIMIT_BITS */
-            f = &F::template complex_div</* PROMOTE_RHS = */ true>;
+            f = &F::template complex_div<false>;
+        } else {
+            f = &F::template complex_div<true>;
         }
     }
 
@@ -283,7 +281,43 @@ private:
         std::size_t nitems
     ) const {};
 
-    template <bool PROMOTE_RHS>
+    template <bool PROMOTE>
+    APyFloatData operand(const APyFloatData& x, const APyFloatSpec& spec) const
+    {
+        if constexpr (PROMOTE) {
+            return floating_point_cast(x, spec, dst_spec, qntz, qntz_f);
+        }
+        return x;
+    }
+
+    struct Divisor {
+        APyFloatData c, d, ratio, denominator;
+        bool real_dominant;
+    };
+
+    void compute_ratio(Divisor& rhs) const
+    {
+        rhs.real_dominant = !floating_point_less_than_abs_same_wl(rhs.c, rhs.d);
+        if (rhs.real_dominant) {
+            div(rhs.d, rhs.c, rhs.ratio);
+        } else {
+            div(rhs.c, rhs.d, rhs.ratio);
+        }
+    }
+
+    void compute_denominator(Divisor& rhs) const
+    {
+        APyFloatData product;
+        if (rhs.real_dominant) {
+            mul(rhs.d, rhs.ratio, product);
+            add(rhs.c, product, rhs.denominator);
+        } else {
+            mul(rhs.c, rhs.ratio, product);
+            add(product, rhs.d, rhs.denominator);
+        }
+    }
+
+    template <bool PROMOTE>
     void complex_div(
         const APyFloatData* src1,
         const APyFloatData* src2,
@@ -292,41 +326,49 @@ private:
     ) const
     {
 
-        APyFloatData r;
-        APyFloatData den;
-        APyFloatData ar, br, cr, dr;
-        APyFloatData num_real, num_imag;
+        Divisor rhs;
+        if constexpr (SRC2_INC == 0) {
+            // Stochastic modes must round every intermediate in its original order.
+            if (nitems > 1 && qntz != QuantizationMode::STOCH_EQUAL
+                && qntz != QuantizationMode::STOCH_WEIGHTED) {
+                rhs.c = operand<PROMOTE>(src2[0], src2_spec);
+                rhs.d = operand<PROMOTE>(src2[1], src2_spec);
+                if (is_finite(rhs.c, dst_spec) && is_finite(rhs.d, dst_spec)
+                    && !(is_zero(rhs.c) && is_zero(rhs.d))) {
+                    compute_ratio(rhs);
+                    compute_denominator(rhs);
+                    divide_loop<PROMOTE, true>(src1, src2, dst, nitems, rhs);
+                    return;
+                }
+            }
+        }
+        divide_loop<PROMOTE, false>(src1, src2, dst, nitems, rhs);
+    }
 
-        auto caster = floating_point_cast<decltype(get_qntz_func(qntz))>;
+    template <bool PROMOTE, bool PREPARED>
+    void divide_loop(
+        const APyFloatData* src1,
+        const APyFloatData* src2,
+        APyFloatData* dst,
+        std::size_t nitems,
+        Divisor& rhs
+    ) const
+    {
         for (std::size_t i = 0; i < nitems; i++) {
-
-            // Operands: a, b, c, d; (a + bi) / (c + di)
-            const APyFloatData& a = PROMOTE_RHS
-                ? caster(
-                      *(src1 + 2 * i * SRC1_INC + 0), src1_spec, dst_spec, qntz, qntz_f
-                  )
-                : *(src1 + 2 * i * SRC1_INC + 0);
-            const APyFloatData& b = PROMOTE_RHS
-                ? caster(
-                      *(src1 + 2 * i * SRC1_INC + 1), src1_spec, dst_spec, qntz, qntz_f
-                  )
-                : *(src1 + 2 * i * SRC1_INC + 1);
-            const APyFloatData& c = PROMOTE_RHS
-                ? caster(
-                      *(src2 + 2 * i * SRC2_INC + 0), src2_spec, dst_spec, qntz, qntz_f
-                  )
-                : *(src2 + 2 * i * SRC2_INC + 0);
-            const APyFloatData& d = PROMOTE_RHS
-                ? caster(
-                      *(src2 + 2 * i * SRC2_INC + 1), src2_spec, dst_spec, qntz, qntz_f
-                  )
-                : *(src2 + 2 * i * SRC2_INC + 1);
+            const auto a = operand<PROMOTE>(src1[2 * i * SRC1_INC], src1_spec);
+            const auto b = operand<PROMOTE>(src1[2 * i * SRC1_INC + 1], src1_spec);
+            if constexpr (!PREPARED) {
+                rhs.c = operand<PROMOTE>(src2[2 * i * SRC2_INC], src2_spec);
+                rhs.d = operand<PROMOTE>(src2[2 * i * SRC2_INC + 1], src2_spec);
+            }
+            const auto& c = rhs.c;
+            const auto& d = rhs.d;
 
             // Destination
             APyFloatData& dst_real = *(dst + 2 * i * DST_INC + 0);
             APyFloatData& dst_imag = *(dst + 2 * i * DST_INC + 1);
 
-            if (is_zero(c) && is_zero(d)
+            if (!PREPARED && is_zero(c) && is_zero(d)
                 && (!is_nan(a, src1_spec) || !is_nan(b, src1_spec))) {
                 // This branch should be removed once the zeros and infs recovery logic
                 // is added to floating-point complex division.
@@ -342,36 +384,33 @@ private:
                  * See: ``gh-119372: Recover inf's and zeros in _Py_c_quot (GH-119457)''
                  * (*) https://github.com/python/cpython/pull/119457
                  */
-            } else if (is_nan(c, dst_spec) && is_nan(d, dst_spec)) {
+            } else if (!PREPARED && is_nan(c, dst_spec) && is_nan(d, dst_spec)) {
 #else
-            } else if (is_nan(c, dst_spec) || is_nan(d, dst_spec)) {
+            } else if (!PREPARED && (is_nan(c, dst_spec) || is_nan(d, dst_spec))) {
 #endif
                 const exp_t DST_MAX_EXP = exp_t((1ULL << dst_spec.exp_bits) - 1);
                 dst_real = { 0, DST_MAX_EXP, 1 }; // NaN
                 dst_imag = { 0, DST_MAX_EXP, 1 }; // NaN
                 continue;
-            } else if (!floating_point_less_than_abs_same_wl(c, d)) { /* |c| >= |d| */
-                div(d, c, r);
-                mul(a, r, ar);
-                mul(b, r, br);
-                mul(d, r, dr);
-                add(c, dr, den);
+            }
+            if constexpr (!PREPARED) {
+                compute_ratio(rhs);
+            }
+            APyFloatData ar, br, num_real, num_imag;
+            mul(a, rhs.ratio, ar);
+            mul(b, rhs.ratio, br);
+            if constexpr (!PREPARED) {
+                compute_denominator(rhs);
+            }
+            if (rhs.real_dominant) {
                 add(a, br, num_real);
                 sub(b, ar, num_imag);
-                div(num_real, den, dst_real);
-                div(num_imag, den, dst_imag);
-            } else { /* floating_point_less_than_abs_same_wl(c, d) */
-                // |c| < |d|
-                div(c, d, r);
-                mul(a, r, ar);
-                mul(b, r, br);
-                mul(c, r, cr);
-                add(cr, d, den);
+            } else {
                 add(ar, b, num_real);
                 sub(br, a, num_imag);
-                div(num_real, den, dst_real);
-                div(num_imag, den, dst_imag);
             }
+            div(num_real, rhs.denominator, dst_real);
+            div(num_imag, rhs.denominator, dst_imag);
 
 #if PY_VERSION_HEX >= 0x030E0000
             /*
@@ -441,28 +480,24 @@ struct ComplexFloatingPointInnerProduct {
         bool is_short_add = qntz != QuantizationMode::STOCH_WEIGHTED
             && std::size_t(dst_spec.man_bits + 5) <= _MAN_T_SIZE_BITS;
 
+        if (is_short_add) {
+            add_same_wl = ADD_F_SHORT(dst_spec, dst_spec, dst_spec, qntz);
+            sub_same_wl = SUB_F_SHORT(dst_spec, dst_spec, dst_spec, qntz);
+        } else {
+            add_general = ADD_F_GENERAL(dst_spec, dst_spec, dst_spec, qntz);
+            sub_general = SUB_F_GENERAL(dst_spec, dst_spec, dst_spec, qntz);
+        }
         if (is_short_mul) {
             mul_short = MUL_F_SHORT(src1_spec, src2_spec, dst_spec, qntz);
-            if (is_short_add) {
-                add_same_wl = ADD_F_SHORT(dst_spec, dst_spec, dst_spec, qntz);
-                sub_same_wl = SUB_F_SHORT(dst_spec, dst_spec, dst_spec, qntz);
-                f = &F::inner_product</*SHORT_MUL=*/true, /*SHORT_ADD=*/true>;
-            } else { /* !is_short_add */
-                add_general = ADD_F_GENERAL(dst_spec, dst_spec, dst_spec, qntz);
-                sub_general = SUB_F_GENERAL(dst_spec, dst_spec, dst_spec, qntz);
-                f = &F::inner_product</*SHORT_MUL=*/true, /*SHORT_ADD=*/false>;
-            }
-        } else { /* !is_short_mul */
+            dispatch_quantization_mode(qntz, [&](auto mode) {
+                constexpr auto Q = decltype(mode)::value;
+                f = is_short_add ? &F::inner_product<true, true, Q>
+                                 : &F::inner_product<true, false, Q>;
+            });
+        } else {
             mul_general = MUL_F_GENERAL(src1_spec, src2_spec, dst_spec, qntz);
-            if (is_short_add) {
-                add_same_wl = ADD_F_SHORT(dst_spec, dst_spec, dst_spec, qntz);
-                sub_same_wl = SUB_F_SHORT(dst_spec, dst_spec, dst_spec, qntz);
-                f = &F::inner_product</*SHORT_MUL=*/false, /*SHORT_ADD=*/true>;
-            } else { /* !is_short_add */
-                add_general = ADD_F_GENERAL(dst_spec, dst_spec, dst_spec, qntz);
-                sub_general = SUB_F_GENERAL(dst_spec, dst_spec, dst_spec, qntz);
-                f = &F::inner_product</*SHORT_MUL=*/false, /*SHORT_ADD=*/false>;
-            }
+            f = is_short_add ? &F::inner_product<false, true>
+                             : &F::inner_product<false, false>;
         }
     }
 
@@ -479,7 +514,10 @@ struct ComplexFloatingPointInnerProduct {
     }
 
 private:
-    template <bool SHORT_MUL, bool SHORT_ADD>
+    template <
+        bool SHORT_MUL,
+        bool SHORT_ADD,
+        QuantizationMode Q = QuantizationMode::RND_CONV>
     void inner_product(
         const APyFloatData* src1,
         const APyFloatData* src2,
@@ -501,7 +539,7 @@ private:
             for (std::size_t n = 0; n < N; n++) {
                 auto lhs = A_it + 2 * n;
                 auto rhs = src2 + 2 * n;
-                complex_product<SHORT_MUL, SHORT_ADD>(
+                complex_product<SHORT_MUL, SHORT_ADD, Q>(
                     lhs + 0, lhs + 1, rhs + 0, rhs + 1, &prod_re, &prod_im
                 );
                 complex_sum<SHORT_ADD>(
@@ -513,7 +551,7 @@ private:
         }
     }
 
-    template <bool SHORT_MUL, bool SHORT_ADD>
+    template <bool SHORT_MUL, bool SHORT_ADD, QuantizationMode Q>
     void complex_product(
         const APyFloatData* x_re,
         const APyFloatData* x_im,
@@ -526,10 +564,10 @@ private:
         // Perform partial products: a*c, a*d, b*c, b*d
         APyFloatData ac, ad, bc, bd;
         if constexpr (SHORT_MUL) {
-            mul_short(x_re, y_re, &ac);
-            mul_short(x_re, y_im, &ad);
-            mul_short(x_im, y_re, &bc);
-            mul_short(x_im, y_im, &bd);
+            mul_short.multiply_rounded<Q, true>(x_re, y_re, &ac);
+            mul_short.multiply_rounded<Q, true>(x_re, y_im, &ad);
+            mul_short.multiply_rounded<Q, true>(x_im, y_re, &bc);
+            mul_short.multiply_rounded<Q, true>(x_im, y_im, &bd);
         } else {
             mul_general(x_re, y_re, &ac);
             mul_general(x_re, y_im, &ad);

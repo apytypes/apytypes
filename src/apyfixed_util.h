@@ -1072,12 +1072,61 @@ static APY_INLINE void _cast_no_quantize_no_overflow(
  * *     Fixed-point iterator based arithmetic functions with multi-limb support    * *
  * ********************************************************************************** */
 
+//! Magnitude borrows the source limbs unless negation needs scratch storage.
+struct FixedPointMagnitude {
+    const apy_limb_t* data;
+    std::size_t limbs;
+    bool negative;
+
+    FixedPointMagnitude(
+        const apy_limb_t* src, std::size_t limbs, bool negative, apy_limb_t* scratch
+    )
+        : data(src)
+        , limbs(limbs)
+        , negative(negative)
+    {
+        if (negative) {
+            limb_vector_negate(src, src + limbs, scratch);
+            data = scratch;
+        }
+    }
+
+    FixedPointMagnitude(const apy_limb_t* src, std::size_t limbs, apy_limb_t* scratch)
+        : FixedPointMagnitude(
+              src, limbs, limb_vector_is_negative(src, src + limbs), scratch
+          )
+    {
+    }
+};
+
+//! Write the low dst_limbs of the product; product has space for both limb counts.
+static APY_INLINE void fixed_point_product(
+    const FixedPointMagnitude& lhs,
+    const FixedPointMagnitude& rhs,
+    apy_limb_t* dst,
+    std::size_t dst_limbs,
+    apy_limb_t* product
+)
+{
+    APY_ASSERT(dst_limbs <= lhs.limbs + rhs.limbs);
+    if (lhs.limbs < rhs.limbs) {
+        apy_unsigned_multiplication(product, rhs.data, rhs.limbs, lhs.data, lhs.limbs);
+    } else {
+        apy_unsigned_multiplication(product, lhs.data, lhs.limbs, rhs.data, rhs.limbs);
+    }
+
+    if (lhs.negative != rhs.negative) {
+        limb_vector_negate(product, product + dst_limbs, dst);
+    } else if (product != dst) {
+        std::copy_n(product, dst_limbs, dst);
+    }
+}
+
 //! Iterator-based multi-limb two's complement fixed-point product. The scratch
-//! vector `prod_abs` must have space for at least `src1_limbs + src2_limbs` limbs. The
-//! scratch vectors `op1_abs` and `op2_abs` must have space for at least `src1_limbs`
-//! and `src2_limbs` limbs, respectively. No overlap between `prod_abs` and `op[12]_abs`
-//! allowed. Overlap between `prod_abs` and `dst` is allowed
-//! if `dst_limbs >= src1_limbs + src2_limbs`.
+//! vector `prod_abs` needs `src1_limbs + src2_limbs` limbs. It must not overlap
+//! either source or its magnitude scratch. It may double as `dst` if `dst` is large
+//! enough. Only negative operands need their corresponding `op1_abs` or `op2_abs`
+//! scratch, each the same length as its source.
 template <
     typename RANDOM_ACCESS_ITERATOR_IN1,
     typename RANDOM_ACCESS_ITERATOR_IN2,
@@ -1095,41 +1144,15 @@ static APY_INLINE void fixed_point_product(
     RANDOM_ACCESS_ITERATOR_INOUT prod_abs
 )
 {
-    // Return the absolute value of both operands
-    bool sign1 = limb_vector_abs(src1, src1 + src1_limbs, op1_abs);
-    bool sign2 = limb_vector_abs(src2, src2 + src2_limbs, op2_abs);
-
-    // Resulting sign
-    bool result_sign = sign1 ^ sign2;
-
-    // Perform the multiplication of absolute values
-    if (src1_limbs < src2_limbs) {
-        apy_unsigned_multiplication(
-            prod_abs.data(), op2_abs.data(), src2_limbs, op1_abs.data(), src1_limbs
-        );
-    } else {
-        apy_unsigned_multiplication(
-            prod_abs.data(), op1_abs.data(), src1_limbs, op2_abs.data(), src2_limbs
-        );
-    }
-
-    // Possibly negate and copy the result back
-    std::size_t prod_limbs = src1_limbs + src2_limbs;
-    if (result_sign) {
-        if (dst_limbs <= prod_limbs) {
-            limb_vector_negate(prod_abs, prod_abs + dst_limbs, dst);
-        } else {
-            bool is_zero = limb_vector_negate(prod_abs, prod_abs + prod_limbs, dst);
-            apy_limb_t fill_val = is_zero ? apy_limb_t(0) : apy_limb_t(-1);
-            std::fill_n(prod_abs + prod_limbs, dst_limbs - prod_limbs, fill_val);
-        }
-    } else {
-        if (dst_limbs <= prod_limbs) {
-            std::copy(prod_abs, prod_abs + dst_limbs, dst);
-        } else {
-            std::copy(prod_abs, prod_abs + prod_limbs, dst);
-            std::fill_n(prod_abs + prod_limbs, dst_limbs - prod_limbs, apy_limb_t(0));
-        }
+    const FixedPointMagnitude lhs(&*src1, src1_limbs, op1_abs.data());
+    const FixedPointMagnitude rhs(&*src2, src2_limbs, op2_abs.data());
+    const std::size_t prod_limbs = src1_limbs + src2_limbs;
+    fixed_point_product(
+        lhs, rhs, &*dst, std::min(dst_limbs, prod_limbs), prod_abs.data()
+    );
+    if (dst_limbs > prod_limbs) {
+        const bool negative = limb_vector_is_negative(dst, dst + prod_limbs);
+        std::fill(dst + prod_limbs, dst + dst_limbs, negative ? ~apy_limb_t(0) : 0);
     }
 }
 
@@ -1711,7 +1734,8 @@ private:
             }
             sign = std::int64_t(man) < 0;
         }
-        man = std::uint64_t(std::abs(std::int64_t(man)));
+        // Unsigned negation also handles the minimum signed 64-bit value.
+        man = sign ? -man : man;
         unsigned man_leading_zeros = leading_zeros(man);
 
         // Compute the shift amount and exponent value
@@ -1732,7 +1756,7 @@ private:
             man += std::uint64_t(1) << rnd_pow2;
             int pow2 = right_shift_n + 53;
 
-            if (man >= (std::uint64_t(1) << pow2)) {
+            if (pow2 < 64 && man >= (std::uint64_t(1) << pow2)) {
                 exp++;
                 man >>= rnd_pow2;
             } else {

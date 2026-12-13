@@ -133,6 +133,29 @@ def test_from_float():
 
 
 @pytest.mark.float_array
+def test_from_float_one_shot_iterables():
+    rows = [[1.0, -0.0], [1 << 70, APyFixed(3, bits=4, int_bits=3)]]
+    actual = APyFloatArray.from_float((iter(row) for row in rows), 8, 3, bias=100)
+    assert actual.is_identical(APyFloatArray.from_float(rows, 8, 3, bias=100))
+    empty = APyFloatArray.from_float((iter(()) for _ in range(2)), 5, 2)
+    assert empty.shape == (2, 0)
+
+
+@pytest.mark.parametrize("rows", [[[1], []], [[], [1]], [1, [1]], [[1], 1]])
+def test_from_float_ragged_iterator(rows):
+    with pytest.raises(ValueError, match="inhomogeneous sequence shape"):
+        APyFloatArray.from_float(iter(rows), 5, 2)
+
+
+def test_from_float_preserves_binary64_fields():
+    np = pytest.importorskip("numpy")
+    bits = [0x8000000000000000, 1, 0x7FF0000000000000, 0xFFF8000000000042]
+    values = np.array(bits, dtype=np.uint64).view(np.float64)
+    for source in (values, values.tolist()):
+        assert APyFloatArray.from_float(source, 11, 52).to_bits() == bits
+
+
+@pytest.mark.float_array
 def test_from_float_sequence_of_apyfixed():
     vals = [
         APyFixed(3, int_bits=2, frac_bits=1),

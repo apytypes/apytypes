@@ -211,6 +211,39 @@ def test_from_fixed_without_intermediate_double_rounding():
     )
 
 
+def test_from_complex_one_shot_iterables():
+    rows = [[complex(-0.0, -0.0), 1.25j], [(1 << 60) + 1, -3]]
+    actual = APyCFloatArray.from_complex((iter(row) for row in rows), 11, 60, bias=1000)
+    assert actual.is_identical(APyCFloatArray.from_complex(rows, 11, 60, bias=1000))
+    assert actual[1, 0].real.man == 1  # The integer didn't pass through binary64.
+    empty = APyCFloatArray.from_complex((iter(()) for _ in range(2)), 5, 2)
+    assert empty.shape == (2, 0)
+
+
+@pytest.mark.parametrize("rows", [[[1j], []], [[], [1j]], [1j, [1j]], [[1j], 1j]])
+def test_from_complex_ragged_iterator(rows):
+    with pytest.raises(ValueError, match="inhomogeneous sequence shape"):
+        APyCFloatArray.from_complex(iter(rows), 5, 2)
+
+
+def test_from_complex_preserves_binary64_fields():
+    np = pytest.importorskip("numpy")
+    bits = [(0x8000000000000000, 1), (0x7FF0000000000000, 0xFFF8000000000042)]
+    values = np.array(bits, dtype=np.uint64).view(np.complex128).ravel()
+    for source in (values, values.tolist()):
+        assert APyCFloatArray.from_complex(source, 11, 52).to_bits() == bits
+
+
+@pytest.mark.parametrize("dtype", ["complex64", "complex128"])
+def test_from_complex_ndarray_components(dtype):
+    np = pytest.importorskip("numpy")
+    values = np.array([[complex(-0.0, 1.125), complex(-1.375, -0.0)]], dtype=dtype).T
+    expected = APyCFloatArray.from_complex(
+        [[complex(-0.0, 1.0)], [complex(-1.5, -0.0)]], 5, 2, bias=10
+    )
+    assert APyCFloatArray.from_array(values, 5, 2, bias=10).is_identical(expected)
+
+
 def test_from_complex():
     fx = APyFixed.from_float(-1.25, int_bits=10, frac_bits=5)
     cfx = APyCFixed.from_complex(-2.0 + 3.5j, int_bits=7, frac_bits=3)

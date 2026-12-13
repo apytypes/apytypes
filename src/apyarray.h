@@ -7,6 +7,7 @@
 #define _APYARRAY_H
 
 #include "apybuffer.h"
+#include "apytypes_common.h"
 #include "apytypes_fwd.h"
 #include "apytypes_util.h"
 #include "array_utils.h"
@@ -935,14 +936,12 @@ public:
         return broadcast_to(cpp_shape_from_python_shape_like(python_shape));
     }
 
-    //! Try broadcasting two shapes to a common shape before applying the `BIN_OP`
-    //! functor to them and returning the result.
-    template <typename BIN_OP, typename OTHER_ARRAY_TYPE>
-    ARRAY_TYPE try_broadcast_and_then(
+    template <typename OTHER_ARRAY_TYPE>
+    std::vector<std::size_t> binary_broadcast_shape(
         const OTHER_ARRAY_TYPE& rhs, std::string_view exception_bin_op_name
     ) const
     {
-        auto&& new_shape = smallest_broadcastable_shape(_shape, rhs._shape);
+        auto new_shape = smallest_broadcastable_shape(_shape, rhs._shape);
         if (new_shape.size() == 0) {
             throw std::length_error(
                 fmt::format(
@@ -955,8 +954,148 @@ public:
             );
         }
 
-        // Apply binary op to the broadcasted arrays and return
-        return BIN_OP()(broadcast_to(new_shape), rhs.broadcast_to(new_shape));
+        return new_shape;
+    }
+
+    //! Call a kernel on each output row, without expanding either input.
+    template <typename OTHER_ARRAY_TYPE, typename RowOp>
+    void broadcast_rows(const OTHER_ARRAY_TYPE& rhs, ARRAY_TYPE& result, RowOp op) const
+    {
+        const auto& shape = result._shape;
+        const BroadcastStrides lhs_strides(_shape, shape.size());
+        const BroadcastStrides rhs_strides(rhs._shape, shape.size());
+        const auto cols = shape.back();
+        for (std::size_t row = 0; row < result._nitems / cols; ++row) {
+            op(this->data() + lhs_strides.row_offset(row, shape) * _itemsize,
+               rhs.data() + rhs_strides.row_offset(row, shape) * rhs._itemsize,
+               result.data() + row * cols * result._itemsize,
+               cols,
+               lhs_strides.inner(),
+               rhs_strides.inner());
+        }
+    }
+
+    template <typename OTHER_ARRAY_TYPE, typename Op>
+    void broadcast_scalars(const OTHER_ARRAY_TYPE& rhs, ARRAY_TYPE& result, Op op) const
+    {
+        auto a = static_cast<const ARRAY_TYPE*>(this)->create_scalar();
+        auto b = rhs.create_scalar();
+        broadcast_rows(
+            rhs,
+            result,
+            [&](auto lhs, auto right, auto dst, auto n, auto lhs_inc, auto rhs_inc) {
+                if (!lhs_inc) {
+                    a.copy_n_from(lhs, _itemsize);
+                }
+                if (!rhs_inc) {
+                    b.copy_n_from(right, rhs._itemsize);
+                }
+                for (std::size_t i = 0; i < n; ++i) {
+                    if (lhs_inc) {
+                        a.copy_n_from(lhs + i * _itemsize, _itemsize);
+                    }
+                    if (rhs_inc) {
+                        b.copy_n_from(right + i * rhs._itemsize, rhs._itemsize);
+                    }
+                    op(a, b).copy_n_to(dst + i * result._itemsize, result._itemsize);
+                }
+            }
+        );
+    }
+
+    template <typename Op, typename OTHER_ARRAY_TYPE>
+    ARRAY_TYPE broadcast_fixed(
+        const OTHER_ARRAY_TYPE& rhs, std::string_view name, int bits, int int_bits
+    ) const
+    {
+        ARRAY_TYPE result(binary_broadcast_shape(rhs, name), bits, int_bits);
+        if constexpr (
+            std::is_same_v<Op, std::plus<>> || std::is_same_v<Op, std::minus<>>
+        ) {
+            if (unsigned(bits) <= APY_LIMB_SIZE_BITS) {
+                constexpr std::size_t components
+                    = std::is_same_v<ARRAY_TYPE, APyFixedArray> ? 1 : 2;
+                const auto lhs_shift = result.frac_bits()
+                    - static_cast<const ARRAY_TYPE*>(this)->frac_bits();
+                const auto rhs_shift = result.frac_bits() - rhs.frac_bits();
+                broadcast_rows(
+                    rhs,
+                    result,
+                    [&](auto lhs,
+                        auto right,
+                        auto dst,
+                        auto n,
+                        auto lhs_inc,
+                        auto rhs_inc) {
+                        for (std::size_t i = 0; i < n; ++i) {
+                            for (std::size_t c = 0; c < components; ++c) {
+                                dst[i * components + c] = Op {}(
+                                    lhs[i * lhs_inc * components + c] << lhs_shift,
+                                    right[i * rhs_inc * components + c] << rhs_shift
+                                );
+                            }
+                        }
+                    }
+                );
+                return result;
+            }
+        }
+        broadcast_scalars(rhs, result, Op {});
+        return result;
+    }
+
+    template <
+        template <std::size_t, std::size_t, std::size_t> class Kernel,
+        std::size_t Components = 1>
+    ARRAY_TYPE broadcast_float(const ARRAY_TYPE& rhs, std::string_view name) const
+    {
+        const auto lhs_spec = static_cast<const ARRAY_TYPE*>(this)->spec();
+        const auto rhs_spec = rhs.spec();
+        const auto exp_bits = std::max(lhs_spec.exp_bits, rhs_spec.exp_bits);
+        ARRAY_TYPE result(
+            binary_broadcast_shape(rhs, name),
+            exp_bits,
+            std::max(lhs_spec.man_bits, rhs_spec.man_bits),
+            calc_bias(exp_bits, lhs_spec, rhs_spec)
+        );
+        const auto qntz = get_float_quantization_mode();
+        auto run = [&](const auto& kernel) {
+            broadcast_rows(
+                rhs,
+                result,
+                [&](auto lhs,
+                    auto right,
+                    auto dst,
+                    auto n,
+                    [[maybe_unused]] auto lhs_inc,
+                    [[maybe_unused]] auto rhs_inc) {
+                    if constexpr (Components > 1) {
+                        // Complex add/sub must round real then imaginary, even when
+                        // one of the interleaved pairs repeats (stochastic modes).
+                        if (!lhs_inc || !rhs_inc) {
+                            for (std::size_t i = 0; i < n; ++i) {
+                                kernel(
+                                    lhs + i * Components * lhs_inc,
+                                    right + i * Components * rhs_inc,
+                                    dst + i * Components,
+                                    Components
+                                );
+                            }
+                            return;
+                        }
+                    }
+                    kernel(lhs, right, dst, n * Components);
+                }
+            );
+        };
+        if (Components == 1 && _shape.back() == 1) {
+            run(Kernel<0, 1, 1>(lhs_spec, rhs_spec, result.spec(), qntz));
+        } else if (Components == 1 && rhs._shape.back() == 1) {
+            run(Kernel<1, 0, 1>(lhs_spec, rhs_spec, result.spec(), qntz));
+        } else {
+            run(Kernel<1, 1, 1>(lhs_spec, rhs_spec, result.spec(), qntz));
+        }
+        return result;
     }
 
     /* ****************************************************************************** *
@@ -1345,30 +1484,12 @@ private:
 public:
     //! Compute the next representable value of `x1` in the direction of `x2`,
     //! element-wise, broadcasting `x1` and `x2` to a common shape.
-    static ARRAY_TYPE nextafter(ARRAY_TYPE x1, ARRAY_TYPE x2)
+    static ARRAY_TYPE nextafter(const ARRAY_TYPE& x1, const ARRAY_TYPE& x2)
     {
         using SCALAR_TYPE = scalar_variant_t<ARRAY_TYPE>;
 
-        const auto broadcast_shape = smallest_broadcastable_shape(x1._shape, x2._shape);
-        x1 = x1.broadcast_to(broadcast_shape);
-        x2 = x2.broadcast_to(broadcast_shape);
-
-        ARRAY_TYPE result = x1.create_array(broadcast_shape);
-        SCALAR_TYPE sx1 = x1.create_scalar();
-        SCALAR_TYPE sx2 = x2.create_scalar();
-        SCALAR_TYPE sres = x1.create_scalar();
-
-        for (std::size_t i = 0; i < result._nitems; ++i) {
-            sx1.copy_n_from(std::begin(x1._data) + i * x1._itemsize, x1._itemsize);
-            sx2.copy_n_from(std::begin(x2._data) + i * x2._itemsize, x2._itemsize);
-
-            sres = real_nextafter(sx1, sx2);
-
-            sres.copy_n_to(
-                std::begin(result._data) + i * result._itemsize, result._itemsize
-            );
-        }
-
+        ARRAY_TYPE result = x1.create_array(x1.binary_broadcast_shape(x2, "nextafter"));
+        x1.broadcast_scalars(x2, result, real_nextafter<SCALAR_TYPE>);
         return result;
     }
 

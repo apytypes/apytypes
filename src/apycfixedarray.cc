@@ -15,6 +15,7 @@
 #include "apytypes_simd.h"
 #include "apytypes_util.h"
 #include "array_utils.h"
+#include "fixed_array_conversion.h"
 #include "python_util.h"
 #include "simd_hints.h"
 
@@ -151,9 +152,10 @@ APyCFixedArray::APyCFixedArray(const APyFixedArray& rhs)
  * *                          Arithmetic member functions                           * *
  * ********************************************************************************** */
 
-template <class ripple_carry_op, class simd_op, class simd_shift_op>
-inline APyCFixedArray
-APyCFixedArray::_apycfixedarray_base_add_sub(const APyCFixedArray& rhs) const
+template <class ripple_carry_op, class simd_op, class simd_shift_op, class Op>
+inline APyCFixedArray APyCFixedArray::_apycfixedarray_base_add_sub(
+    const APyCFixedArray& rhs, std::string_view name
+) const
 {
     // Increase word length of result by one
     const int res_int_bits = std::max(rhs.int_bits(), int_bits()) + 1;
@@ -161,6 +163,9 @@ APyCFixedArray::_apycfixedarray_base_add_sub(const APyCFixedArray& rhs) const
     const int res_bits = res_int_bits + res_frac_bits;
 
     // Resulting vector
+    if (_shape != rhs._shape) {
+        return broadcast_fixed<Op>(rhs, name, res_bits, res_int_bits);
+    }
     APyCFixedArray result(_shape, res_bits, res_int_bits);
 
     // Special case #1: Operands and result fit in single limb
@@ -349,14 +354,11 @@ APyCFixedArray::_apycfixed_base_add_sub(const APyCFixed& rhs) const
 
 APyCFixedArray APyCFixedArray::operator+(const APyCFixedArray& rhs) const
 {
-    if (_shape != rhs._shape) {
-        return try_broadcast_and_then<std::plus<>>(rhs, "__add__");
-    }
-
     return _apycfixedarray_base_add_sub<
         apy_add_n_functor<>,
         simd::add_functor<>,
-        simd::shift_add_functor<>>(rhs);
+        simd::shift_add_functor<>,
+        std::plus<>>(rhs, "__add__");
 }
 
 APyCFixedArray APyCFixedArray::operator+(const APyCFixed& rhs) const
@@ -369,14 +371,11 @@ APyCFixedArray APyCFixedArray::operator+(const APyCFixed& rhs) const
 
 APyCFixedArray APyCFixedArray::operator-(const APyCFixedArray& rhs) const
 {
-    if (_shape != rhs._shape) {
-        return try_broadcast_and_then<std::minus<>>(rhs, "__sub__");
-    }
-
     return _apycfixedarray_base_add_sub<
         apy_sub_n_functor<>,
         simd::sub_functor<>,
-        simd::shift_sub_functor<>>(rhs);
+        simd::shift_sub_functor<>,
+        std::minus<>>(rhs, "__sub__");
 }
 
 APyCFixedArray APyCFixedArray::operator-(const APyCFixed& rhs) const
@@ -477,15 +476,16 @@ APyCFixedArray APyCFixedArray::rsub(const APyCFixed& lhs) const
 
 APyCFixedArray APyCFixedArray::operator*(const APyCFixedArray& rhs) const
 {
-    if (_shape != rhs._shape) {
-        return try_broadcast_and_then<std::multiplies<>>(rhs, "__mul__");
-    }
-
     const int res_int_bits = 1 + int_bits() + rhs.int_bits();
     const int res_frac_bits = frac_bits() + rhs.frac_bits();
     const int res_bits = res_int_bits + res_frac_bits;
 
     // Resulting `APyCFixedArray` fixed-point tensor
+    if (_shape != rhs._shape) {
+        return broadcast_fixed<std::multiplies<>>(
+            rhs, "__mul__", res_bits, res_int_bits
+        );
+    }
     APyCFixedArray result(_shape, res_bits, res_int_bits);
 
     // Single limb specialization
@@ -568,15 +568,16 @@ APyCFixedArray APyCFixedArray::operator*(const APyCFixedArray& rhs) const
 
 APyCFixedArray APyCFixedArray::operator*(const APyFixedArray& rhs) const
 {
-    if (_shape != rhs._shape) {
-        return try_broadcast_and_then<std::multiplies<>>(rhs, "__mul__");
-    }
-
     const int res_int_bits = int_bits() + rhs.int_bits();
     const int res_frac_bits = frac_bits() + rhs.frac_bits();
     const int res_bits = res_int_bits + res_frac_bits;
 
     // Resulting `APyCFixedArray` fixed-point tensor
+    if (_shape != rhs._shape) {
+        return broadcast_fixed<std::multiplies<>>(
+            rhs, "__mul__", res_bits, res_int_bits
+        );
+    }
     APyCFixedArray result(_shape, res_bits, res_int_bits);
 
     // Single limb specialization
@@ -823,13 +824,14 @@ APyCFixedArray APyCFixedArray::operator*(const APyFixed& rhs) const
 
 APyCFixedArray APyCFixedArray::operator/(const APyFixedArray& rhs) const
 {
-    if (_shape != rhs._shape) {
-        return try_broadcast_and_then<std::divides<>>(rhs, "__truediv__");
-    }
-
     const int res_int_bits = int_bits() + rhs.frac_bits() + 1;
     const int res_frac_bits = frac_bits() + rhs.int_bits();
     const int res_bits = res_int_bits + res_frac_bits;
+    if (_shape != rhs._shape) {
+        return broadcast_fixed<std::divides<>>(
+            rhs, "__truediv__", res_bits, res_int_bits
+        );
+    }
     APyCFixedArray result(_shape, res_bits, res_int_bits);
 
     // SIMD check for zeros
@@ -1222,10 +1224,6 @@ APyCFixedArray APyCFixedArray::operator/(const APyFixed& rhs) const
 
 APyCFixedArray APyCFixedArray::operator/(const APyCFixedArray& rhs) const
 {
-    if (_shape != rhs._shape) {
-        return try_broadcast_and_then<std::divides<>>(rhs, "__truediv__");
-    }
-
     // Divider bits (denominator known to be positive)
     const int num_int_bits = 1 + int_bits() + rhs.int_bits();
     const int num_frac_bits = frac_bits() + rhs.frac_bits();
@@ -1234,6 +1232,11 @@ APyCFixedArray APyCFixedArray::operator/(const APyCFixedArray& rhs) const
     const int res_int_bits = int_bits() + rhs.frac_bits() + 1;
     const int res_frac_bits = frac_bits() + rhs.int_bits();
     const int res_bits = res_int_bits + res_frac_bits;
+    if (_shape != rhs._shape) {
+        return broadcast_fixed<std::divides<>>(
+            rhs, "__truediv__", res_bits, res_int_bits
+        );
+    }
     APyCFixedArray result(_shape, res_bits, res_int_bits);
 
     if (unsigned(rhs.bits()) <= APY_LIMB_SIZE_BITS) {
@@ -1251,6 +1254,7 @@ APyCFixedArray APyCFixedArray::operator/(const APyCFixedArray& rhs) const
             std::begin(_data),        // complex numerator
             std::begin(rhs._data),    // complex denominator
             std::begin(result._data), // destination
+            bits(),                   // numerator width
             rhs.bits(),               // numerator shift
             result._data.size()       // interleaved elements
         );
@@ -1500,6 +1504,7 @@ APyCFixedArray APyCFixedArray::operator/(const APyCFixed& rhs) const
             rhs._data[0],             // real denominator
             rhs._data[1],             // imaginary denominator
             std::begin(result._data), // destination
+            bits(),                   // numerator width
             rhs.bits(),               // numerator shift
             result._data.size()       // interleaved elements
         );
@@ -1654,6 +1659,9 @@ APyCFixedArray APyCFixedArray::operator/(const APyCFixed& rhs) const
 
 #endif
     // General case: This always works but is slower than the special cases.
+    if (_nitems == 0) {
+        return result;
+    }
     std::size_t src1_limbs = _itemsize / 2;
     std::size_t src2_limbs = rhs._data.size() / 2;
     std::size_t dst_limbs = result._itemsize / 2;
@@ -1676,6 +1684,9 @@ APyCFixedArray APyCFixedArray::operator/(const APyCFixed& rhs) const
     auto den_imm = num_imm + div_limbs;
     auto qte_imm = den_imm + 2 * src2_limbs;
 
+    const auto den_significant_limbs = complex_fixed_point_denominator(
+        std::begin(rhs._data), src2_limbs, den_imm, op2_abs, prod_imm
+    );
     for (std::size_t i = 0; i < result._nitems; i++) {
         complex_fixed_point_division(
             std::begin(_data) + i * _itemsize,               // src1
@@ -1691,7 +1702,8 @@ APyCFixedArray APyCFixedArray::operator/(const APyCFixed& rhs) const
             prod_imm,                                        // prod_imm
             den_imm,                                         // den_imm
             num_imm,                                         // num_imm
-            qte_imm                                          // qte_imm
+            qte_imm,                                         // qte_imm
+            den_significant_limbs
         );
     }
 
@@ -2004,6 +2016,7 @@ APyCFixedArray APyCFixedArray::rdiv(const APyCFixed& lhs) const
             lhs._data[1],
             std::begin(_data),
             std::begin(result._data),
+            lhs.bits(),
             bits(),
             result._data.size()
         );
@@ -2840,110 +2853,9 @@ APyCFixedArray APyCFixedArray::from_complex(
         return from_array(ndarray, int_bits, frac_bits, bits);
     }
 
-    APyCFixedArray result(
-        python_iterable_extract_shape<
-            false,
-            nb::float_,
-            nb::int_,
-            APyFixed,
-            APyFloat,
-            APyCFixed,
-            std::complex<double>>(cplx_seq, "APyCFixedArray.from_complex"),
-        int_bits,
-        frac_bits,
-        bits
+    return fixed_array_from_sequence<APyCFixedArray>(
+        cplx_seq, int_bits, frac_bits, bits, "APyCFixedArray.from_complex"
     );
-
-    // Extract all Python doubles and integers
-    auto py_obj = python_iterable_walk<
-        nb::float_,
-        nb::int_,
-        APyFixed,
-        APyFloat,
-        APyCFixed,
-        std::complex<double>>(cplx_seq, "APyCFixedArray.from_complex");
-
-    // Function used to set a single scalar from a floating-point
-    unsigned float_shift {};
-    std::function<void(APyCFixedArray&, std::size_t, double, unsigned)> from_fp;
-    if (result._itemsize == 2) {
-        float_shift = (APY_LIMB_SIZE_BITS - result._bits) & (APY_LIMB_SIZE_BITS - 1);
-        from_fp = [](APyCFixedArray& res, std::size_t i, double val, unsigned shift) {
-            res._data[i]
-                = fixed_point_from_double_single_limb(val, res.frac_bits(), shift);
-        };
-    } else {
-        APY_ASSERT(result._itemsize >= 4);
-        APY_ASSERT(result._itemsize % 2 == 0);
-        from_fp = [](APyCFixedArray& res, std::size_t i, double val, unsigned) {
-            fixed_point_from_double(
-                val,
-                std::begin(res._data) + (i + 0) * (res._itemsize / 2),
-                std::begin(res._data) + (i + 1) * (res._itemsize / 2),
-                res.bits(),
-                res.int_bits()
-            );
-        };
-    }
-
-    // Function used to cast fixed-point data to `*this` format
-    auto fx_cast = [](APyCFixedArray& res, std::size_t i, auto&& fx) {
-        using CleanFx_t = remove_cvref_t<decltype(fx)>;
-        constexpr bool is_cplx = std::is_same_v<CleanFx_t, APyCFixed>;
-
-        std::size_t offst = res._itemsize / 2;
-        for (std::size_t j = 0; j < 1 + is_cplx; j++) {
-            auto fx_begin = std::begin(fx._data) + j * fx._data.size() / 2;
-            auto fx_end = fx_begin + (is_cplx ? fx._data.size() / 2 : fx._data.size());
-            fixed_point_cast(
-                fx_begin,
-                fx_end,
-                (j ? res.imag_begin() : res.real_begin()) + i * res._itemsize,
-                (j ? res.imag_begin() : res.real_begin()) + i * res._itemsize + offst,
-                fx._bits,
-                fx._int_bits,
-                res._bits,
-                res._int_bits,
-                QuantizationMode::RND_INF,
-                OverflowMode::WRAP
-            );
-        }
-    };
-
-    for (std::size_t i = 0; i < result._nitems; i++) {
-        if (nb::isinstance<nb::float_>(py_obj[i])) {
-            // Python double object
-            double val = static_cast<double>(nb::cast<nb::float_>(py_obj[i]));
-            from_fp(result, 2 * i, val, float_shift);
-        } else if (nb::isinstance<nb::int_>(py_obj[i])) {
-            // Python integer object
-            fixed_point_from_py_integer(
-                nb::cast<nb::int_>(py_obj[i]),
-                std::begin(result._data) + i * result._itemsize,
-                std::begin(result._data) + i * result._itemsize + result._itemsize / 2,
-                result._bits,
-                result._int_bits
-            );
-        } else if (nb::isinstance<APyFixed>(py_obj[i])) {
-            const APyFixed& fx = static_cast<APyFixed>(nb::cast<APyFixed>(py_obj[i]));
-            fx_cast(result, i, fx);
-        } else if (nb::isinstance<APyFloat>(py_obj[i])) {
-            const APyFixed& fx = nb::cast<APyFloat>(py_obj[i]).to_fixed();
-            fx_cast(result, i, fx);
-        } else if (nb::isinstance<APyCFixed>(py_obj[i])) {
-            const APyCFixed& cfx = nb::cast<APyCFixed>(py_obj[i]);
-            fx_cast(result, i, cfx);
-        } else if (nb::isinstance<std::complex<double>>(py_obj[i])) {
-            // Complex double object
-            std::complex<double> cplx = nb::cast<std::complex<double>>(py_obj[i]);
-            from_fp(result, 2 * i + 0, cplx.real(), float_shift);
-            from_fp(result, 2 * i + 1, cplx.imag(), float_shift);
-        } else {
-            APYTYPES_UNREACHABLE();
-        };
-    }
-
-    return result;
 }
 
 APyCFixedArray APyCFixedArray::from_numbers(
@@ -3141,121 +3053,9 @@ bool APyCFixedArray::_check_and_set_bits_from_ndarray(
 
 void APyCFixedArray::_set_values_from_ndarray(const nb::ndarray<nb::c_contig>& ndarray)
 {
-#define CHECK_AND_SET_VALUES_FROM_COMPLEX_NPTYPE(__TYPE__)                             \
-    do {                                                                               \
-        if (ndarray.dtype() == nb::dtype<__TYPE__>()) {                                \
-            auto view = ndarray.view<__TYPE__, nb::ndim<1>>();                         \
-            if (_itemsize == 2) {                                                      \
-                unsigned limb_shift_val                                                \
-                    = (APY_LIMB_SIZE_BITS - bits()) & (APY_LIMB_SIZE_BITS - 1);        \
-                int _frac_bits = frac_bits();                                          \
-                for (std::size_t i = 0; i < ndarray.size(); i++) {                     \
-                    std::complex<double> cplx = view.data()[i];                        \
-                    _data[2 * i + 0] = fixed_point_from_double_single_limb(            \
-                        cplx.real(), _frac_bits, limb_shift_val                        \
-                    );                                                                 \
-                    _data[2 * i + 1] = fixed_point_from_double_single_limb(            \
-                        cplx.imag(), _frac_bits, limb_shift_val                        \
-                    );                                                                 \
-                }                                                                      \
-            } else {                                                                   \
-                APY_ASSERT(_itemsize >= 4);                                            \
-                APY_ASSERT(_itemsize % 2 == 0);                                        \
-                for (std::size_t i = 0; i < ndarray.size(); i++) {                     \
-                    std::complex<double> cplx = view.data()[i];                        \
-                    fixed_point_from_double(                                           \
-                        cplx.real(),                                                   \
-                        real_begin() + i * _itemsize,                                  \
-                        real_begin() + i * _itemsize + _itemsize / 2,                  \
-                        _bits,                                                         \
-                        _int_bits                                                      \
-                    );                                                                 \
-                    fixed_point_from_double(                                           \
-                        cplx.imag(),                                                   \
-                        imag_begin() + i * _itemsize,                                  \
-                        imag_begin() + i * _itemsize + _itemsize / 2,                  \
-                        _bits,                                                         \
-                        _int_bits                                                      \
-                    );                                                                 \
-                }                                                                      \
-            }                                                                          \
-            return; /* Conversion completed, exit `_set_values_from_ndarray()` */      \
-        }                                                                              \
-    } while (0)
-
-#define CHECK_AND_SET_VALUES_FROM_FLOAT_NPTYPE(__TYPE__)                               \
-    do {                                                                               \
-        if (ndarray.dtype() == nb::dtype<__TYPE__>()) {                                \
-            auto view = ndarray.view<__TYPE__, nb::ndim<1>>();                         \
-            if (_itemsize == 2) {                                                      \
-                unsigned limb_shift_val                                                \
-                    = (APY_LIMB_SIZE_BITS - bits()) & (APY_LIMB_SIZE_BITS - 1);        \
-                int _frac_bits = frac_bits();                                          \
-                for (std::size_t i = 0; i < ndarray.size(); i++) {                     \
-                    _data[2 * i + 0] = fixed_point_from_double_single_limb(            \
-                        view.data()[i], _frac_bits, limb_shift_val                     \
-                    );                                                                 \
-                    _data[2 * i + 1] = 0;                                              \
-                }                                                                      \
-            } else {                                                                   \
-                APY_ASSERT(_itemsize >= 4);                                            \
-                APY_ASSERT(_itemsize % 2 == 0);                                        \
-                for (std::size_t i = 0; i < ndarray.size(); i++) {                     \
-                    fixed_point_from_double(                                           \
-                        view.data()[i],                                                \
-                        real_begin() + i * _itemsize,                                  \
-                        real_begin() + i * _itemsize + _itemsize / 2,                  \
-                        _bits,                                                         \
-                        _int_bits                                                      \
-                    );                                                                 \
-                    std::fill_n(imag_begin() + i * _itemsize, _itemsize / 2, 0);       \
-                }                                                                      \
-            }                                                                          \
-            return; /* Conversion completed, exit `_set_values_from_ndarray()` */      \
-        }                                                                              \
-    } while (0)
-
-#define CHECK_AND_SET_VALUES_FROM_INT_NPTYPE(__TYPE__)                                 \
-    do {                                                                               \
-        if (ndarray.dtype() == nb::dtype<__TYPE__>()) {                                \
-            auto view = ndarray.view<__TYPE__, nb::ndim<1>>();                         \
-            for (std::size_t i = 0; i < ndarray.size(); i++) {                         \
-                fixed_point_from_integer(                                              \
-                    static_cast<__TYPE__>(view.data()[i]),                             \
-                    real_begin() + i * _itemsize,                                      \
-                    real_begin() + i * _itemsize + _itemsize / 2,                      \
-                    _bits,                                                             \
-                    _int_bits                                                          \
-                );                                                                     \
-                std::fill_n(imag_begin() + i * _itemsize, _itemsize / 2, 0);           \
-            }                                                                          \
-            return; /* Conversion completed, exit `_set_values_from_ndarray()` */      \
-        }                                                                              \
-    } while (0)
-
-    // Each `CHECK_AND_SET_VALUES_FROM_NPTYPE` checks the dtype of `ndarray` and
-    // converts all the data if it matches. If successful, the macro returns.
-    // Otherwise, the next attempted conversion will take place.
-    CHECK_AND_SET_VALUES_FROM_COMPLEX_NPTYPE(std::complex<double>);
-    CHECK_AND_SET_VALUES_FROM_FLOAT_NPTYPE(double);
-    CHECK_AND_SET_VALUES_FROM_FLOAT_NPTYPE(float);
-    CHECK_AND_SET_VALUES_FROM_INT_NPTYPE(std::int64_t);
-    CHECK_AND_SET_VALUES_FROM_INT_NPTYPE(std::int32_t);
-    CHECK_AND_SET_VALUES_FROM_INT_NPTYPE(std::int16_t);
-    CHECK_AND_SET_VALUES_FROM_INT_NPTYPE(std::int8_t);
-    CHECK_AND_SET_VALUES_FROM_INT_NPTYPE(std::uint64_t);
-    CHECK_AND_SET_VALUES_FROM_INT_NPTYPE(std::uint32_t);
-    CHECK_AND_SET_VALUES_FROM_INT_NPTYPE(std::uint16_t);
-    CHECK_AND_SET_VALUES_FROM_INT_NPTYPE(std::uint8_t);
-
-#undef CHECK_AND_SET_VALUES_FROM_COMPLEX_NPTYPE
-#undef CHECK_AND_SET_VALUES_FROM_FLOAT_NPTYPE
-#undef CHECK_AND_SET_VALUES_FROM_INT_NPTYPE
-
-    // None of the `CHECK_AND_VALUES_FROM_NPTYPE` succeeded. Unsupported type, throw
-    // an error. If possible, it would be nice to show a string representation of
-    // the `dtype`. Seems hard to achieve with nanobind, but please fix this if you
-    // find out how this can be achieved.
+    if (try_write_fixed_ndarray<2>(ndarray, _data.begin(), _nitems, spec())) {
+        return;
+    }
     throw nb::type_error(
         "APyCFixedArray.from_array: unsupported `dtype` in ndarray, expecting "
         "complex or float or integer"
@@ -3393,26 +3193,22 @@ APyCFixedArray::rmatmul(const APyFixedArray& lhs) const
             );
             ComplexRealFixedPointInnerProduct* inner_product_ptr = &inner_product;
 
-            const std::size_t limbs_per_col = 2 * bits_to_limbs(_bits) * _shape[0];
-            std::vector<apy_limb_t> cache_col(n_threads * limbs_per_col);
+            std::vector<apy_limb_t> cache_col(
+                res_cols > 1 ? n_threads * N * _itemsize : 0
+            );
 
             auto matmul_task = [&](std::size_t x) {
                 const std::size_t thread_i = ThisThread::get_index().value_or(0);
-                const auto current_col
-                    = std::begin(cache_col) + thread_i * limbs_per_col;
+                const auto current_col = matmul_rhs_column(
+                    _data.begin(),
+                    cache_col.begin(),
+                    x,
+                    N,
+                    res_cols,
+                    _itemsize,
+                    thread_i
+                );
                 auto&& current_inner_product = inner_product_ptr[thread_i];
-
-                if (_ndim > 1) {
-                    for (std::size_t row = 0; row < _shape[0]; row++) {
-                        std::copy_n(
-                            _data.begin() + (x + row * res_cols) * _itemsize,
-                            _itemsize,
-                            current_col + row * _itemsize
-                        );
-                    }
-                } else {
-                    std::copy_n(_data.begin(), _data.size(), current_col);
-                }
 
                 for (std::size_t row = 0; row < M; row++) {
                     current_inner_product(
@@ -3456,19 +3252,14 @@ APyCFixedArray::rmatmul(const APyFixedArray& lhs) const
             ComplexRealFixedPointInnerProduct inner_product(
                 spec(), lhs.spec(), res.spec(), mode
             );
-            std::vector<apy_limb_t> current_col(2 * bits_to_limbs(_bits) * _shape[0]);
+            std::vector<apy_limb_t> cache_col(res_cols > 1 ? N * _itemsize : 0);
 
             for (std::size_t x = 0; x < res_cols; x++) {
-                VECTORIZE_LOOP
-                for (std::size_t row = 0; row < _shape[0]; row++) {
-                    std::copy_n(
-                        _data.begin() + (x + row * res_cols) * _itemsize,
-                        _itemsize,
-                        std::begin(current_col) + row * _itemsize
-                    );
-                }
+                const auto current_col = matmul_rhs_column(
+                    _data.begin(), cache_col.begin(), x, N, res_cols, _itemsize, 0
+                );
                 inner_product(
-                    std::begin(current_col),
+                    current_col,
                     lhs._data.begin(),
                     res._data.begin() + x * res._itemsize,
                     N
@@ -3699,25 +3490,21 @@ APyCFixedArray APyCFixedArray::checked_2d_matmul(
     ComplexFixedPointInnerProduct* inner_product_ptr = &inner_product;
 
     // RHS column cache
-    const std::size_t limbs_per_col = 2 * bits_to_limbs(rhs._bits) * rhs._shape[0];
-    std::vector<apy_limb_t> cache_col(n_threads * limbs_per_col);
+    std::vector<apy_limb_t> cache_col(res_cols > 1 ? n_threads * N * rhs._itemsize : 0);
 
     // The matmul task
     auto matmul_task = [&](std::size_t x) {
         const std::size_t thread_i = ThisThread::get_index().value_or(0);
-        const auto current_col = std::begin(cache_col) + thread_i * limbs_per_col;
+        const auto current_col = matmul_rhs_column(
+            rhs._data.begin(),
+            cache_col.begin(),
+            x,
+            N,
+            res_cols,
+            rhs._itemsize,
+            thread_i
+        );
         auto&& inner_product = inner_product_ptr[thread_i];
-
-        // Copy column from `rhs` and use as the current working column. As reading
-        // columns from `rhs` is cache-inefficient, we like to do this only once for
-        // each element in the resulting matrix.
-        for (std::size_t row = 0; row < rhs._shape[0]; row++) {
-            std::copy_n(
-                rhs._data.begin() + (x + row * res_cols) * rhs._itemsize,
-                rhs._itemsize,
-                current_col + row * rhs._itemsize
-            );
-        }
 
         // dst = A x b
         inner_product(
@@ -3776,21 +3563,20 @@ APyCFixedArray APyCFixedArray::checked_2d_matmul(
     );
     ComplexRealFixedPointInnerProduct* inner_product_ptr = &inner_product;
 
-    const std::size_t limbs_per_col = rhs._shape[0] * bits_to_limbs(rhs.bits());
-    std::vector<apy_limb_t> cache_col(n_threads * limbs_per_col);
+    std::vector<apy_limb_t> cache_col(res_cols > 1 ? n_threads * N * rhs._itemsize : 0);
 
     auto matmul_task = [&](std::size_t x) {
         const std::size_t thread_i = ThisThread::get_index().value_or(0);
-        const auto current_col = std::begin(cache_col) + thread_i * limbs_per_col;
+        const auto current_col = matmul_rhs_column(
+            rhs._data.begin(),
+            cache_col.begin(),
+            x,
+            N,
+            res_cols,
+            rhs._itemsize,
+            thread_i
+        );
         auto&& current_inner_product = inner_product_ptr[thread_i];
-
-        for (std::size_t row = 0; row < rhs._shape[0]; row++) {
-            std::copy_n(
-                rhs._data.begin() + (x + row * res_cols) * rhs._itemsize,
-                rhs._itemsize,
-                current_col + row * rhs._itemsize
-            );
-        }
 
         current_inner_product(
             std::begin(_data),                         // src1, A: [M x N]

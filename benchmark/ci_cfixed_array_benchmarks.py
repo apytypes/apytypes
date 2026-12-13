@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 from apytypes import APyCFixed, APyCFixedArray, APyFixed, APyFixedArray
 
@@ -618,6 +619,17 @@ def test_cfixed_matrix_creation_200(benchmark) -> None:
     a = np.random.rand(200, 200) - 0.5 + 1j * (np.random.rand(200, 200) - 0.5)
 
     benchmark(APyCFixedArray.from_complex, a, 1, 19)
+
+
+@pytest.mark.parametrize(
+    ("source", "bits"), [("list", 20), ("list", 100), ("ndarray", 100)]
+)
+def test_cfixed_numeric_construction(benchmark, source, bits) -> None:
+    rng = np.random.default_rng(42)
+    values = rng.random((200, 200)) - 0.5
+    values = values + 1j * (rng.random(values.shape) - 0.5)
+    values = values.tolist() if source == "list" else values
+    benchmark(APyCFixedArray.from_complex, values, int_bits=1, bits=bits)
 
 
 def test_cfixed_matrix_to_numpy_20(benchmark) -> None:

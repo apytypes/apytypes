@@ -45,6 +45,7 @@ docs = [
     "docutils",
     "numpy>=2",
     "scipy",
+    "pychop",
     "cocotb>=2",
 ]
 test = ["numpy>=2", "pytest>=8.2"]
@@ -59,6 +60,7 @@ comparison = [
     "numfi>=0.5",
     "numpy>=2",
     "matplotlib>=3.7",
+    "verifloat",
 ]
 
 [build-system]

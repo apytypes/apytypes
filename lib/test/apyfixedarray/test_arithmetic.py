@@ -317,6 +317,24 @@ def test_array_sub_scalar(
     )
 
 
+@pytest.mark.parametrize(
+    ("wide_bits", "short_bits"), [(512, 20), (513, 20), (512, 32), (512, 64)]
+)
+def test_array_mul_wide_by_one_limb(wide_bits: int, short_bits: int):
+    wide_limit = 1 << (wide_bits - 1)
+    short_limit = 1 << (short_bits - 1)
+    wide = [-wide_limit, -1, 0, (1 << 128) - 1, 1 << 128, wide_limit - 1]
+    short = [-short_limit, -3, -1, 0, 1, short_limit - 1]
+    pairs = [(x, y) for x in wide for y in short]
+    a = APyFixedArray([x for x, _ in pairs], bits=wide_bits, int_bits=7)
+    b = APyFixedArray([y for _, y in pairs], bits=short_bits, int_bits=3)
+    expected = APyFixedArray(
+        [x * y for x, y in pairs], bits=wide_bits + short_bits, int_bits=10
+    )
+    assert (a * b).is_identical(expected)
+    assert (b * a).is_identical(expected)
+
+
 @pytest.mark.parametrize("fixed_array", [APyFixedArray, APyCFixedArray])
 def test_array_mul(fixed_array: type[APyCFixedArray]):
     # Complex mult results in one additional bit compared to real mult

@@ -3,7 +3,7 @@ from itertools import permutations as perm
 
 import pytest
 
-from apytypes import APyCFloat, APyFloat
+from apytypes import APyCFloat, APyFloat, APyFloatQuantizationContext, QuantizationMode
 
 
 def real_is_nan(fp: APyFloat | APyCFloat) -> bool:
@@ -516,6 +516,18 @@ def test_add_61_bit_hidden_carry(apyfloat: type[APyCFloat], man: int):
     expected = apyfloat(0, 16, man, 5, 61)
 
     assert (value + value).is_identical(expected)
+
+
+@pytest.mark.float_sub
+@pytest.mark.parametrize("man_bits", [60, 61])
+def test_sub_wide_sticky_below_power_of_two(man_bits: int):
+    one = APyFloat(0, 127, 0, 8, man_bits)
+    half_ulp = APyFloat(0, 127 - man_bits - 2, 0, 8, man_bits)
+    just_above_half = APyFloat(0, half_ulp.exp, 1, 8, man_bits)
+    predecessor = APyFloat(0, 126, (1 << man_bits) - 1, 8, man_bits)
+
+    assert (one - half_ulp).is_identical(one)
+    assert (one - just_above_half).is_identical(predecessor)
 
 
 @pytest.mark.float_sub
@@ -1170,6 +1182,41 @@ def test_div_special_cases(
             result_sign = math.copysign(1.0, signed_x) * math.copysign(1.0, signed_y)
             ref = str(math.copysign(float("inf"), result_sign))
         assert s == ref
+
+
+@pytest.mark.float_div
+@pytest.mark.parametrize(
+    ("numerator_bits", "denominator_bits"),
+    [(32, 31), (33, 31), (61, 2), (52, 52), (61, 61)],
+)
+def test_div_scaled_numerator_word_boundary(numerator_bits: int, denominator_bits: int):
+    # Exercise scaled numerators from one full word up to the 123-bit maximum.
+    # Pick x one ulp below y so the quotient must be normalized to just below 1.
+    y = APyFloat(0, 7, (1 << denominator_bits) - 1, 4, denominator_bits)
+    x_man = (y.man << (numerator_bits - denominator_bits)) - 1
+    x = APyFloat(0, 7, x_man, 4, numerator_bits)
+    assert (x / y).is_identical(
+        APyFloat(0, 6, (1 << numerator_bits) - 1, 4, numerator_bits)
+    )
+
+
+@pytest.mark.float_div
+@pytest.mark.parametrize("numerator_bits", [59, 58, 57, 0])
+def test_div_wide_numerator_shift(numerator_bits: int):
+    # 1 / 1.5 with a scaled-numerator shift of 63, 64, 65, or 122.
+    x = APyFloat(0, 7, 0, 4, numerator_bits)
+    y = APyFloat(0, 7, 1 << 60, 4, 61)
+    significand = ((4 << 61) + 1) // 3  # round (4/3) * 2**61 to nearest
+    assert (x / y).is_identical(APyFloat(0, 6, significand - (1 << 61), 4, 61))
+
+
+@pytest.mark.float_div
+def test_div_wide_denominator_rounding():
+    # 1 / (1 + 2**-61) has a tail beyond the intermediate quotient's precision.
+    x = APyFloat(0, 7, 0, 4, 2)
+    y = APyFloat(0, 7, 1, 4, 61)
+    with APyFloatQuantizationContext(QuantizationMode.TO_POS):
+        assert (x / y).is_identical(APyFloat(0, 6, (1 << 61) - 2, 4, 61))
 
 
 @pytest.mark.float_div

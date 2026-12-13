@@ -240,6 +240,24 @@ def test_fixed_matrix_creation_200(benchmark) -> None:
     benchmark(APyFixedArray.from_float, a, 1, 19)
 
 
+@pytest.mark.parametrize(
+    ("source", "bits"), [("list", 20), ("list", 100), ("ndarray", 100)]
+)
+def test_fixed_numeric_construction(benchmark, source, bits) -> None:
+    rng = np.random.default_rng(42)
+    values = rng.random((200, 200)) - 0.5
+    values = values.tolist() if source == "list" else values
+    benchmark(APyFixedArray.from_float, values, int_bits=1, bits=bits)
+
+
+@pytest.mark.parametrize("source", ["list", "ndarray"])
+def test_fixed_integer_construction(benchmark, source) -> None:
+    rng = np.random.default_rng(42)
+    values = rng.integers(-(2**50), 2**50, (200, 200), dtype=np.int64)
+    values = values.tolist() if source == "list" else values
+    benchmark(APyFixedArray.from_float, values, int_bits=1, bits=20)
+
+
 def test_fixed_matrix_to_numpy_20(benchmark) -> None:
     a = APyFixedArray.from_float(np.random.rand(20, 20) - 0.5, bits=19, int_bits=1)
 

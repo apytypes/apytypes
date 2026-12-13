@@ -16,6 +16,11 @@
 #include "ieee754.h"
 #include "python_util.h"
 
+#if defined(_MSC_VER) && _MSC_VER >= 1920 && defined(_M_X64) && !defined(_M_ARM64EC)
+#include <immintrin.h> // _udiv128
+#define APYTYPES_HAS_MSVC_UDIV128
+#endif
+
 // Standard header includes
 #include <algorithm>
 #include <cassert>     // assert
@@ -24,6 +29,8 @@
 #include <optional>    // std::optional
 #include <stdexcept>   // std::overflow_error
 #include <string_view> // std::string_view
+#include <type_traits> // std::integral_constant
+#include <utility>     // std::pair
 
 /*!
  * Sizes of APyFloat datatypes
@@ -48,6 +55,84 @@ static const APyFixed FX_ONE = APyFixed(2, 2, { 1 });
 [[maybe_unused]] static APY_INLINE bool is_zero(const APyFloatData& src)
 {
     return src.exp == 0 && src.man == 0;
+}
+
+// Convert binary64 fields to a validated destination format, rounding ties to even.
+[[maybe_unused]] static APY_INLINE void floating_point_from_double_fields(
+    bool sign, exp_t src_exp, man_t src_man, const APyFloatSpec& dst, APyFloatData& out
+)
+{
+    if (dst == APyFloatSpec { 11, 52, 1023 }) {
+        // Preserve all bits, including the NaN payload.
+        out = { sign, src_exp, src_man };
+        return;
+    }
+
+    const exp_t max_exp = (1ULL << dst.exp_bits) - 1;
+    if (src_exp == 2047) {
+        out = { sign, max_exp, man_t(src_man != 0) };
+        return;
+    }
+    if (src_exp == 0 && src_man == 0) {
+        out = { sign, src_exp, src_man };
+        return;
+    }
+
+    std::int64_t exp;
+    man_t man;
+    if (src_exp == 0) {
+        const exp_t adjustment = count_trailing_bits(src_man);
+        exp = std::int64_t(dst.bias) - 1074 + adjustment;
+        const man_t remainder = src_man % (1ULL << adjustment);
+        man = remainder << (52 - adjustment);
+    } else {
+        exp = std::int64_t(src_exp) - 1023 + dst.bias;
+        man = src_man;
+    }
+
+    int shift = dst.man_bits - 52;
+    if (exp <= 0) {
+        if (exp < -std::int64_t(dst.man_bits)) {
+            out = { sign, 0, 0 };
+            return;
+        }
+        man |= 1ULL << 52;
+        shift += int(exp) - 1;
+        exp = 0;
+    }
+
+    if (shift < 0) {
+        const int discard = -shift;
+        const man_t guard = (man >> (discard - 1)) & 1;
+        const bool sticky = (man & ((1ULL << (discard - 1)) - 1)) != 0;
+        // Round up on a tie only if the retained mantissa is odd.
+        man >>= discard;
+        man += guard & (man | sticky);
+        if (man == (1ULL << dst.man_bits)) {
+            ++exp;
+            man = 0;
+        }
+    } else {
+        man <<= shift;
+    }
+
+    if (exp >= max_exp) {
+        out = { sign, max_exp, 0 };
+        return;
+    }
+    out = { sign, exp_t(exp), man };
+}
+
+[[maybe_unused]] static APY_INLINE void
+floating_point_from_double(double value, const APyFloatSpec& dst, APyFloatData& out)
+{
+    floating_point_from_double_fields(
+        sign_of_double(value),
+        exp_t(exp_of_double(value)),
+        man_of_double(value),
+        dst,
+        out
+    );
 }
 
 [[maybe_unused]] static APY_INLINE bool
@@ -339,59 +424,48 @@ template <QuantizationMode QNTZ, bool SUPPORT_NEGATIVE_BITS_TO_QUANTIZE = false>
     }
 }
 
-//! Return a specialized quantization function
-[[maybe_unused]] static APY_INLINE auto
-get_qntz_func(QuantizationMode qntz, bool support_negative_bits_to_quantize = false)
+//! Dispatch a runtime quantization mode to a compile-time mode tag.
+template <typename Func>
+static APY_INLINE auto dispatch_quantization_mode(QuantizationMode qntz, Func func)
 {
-#define GET_QNTZ_FUNC_ALTERNATIVE(Q, SUPPORT)                                          \
-    case Q:                                                                            \
-        return _qntz_func<Q, SUPPORT>
+#define DISPATCH_MODE(Q)                                                               \
+    case QuantizationMode::Q:                                                          \
+        return func(std::integral_constant<QuantizationMode, QuantizationMode::Q> {})
 
-    if (support_negative_bits_to_quantize) {
-        switch (qntz) {
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::RND_CONV, true);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::RND_CONV_ODD, true);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::TRN_INF, true);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::TRN, true);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::TRN_AWAY, true);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::TRN_ZERO, true);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::TRN_MAG, true);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::RND_INF, true);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::RND_ZERO, true);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::RND, true);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::RND_MIN_INF, true);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::JAM, true);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::JAM_UNBIASED, true);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::STOCH_WEIGHTED, true);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::STOCH_EQUAL, true);
-        }
-    } else { /* !support_negatibe_bits_to_quantize */
-        switch (qntz) {
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::RND_CONV, false);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::RND_CONV_ODD, false);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::TRN_INF, false);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::TRN, false);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::TRN_AWAY, false);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::TRN_ZERO, false);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::TRN_MAG, false);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::RND_INF, false);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::RND_ZERO, false);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::RND, false);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::RND_MIN_INF, false);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::JAM, false);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::JAM_UNBIASED, false);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::STOCH_WEIGHTED, false);
-            GET_QNTZ_FUNC_ALTERNATIVE(QuantizationMode::STOCH_EQUAL, false);
-        }
+    switch (qntz) {
+        DISPATCH_MODE(RND_CONV);
+        DISPATCH_MODE(RND_CONV_ODD);
+        DISPATCH_MODE(TRN_INF);
+        DISPATCH_MODE(TRN);
+        DISPATCH_MODE(TRN_AWAY);
+        DISPATCH_MODE(TRN_ZERO);
+        DISPATCH_MODE(TRN_MAG);
+        DISPATCH_MODE(RND_INF);
+        DISPATCH_MODE(RND_ZERO);
+        DISPATCH_MODE(RND);
+        DISPATCH_MODE(RND_MIN_INF);
+        DISPATCH_MODE(JAM);
+        DISPATCH_MODE(JAM_UNBIASED);
+        DISPATCH_MODE(STOCH_WEIGHTED);
+        DISPATCH_MODE(STOCH_EQUAL);
     }
+#undef DISPATCH_MODE
 
-    // No quantization function found...
     throw NotImplementedException(
         "get_qntz_func(): unknown quantization, did you pass `int` as "
         "`QuantizationMode`?"
     );
+}
 
-#undef GET_QNTZ_FUNC_ALTERNATIVE
+//! Return a specialized quantization function
+[[maybe_unused]] static APY_INLINE auto
+get_qntz_func(QuantizationMode qntz, bool support_negative_bits_to_quantize = false)
+{
+    return dispatch_quantization_mode(qntz, [=](auto mode) {
+        constexpr auto Q = decltype(mode)::value;
+        return support_negative_bits_to_quantize ? _qntz_func<Q, true>
+                                                 : _qntz_func<Q, false>;
+    });
 }
 
 //! Quantize mantissa when the result is guaranteed to be either be 0 or 1.
@@ -1430,9 +1504,76 @@ template <
     return;
 }
 
-//! Floating-point addition of `src1` and `src2` for when`_floating_point_add_same_wl`
-//! or `_floating_point_sum_diff_wl` can't be used. Works in all cases, but is the
-//! slowest.
+// Finite operands, ordered by magnitude, with their significands at the result
+// precision. Two low bits fit even at 61 mantissa bits; keep the alignment
+// remainder separately so a subtraction can normalize left without losing a tie.
+static APY_INLINE APyFloatData add_wide_significands(
+    man_t mx,
+    man_t my,
+    std::int64_t delta,
+    std::int64_t exp,
+    unsigned bits,
+    exp_t max_exp,
+    bool sign,
+    bool same_sign,
+    QuantizationMode qntz,
+    decltype(get_qntz_func(qntz)) round
+)
+{
+    const man_t one = man_t(1) << bits;
+    if (mx < one && exp > 1) {
+        // A subnormal from a different format can be normal at the result bias.
+        const auto shift = std::min<std::int64_t>(bits + 1 - bit_width(mx), exp - 1);
+        mx <<= shift;
+        delta -= shift;
+        exp -= shift;
+    }
+
+    mx <<= 2;
+    my <<= 2;
+    bool sticky = false;
+    if (delta <= 0) {
+        // |y| <= |x|, so the aligned significand still fits.
+        my <<= -delta;
+    } else if (delta < std::int64_t(_MAN_T_SIZE_BITS)) {
+        sticky = (my & ((man_t(1) << delta) - 1)) != 0;
+        my >>= delta;
+    } else {
+        sticky = my != 0;
+        my = 0;
+    }
+
+    // For subtraction, borrow one unit if any fraction was discarded: the
+    // remaining positive tail is then represented by the same sticky flag.
+    man_t sum = same_sign ? mx + my : mx - my - sticky;
+    const bool carry = (same_sign && sum < mx) || ((sum >> 2) >= 2 * one);
+    if (carry || exp == 0) {
+        sticky |= (sum & 1) != 0;
+        sum >>= 1;
+        if (carry) {
+            sum |= one << 2;
+            ++exp;
+        }
+    } else if (sum < (one << 2)) {
+        const unsigned shift = bits + 3 - bit_width(sum);
+        sum <<= std::min<std::int64_t>(shift, exp - 1);
+        exp = exp > shift ? exp - shift : 0;
+    }
+
+    // TRN_MAG truncates an unsigned fixed-point magnitude, but its overflow
+    // rule differs from TRN_ZERO's. Apply the original mode on exponent overflow.
+    if (exp >= max_exp) {
+        return do_infinity(qntz, sign) ? APyFloatData { sign, max_exp, 0 }
+                                       : APyFloatData { sign, max_exp - 1, one - 1 };
+    }
+    man_t man = (sum & ((one << 2) - 1)) | man_t(sticky);
+    exp_t result_exp = exp_t(exp);
+    round(man, result_exp, max_exp, 2, sign, one, 1);
+    return { sign, result_exp, man };
+}
+
+//! Addition/subtraction for wide significands or stochastic rounding modes
+//! not handled by the short adders.
 template <
     const bool SUB = false,
     typename RANDOM_ACCESS_ITERATOR_IN1,
@@ -1446,7 +1587,8 @@ template <
     const APyFloatSpec& src2_spec,
     const APyFloatSpec& dst_spec,
     const QuantizationMode& qntz,
-    const exp_t RES_MAX_EXP
+    const exp_t RES_MAX_EXP,
+    decltype(get_qntz_func(qntz)) round
 )
 {
 
@@ -1517,6 +1659,22 @@ template <
 
     man_t mx = true_man(x_wide, dst_spec);
     man_t my = true_man(y_wide, dst_spec);
+
+    if (round) {
+        z = add_wide_significands(
+            mx,
+            my,
+            exp_delta,
+            new_exp,
+            dst_spec.man_bits,
+            RES_MAX_EXP,
+            x_sign,
+            same_sign,
+            qntz,
+            round
+        );
+        return;
+    }
 
     const APyFixed apy_mx(2 + dst_spec.man_bits, 2, { UINT64_TO_LIMB(mx) });
     const APyFixed apy_my(2 + dst_spec.man_bits, 2 - exp_delta, { UINT64_TO_LIMB(my) });
@@ -1846,64 +2004,165 @@ template <
     return;
 }
 
-//! Divide two APyFixed and convert to APyFloat
-[[maybe_unused]]
-static APY_INLINE void _division_core(
-    APyFloatData& z,
-    const APyFixed& apy_mx,
-    const APyFixed& apy_my,
-    std::int64_t& new_exp,
-    const exp_t& RES_MAX_EXP,
-    const bool& sign,
-    const APyFloatSpec& z_spec,
-    const QuantizationMode& qntz
-)
-{
-    APyFixed apy_man_res = apy_mx / apy_my;
+struct FixedMantissaDivision {
+    using Mantissa = APyFixed;
 
-    // The result from the division will be in (1/2, 2) so normalization may be
-    // required.
-    if (!apy_man_res.positive_greater_than_equal_pow2(0)) {
-        apy_man_res <<= 1;
-        new_exp--;
+    // Both fixed operands have two integer bits, so their quotient has as many
+    // fractional bits as the numerator has total bits.
+    static constexpr int width(int man_bits) { return 2 + 64 + man_bits; }
+
+    static APyFixed mantissa(man_t m, int bits)
+    {
+        return APyFixed(width(bits), 2, { UINT64_TO_LIMB(m) });
     }
 
-    // Check limits
-    if (new_exp >= RES_MAX_EXP) {
-        if (do_infinity(qntz, sign)) {
-            z = { sign, RES_MAX_EXP, 0 }; // Inf
-            return;
+    void operator()(
+        APyFloatData& z,
+        const APyFixed& apy_mx,
+        const APyFixed& apy_my,
+        std::int64_t& new_exp,
+        const exp_t& RES_MAX_EXP,
+        const bool& sign,
+        const APyFloatSpec& z_spec,
+        const QuantizationMode& qntz
+    ) const
+    {
+        APyFixed apy_man_res = apy_mx / apy_my;
+
+        // The result from the division will be in (1/2, 2) so normalization may be
+        // required.
+        if (!apy_man_res.positive_greater_than_equal_pow2(0)) {
+            apy_man_res <<= 1;
+            new_exp--;
+        }
+
+        // Check limits
+        if (new_exp >= RES_MAX_EXP) {
+            if (do_infinity(qntz, sign)) {
+                z = { sign, RES_MAX_EXP, 0 }; // Inf
+                return;
+            } else {
+                z = { sign, RES_MAX_EXP - 1, (1ULL << z_spec.man_bits) - 1 };
+                return;
+            }
+        }
+
+        // Handle subnormal case
+        if (new_exp <= 0) {
+            apy_man_res >>= unsigned(1 - new_exp);
+            new_exp = 0;
+        }
+
+        // Quantize mantissa. This will never create carry.
+        quantize_apymantissa(apy_man_res, sign, z_spec.man_bits, qntz);
+
+        // Remove leading one
+        if (apy_man_res.positive_greater_than_equal_pow2(0)) {
+            apy_man_res = apy_man_res - FX_ONE;
+
+            // If a leading one is present while the exponent is zero,
+            // then it 'acts like a carry' and creates a normal number
+            if (new_exp == 0) {
+                new_exp = 1;
+            }
+        }
+
+        z = { sign, exp_t(new_exp), limb_vector_to_uint64(apy_man_res.read_data(), 0) };
+        return;
+    }
+};
+
+// Deterministic rounding only needs a guard bit and a sticky bit. Stochastic
+// rounding uses more of the fractional quotient and stays on the fixed-point path.
+template <bool Wide> struct WordMantissaDivision {
+    using Mantissa = man_t;
+
+    int numerator_shift;
+    decltype(get_qntz_func(QuantizationMode::RND_CONV)) round;
+    int bits_below_guard = 0; // Precision of the fixed-point quotient (wide path only).
+
+    static man_t mantissa(man_t m, int) { return m; }
+
+    static std::pair<man_t, man_t> divmod(man_t mx, man_t my, int shift)
+    {
+        if constexpr (!Wide) {
+            const man_t numerator = mx << shift;
+            return { numerator / my, numerator % my };
         } else {
-            z = { sign, RES_MAX_EXP - 1, (1ULL << z_spec.man_bits) - 1 };
+#if defined(__SIZEOF_INT128__)
+            const auto numerator = static_cast<unsigned __int128>(mx) << shift;
+            return { man_t(numerator / my), man_t(numerator % my) };
+#elif defined(APYTYPES_HAS_MSVC_UDIV128)
+            // A wide numerator needs a positive shift. Split at 64 so neither
+            // half is shifted by the word width. The quotient fits in man_t.
+            const man_t hi = shift < 64 ? mx >> (64 - shift) : mx << (shift - 64);
+            const man_t lo = shift < 64 ? mx << shift : 0;
+            man_t remainder;
+            const man_t quotient = _udiv128(hi, lo, my, &remainder);
+            return { quotient, remainder };
+#else
+            static_assert(!Wide, "Wide mantissa division is unavailable");
+#endif
+        }
+    }
+
+    void operator()(
+        APyFloatData& z,
+        man_t mx,
+        man_t my,
+        std::int64_t exp,
+        exp_t max_exp,
+        bool sign,
+        const APyFloatSpec& spec,
+        QuantizationMode qntz
+    ) const
+    {
+        const man_t one = man_t(1) << spec.man_bits;
+        auto [quotient, remainder] = divmod(mx, my, numerator_shift);
+
+        // Normalize a quotient in [0.5, 1) without doubling the scaled numerator:
+        // it may already occupy the entire word.
+        const bool normalize = quotient < one;
+        if (normalize) {
+            --exp;
+            remainder <<= 1;
+            quotient = (quotient << 1) | (remainder >= my);
+            if (remainder >= my) {
+                remainder -= my;
+            }
+        }
+        if (exp >= max_exp) {
+            z = do_infinity(qntz, sign) ? APyFloatData { sign, max_exp, 0 }
+                                        : APyFloatData { sign, max_exp - 1, one - 1 };
             return;
         }
-    }
 
-    // Handle subnormal case
-    if (new_exp <= 0) {
-        apy_man_res >>= unsigned(1 - new_exp);
-        new_exp = 0;
-    }
-
-    // Quantize mantissa. This will never create carry.
-    quantize_apymantissa(apy_man_res, sign, z_spec.man_bits, qntz);
-
-    // Remove leading one
-    if (apy_man_res.positive_greater_than_equal_pow2(0)) {
-        apy_man_res = apy_man_res - FX_ONE;
-
-        // If a leading one is present while the exponent is zero,
-        // then it 'acts like a carry' and creates a normal number
-        if (new_exp == 0) {
-            new_exp = 1;
+        const man_t twice_remainder = remainder << 1;
+        const bool guard = twice_remainder >= my;
+        bool sticky = remainder != 0 && twice_remainder != my;
+        if constexpr (Wide) {
+            // Match the fixed-point path's truncation before final rounding. A
+            // nonzero residual r below the guard survives if r * 2^bits >= my.
+            const man_t residual = twice_remainder - (guard ? my : 0);
+            const int bits = std::min(
+                bits_below_guard - int(normalize), int(_MAN_T_SIZE_BITS - 1)
+            );
+            sticky = residual > ((my - 1) >> bits);
         }
+        man_t man = (quotient << 2) | (man_t(guard) << 1) | sticky;
+        if (exp <= 0) {
+            const auto shift = std::min<std::int64_t>(1 - exp, _MAN_T_SIZE_BITS - 1);
+            man = (man >> shift) | ((man & ((man_t(1) << shift) - 1)) != 0);
+            exp = 0;
+        }
+
+        exp_t rounded_exp = exp_t(exp);
+        round(man, rounded_exp, max_exp, 2, sign, exp == 0 ? one : one << 1, 1);
+        z = { sign, rounded_exp, man & (one - 1) };
     }
+};
 
-    z = { sign, exp_t(new_exp), limb_vector_to_uint64(apy_man_res.read_data(), 0) };
-    return;
-}
-
-[[maybe_unused]]
+template <typename Divide>
 static APY_INLINE void _floating_point_quotient_inner(
     const APyFloatData& x,
     const APyFloatData& y,
@@ -1914,7 +2173,8 @@ static APY_INLINE void _floating_point_quotient_inner(
     const APyFloatSpec& x_spec,
     const APyFloatSpec& y_spec,
     const APyFloatSpec& z_spec,
-    const QuantizationMode& qntz
+    const QuantizationMode& qntz,
+    const Divide& divide
 )
 {
     const bool sign = x.sign ^ y.sign;
@@ -1956,16 +2216,16 @@ static APY_INLINE void _floating_point_quotient_inner(
 
     const man_t mx = true_man(nx_data, { nx_exp_bits, x_spec.man_bits, nx_bias });
     const man_t my = true_man(ny_data, { ny_exp_bits, y_spec.man_bits, ny_bias });
-    const APyFixed apy_mx(2 + 64 + x_spec.man_bits, 2, { UINT64_TO_LIMB(mx) });
-    const APyFixed apy_my(2 + 64 + y_spec.man_bits, 2, { UINT64_TO_LIMB(my) });
-    _division_core(z, apy_mx, apy_my, new_exp, RES_MAX_EXP, sign, z_spec, qntz);
+    const auto apy_mx = Divide::mantissa(mx, x_spec.man_bits);
+    const auto apy_my = Divide::mantissa(my, y_spec.man_bits);
+    divide(z, apy_mx, apy_my, new_exp, RES_MAX_EXP, sign, z_spec, qntz);
 }
 
 //! Perform division between a scalar numerator and array denominator.
 //!
 //! For the numerator, many things are pre-computed and the value is not zero, inf, or
 //! nan.
-[[maybe_unused]]
+template <typename Divide>
 static APY_INLINE void _floating_point_quotient_inner_scalar_array(
     const APyFloatData& x,
     const APyFloatData& y,
@@ -1976,7 +2236,8 @@ static APY_INLINE void _floating_point_quotient_inner_scalar_array(
     const APyFloatSpec& z_spec,
     const QuantizationMode& qntz,
     const std::int64_t& new_exp_const,
-    const APyFixed& apy_mx
+    const typename Divide::Mantissa& apy_mx,
+    const Divide& divide
 )
 {
     const bool sign = x.sign ^ y.sign;
@@ -2005,16 +2266,16 @@ static APY_INLINE void _floating_point_quotient_inner_scalar_array(
     std::int64_t new_exp = new_exp_const - std::int64_t(ny_data.exp) + ny_bias;
 
     const man_t my = true_man(ny_data, { ny_exp_bits, y_spec.man_bits, ny_bias });
-    const APyFixed apy_my(2 + 64 + y_spec.man_bits, 2, { UINT64_TO_LIMB(my) });
+    const auto apy_my = Divide::mantissa(my, y_spec.man_bits);
 
-    _division_core(z, apy_mx, apy_my, new_exp, RES_MAX_EXP, sign, z_spec, qntz);
+    divide(z, apy_mx, apy_my, new_exp, RES_MAX_EXP, sign, z_spec, qntz);
 }
 
 //! Perform division between an array numerator and a scalar denominator.
 //!
 //! For the denominator, many things are pre-computed and the value is not zero, inf, or
 //! nan.
-[[maybe_unused]]
+template <typename Divide>
 static APY_INLINE void _floating_point_quotient_inner_array_scalar(
     const APyFloatData& x,
     const APyFloatData& y,
@@ -2025,7 +2286,8 @@ static APY_INLINE void _floating_point_quotient_inner_array_scalar(
     const APyFloatSpec& z_spec,
     const QuantizationMode& qntz,
     const std::int64_t& new_exp_const,
-    const APyFixed& apy_my
+    const typename Divide::Mantissa& apy_my,
+    const Divide& divide
 )
 {
     const bool sign = x.sign ^ y.sign;
@@ -2054,9 +2316,9 @@ static APY_INLINE void _floating_point_quotient_inner_array_scalar(
     std::int64_t new_exp = new_exp_const + std::int64_t(nx_data.exp) - nx_bias;
 
     const man_t mx = true_man(nx_data, { nx_exp_bits, x_spec.man_bits, nx_bias });
-    const APyFixed apy_mx(2 + 64 + x_spec.man_bits, 2, { UINT64_TO_LIMB(mx) });
+    const auto apy_mx = Divide::mantissa(mx, x_spec.man_bits);
 
-    _division_core(z, apy_mx, apy_my, new_exp, RES_MAX_EXP, sign, z_spec, qntz);
+    divide(z, apy_mx, apy_my, new_exp, RES_MAX_EXP, sign, z_spec, qntz);
 }
 
 //! Iterator-based floating-point quotients
@@ -2066,7 +2328,8 @@ template <
     const std::size_t DST_INC = 1,
     typename RANDOM_ACCESS_ITERATOR_IN1,
     typename RANDOM_ACCESS_ITERATOR_IN2,
-    typename RANDOM_ACCESS_ITERATOR_INOUT>
+    typename RANDOM_ACCESS_ITERATOR_INOUT,
+    typename Divide>
 [[maybe_unused]]
 static APY_INLINE void floating_point_quotients(
     RANDOM_ACCESS_ITERATOR_IN1 src1,
@@ -2077,7 +2340,8 @@ static APY_INLINE void floating_point_quotients(
     const APyFloatSpec& dst_spec,
     const std::size_t n_elements,
     const QuantizationMode& qntz,
-    const exp_t RES_MAX_EXP
+    const exp_t RES_MAX_EXP,
+    const Divide& divide
 )
 {
     const APyFloatSpec& x_spec = src1_spec;
@@ -2107,7 +2371,7 @@ static APY_INLINE void floating_point_quotients(
                 for (std::size_t i = 0; i < n_elements; i++) {
                     const APyFloatData& y = src2[SRC2_INC * i];
                     APyFloatData& z = dst[DST_INC * i];
-                    const bool y_is_max_exp = y.exp == X_MAX_EXP;
+                    const bool y_is_max_exp = y.exp == Y_MAX_EXP;
                     const bool sign = x.sign ^ y.sign;
                     z = { sign, RES_MAX_EXP, man_t(y_is_max_exp) }; // Inf/NaN
                 }
@@ -2117,7 +2381,7 @@ static APY_INLINE void floating_point_quotients(
                 for (std::size_t i = 0; i < n_elements; i++) {
                     const APyFloatData& y = src2[SRC2_INC * i];
                     APyFloatData& z = dst[DST_INC * i];
-                    const bool y_is_max_exp = y.exp == X_MAX_EXP;
+                    const bool y_is_max_exp = y.exp == Y_MAX_EXP;
                     const bool y_is_subnormal = y.exp == 0;
                     const bool y_has_zero_man = y.man == 0;
                     const bool y_is_nan = y_is_max_exp && !y_has_zero_man;
@@ -2137,7 +2401,7 @@ static APY_INLINE void floating_point_quotients(
         const std::int64_t new_exp_const
             = std::int64_t(nx_data.exp) - std::int64_t(nx_bias) + z_spec.bias;
         const man_t mx = true_man(nx_data, { nx_exp_bits, x_spec.man_bits, nx_bias });
-        const APyFixed apy_mx(2 + 64 + x_spec.man_bits, 2, { UINT64_TO_LIMB(mx) });
+        const auto apy_mx = Divide::mantissa(mx, x_spec.man_bits);
 
         for (std::size_t i = 0; i < n_elements; i++) {
             const APyFloatData& y = src2[SRC2_INC * i];
@@ -2153,7 +2417,8 @@ static APY_INLINE void floating_point_quotients(
                 z_spec,
                 qntz,
                 new_exp_const,
-                apy_mx
+                apy_mx,
+                divide
             );
         }
     } else if constexpr (SRC2_INC == 0) {
@@ -2214,7 +2479,7 @@ static APY_INLINE void floating_point_quotients(
         const std::int64_t new_exp_const
             = std::int64_t(ny_bias) - std::int64_t(ny_data.exp) + z_spec.bias;
         const man_t my = true_man(ny_data, { ny_exp_bits, y_spec.man_bits, ny_bias });
-        const APyFixed apy_my(2 + 64 + y_spec.man_bits, 2, { UINT64_TO_LIMB(my) });
+        const auto apy_my = Divide::mantissa(my, y_spec.man_bits);
 
         for (std::size_t i = 0; i < n_elements; i++) {
             const APyFloatData& x = src1[SRC1_INC * i];
@@ -2230,7 +2495,8 @@ static APY_INLINE void floating_point_quotients(
                 z_spec,
                 qntz,
                 new_exp_const,
-                apy_my
+                apy_my,
+                divide
             );
         }
     } else {
@@ -2241,7 +2507,17 @@ static APY_INLINE void floating_point_quotients(
             APyFloatData& z = dst[DST_INC * i];
 
             _floating_point_quotient_inner(
-                x, y, z, X_MAX_EXP, Y_MAX_EXP, RES_MAX_EXP, x_spec, y_spec, z_spec, qntz
+                x,
+                y,
+                z,
+                X_MAX_EXP,
+                Y_MAX_EXP,
+                RES_MAX_EXP,
+                x_spec,
+                y_spec,
+                z_spec,
+                qntz,
+                divide
             );
         }
     }
@@ -2285,7 +2561,7 @@ public:
         TWO_BEFORE = 1ULL << (NEW_MAN_BITS - 1);
         ONE_BEFORE = 1ULL << (NEW_MAN_BITS - 2);
         TWO_RES = 1ULL << dst_spec.man_bits;
-        STICKY = (1ULL << (MAN_DELTA - 1)) - 1;
+        STICKY = MAN_DELTA > 0 ? (1ULL << (MAN_DELTA - 1)) - 1 : 0;
         qntz_func = get_qntz_func(qntz, MAN_DELTA <= 0);
         BIAS_TERM = dst_spec.bias - std::int64_t(src1_spec.bias)
             - std::int64_t(src2_spec.bias);
@@ -2295,6 +2571,44 @@ public:
         const APyFloatData* src1, const APyFloatData* src2, APyFloatData* dst
     ) const
     {
+        multiply(src1, src2, dst, qntz, qntz_func);
+    }
+
+    // Elementwise products discard bits. An inner product may instead need to
+    // extend the significand to the precision of a custom accumulator.
+    template <QuantizationMode Q, bool ALLOW_WIDENING = false>
+    APY_INLINE void multiply_rounded(
+        const APyFloatData* src1, const APyFloatData* src2, APyFloatData* dst
+    ) const
+    {
+        constexpr auto round
+            = [](auto&&... args) { _qntz_func<Q, ALLOW_WIDENING>(args...); };
+        multiply(src1, src2, dst, Q, round);
+    }
+
+    template <QuantizationMode Q>
+    void multiply_array(
+        const APyFloatData* src1,
+        const APyFloatData* src2,
+        APyFloatData* dst,
+        std::size_t nitems
+    ) const
+    {
+        for (std::size_t i = 0; i < nitems; ++i) {
+            multiply_rounded<Q>(src1 + i, src2 + i, dst + i);
+        }
+    }
+
+private:
+    template <typename Round>
+    APY_INLINE void multiply(
+        const APyFloatData* src1,
+        const APyFloatData* src2,
+        APyFloatData* dst,
+        QuantizationMode mode,
+        Round round
+    ) const
+    {
         _floating_point_mul_short(
             src1,
             src2,
@@ -2302,8 +2616,8 @@ public:
             src1_spec,
             src2_spec,
             dst_spec,
-            qntz,
-            qntz_func,
+            mode,
+            round,
             SUM_MAN_BITS,
             SRC1_MAX_EXP,
             SRC2_MAX_EXP,
@@ -2318,7 +2632,6 @@ public:
         );
     }
 
-private:
     // Set first during functor initialization
     APyFloatSpec src1_spec, src2_spec, dst_spec;
     QuantizationMode qntz;
@@ -2438,13 +2751,34 @@ public:
         const APyFloatData* src1, const APyFloatData* src2, APyFloatData* dst
     ) const
     {
+        add(src1, src2, dst, qntz, qntz_func);
+    }
+
+    template <QuantizationMode Q>
+    APY_INLINE void add_rounded(
+        const APyFloatData* src1, const APyFloatData* src2, APyFloatData* dst
+    ) const
+    {
+        constexpr auto round = [](auto&&... args) { _qntz_func<Q>(args...); };
+        add(src1, src2, dst, Q, round);
+    }
+
+private:
+    template <typename Round>
+    APY_INLINE void
+    add(const APyFloatData* src1,
+        const APyFloatData* src2,
+        APyFloatData* dst,
+        QuantizationMode mode,
+        Round round) const
+    {
         _floating_point_add_same_wl<IS_SUBTRACT>(
             src1,
             src2,
             dst,
             dst_spec,
-            qntz,
-            qntz_func,
+            mode,
+            round,
             RES_MAX_EXP,
             FINAL_RES_LO,
             RES_LO,
@@ -2454,7 +2788,6 @@ public:
         );
     }
 
-private:
     // Set during functor initialization
     APyFloatSpec dst_spec;
     QuantizationMode qntz;
@@ -2565,6 +2898,13 @@ public:
         , qntz { qntz }
     {
         RES_MAX_EXP = exp_t((1ULL << dst_spec.exp_bits) - 1);
+        // Preserve the extended random fraction and RNG sequence for stochastic modes.
+        if (qntz != QuantizationMode::STOCH_EQUAL
+            && qntz != QuantizationMode::STOCH_WEIGHTED) {
+            round = get_qntz_func(
+                qntz == QuantizationMode::TRN_MAG ? QuantizationMode::TRN_ZERO : qntz
+            );
+        }
     }
 
     void operator()(
@@ -2572,7 +2912,7 @@ public:
     ) const
     {
         _floating_point_add_general<IS_SUBTRACT>(
-            src1, src2, dst, src1_spec, src2_spec, dst_spec, qntz, RES_MAX_EXP
+            src1, src2, dst, src1_spec, src2_spec, dst_spec, qntz, RES_MAX_EXP, round
         );
     }
 
@@ -2583,6 +2923,7 @@ private:
 
     // Reusable constants used in the addition
     exp_t RES_MAX_EXP;
+    decltype(get_qntz_func(qntz)) round = nullptr;
 };
 
 template <
@@ -2813,9 +3154,44 @@ public:
         std::size_t nitems = 1
     ) const
     {
-        floating_point_quotients<SRC1_INC, SRC2_INC, DST_INC>(
-            src1, src2, dst, src1_spec, src2_spec, dst_spec, nitems, qntz, RES_MAX_EXP
-        );
+        auto divide_array = [&](const auto& divide) {
+            floating_point_quotients<SRC1_INC, SRC2_INC, DST_INC>(
+                src1,
+                src2,
+                dst,
+                src1_spec,
+                src2_spec,
+                dst_spec,
+                nitems,
+                qntz,
+                RES_MAX_EXP,
+                divide
+            );
+        };
+
+        // The scaled numerator has at most 1 + src2.man_bits + dst.man_bits bits.
+        const int shift = dst_spec.man_bits + src2_spec.man_bits - src1_spec.man_bits;
+        if (shift >= 0 && qntz != QuantizationMode::STOCH_WEIGHTED
+            && qntz != QuantizationMode::STOCH_EQUAL) {
+            // TRN_MAG truncates the unsigned mantissa in the fixed-point divider.
+            const auto round = get_qntz_func(
+                qntz == QuantizationMode::TRN_MAG ? QuantizationMode::TRN_ZERO : qntz
+            );
+            if (unsigned(dst_spec.man_bits + src2_spec.man_bits) < _MAN_T_SIZE_BITS) {
+                divide_array(WordMantissaDivision<false> { shift, round });
+                return;
+            }
+#if COMPILER_LIMB_SIZE == 64                                                           \
+    && (defined(__SIZEOF_INT128__) || defined(APYTYPES_HAS_MSVC_UDIV128))
+            static_assert(1 + 2 * _MAN_LIMIT_BITS <= 128);
+            const int bits_below_guard
+                = FixedMantissaDivision::width(src1_spec.man_bits) - dst_spec.man_bits
+                - 1;
+            divide_array(WordMantissaDivision<true> { shift, round, bits_below_guard });
+            return;
+#endif
+        }
+        divide_array(FixedMantissaDivision {});
     }
 
 private:
@@ -2852,23 +3228,26 @@ public:
 
         if (is_short_mul) {
             mul_short = MUL_F_SHORT(src1_spec, src2_spec, dst_spec, qntz);
-            if (is_short_add) {
-                add_same_wl = ADD_F_SHORT(dst_spec, dst_spec, dst_spec, qntz);
-                f = &F::inner_product</*SHORT_MUL=*/true, /*SHORT_ADD=*/true>;
-            } else { /* !is_short_add */
-                add_general = ADD_F_GENERAL(dst_spec, dst_spec, dst_spec, qntz);
-                f = &F::inner_product</*SHORT_MUL=*/true, /*SHORT_ADD=*/false>;
-            }
-        } else { /* !is_short_mul */
+        } else {
             mul_general = MUL_F_GENERAL(src1_spec, src2_spec, dst_spec, qntz);
-            if (is_short_add) {
-                add_same_wl = ADD_F_SHORT(dst_spec, dst_spec, dst_spec, qntz);
-                f = &F::inner_product</*SHORT_MUL=*/false, /*SHORT_ADD=*/true>;
-            } else { /* !is_short_add */
-                add_general = ADD_F_GENERAL(dst_spec, dst_spec, dst_spec, qntz);
-                f = &F::inner_product</*SHORT_MUL=*/false, /*SHORT_ADD=*/false>;
-            }
         }
+        if (is_short_add) {
+            add_same_wl = ADD_F_SHORT(dst_spec, dst_spec, dst_spec, qntz);
+        } else {
+            add_general = ADD_F_GENERAL(dst_spec, dst_spec, dst_spec, qntz);
+        }
+
+        dispatch_quantization_mode(qntz, [&](auto mode) {
+            constexpr auto Q = decltype(mode)::value;
+            if (is_short_mul) {
+                f = is_short_add ? &F::inner_product<true, true, Q>
+                                 : &F::inner_product<true, false, Q>;
+            } else {
+                // Neither general functor needs a mode-specific loop.
+                f = is_short_add ? &F::inner_product<false, true, Q>
+                                 : &F::inner_product<false, false>;
+            }
+        });
     }
 
     void operator()(
@@ -2884,7 +3263,10 @@ public:
     }
 
 private:
-    template <bool SHORT_MUL, bool SHORT_ADD>
+    template <
+        bool SHORT_MUL,
+        bool SHORT_ADD,
+        QuantizationMode Q = QuantizationMode::RND_CONV>
     void inner_product(
         const APyFloatData* src1,
         const APyFloatData* src2,
@@ -2902,31 +3284,18 @@ private:
             auto A_it = src1 + N * m;
             APyFloatData sum { 0, 0, 0 };
             for (std::size_t n = 0; n < N; n++) {
-                real_product<SHORT_MUL>(A_it + n, src2 + n, &product);
-                real_sum<SHORT_ADD>(&sum, &product, &sum);
+                if constexpr (SHORT_MUL) {
+                    mul_short.multiply_rounded<Q, true>(A_it + n, src2 + n, &product);
+                } else {
+                    mul_general(A_it + n, src2 + n, &product);
+                }
+                if constexpr (SHORT_ADD) {
+                    add_same_wl.add_rounded<Q>(&sum, &product, &sum);
+                } else {
+                    add_general(&sum, &product, &sum);
+                }
             }
             *(dst + DST_STEP * m) = sum;
-        }
-    }
-
-    template <bool SHORT_MUL>
-    void
-    real_product(const APyFloatData* x, const APyFloatData* y, APyFloatData* z) const
-    {
-        if constexpr (SHORT_MUL) {
-            mul_short(x, y, z);
-        } else {
-            mul_general(x, y, z);
-        }
-    }
-
-    template <bool SHORT_ADD>
-    void real_sum(const APyFloatData* x, const APyFloatData* y, APyFloatData* z) const
-    {
-        if constexpr (SHORT_ADD) {
-            add_same_wl(x, y, z);
-        } else {
-            add_general(x, y, z);
         }
     }
 
@@ -2946,4 +3315,5 @@ private:
     _FloatingPointMultiplierGeneral mul_general;
 };
 
+#undef APYTYPES_HAS_MSVC_UDIV128
 #endif // _APYFLOAT_UTIL_H

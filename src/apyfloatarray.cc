@@ -6,6 +6,7 @@
 #include "apytypes_intrinsics.h"
 #include "apytypes_util.h"
 #include "array_utils.h"
+#include "float_sequence.h"
 #include "ieee754.h"
 #include "python_util.h"
 #include "simd_hints.h"
@@ -135,7 +136,7 @@ APyFloatArray::APyFloatArray(
 APyFloatArray APyFloatArray::operator+(const APyFloatArray& rhs) const
 {
     if (_shape != rhs._shape) {
-        return try_broadcast_and_then<std::plus<>>(rhs, "__add__");
+        return broadcast_float<FloatingPointAdder>(rhs, "__add__");
     }
 
     const std::uint8_t res_exp_bits = std::max(exp_bits, rhs.exp_bits);
@@ -170,7 +171,7 @@ APyFloatArray APyFloatArray::operator+(const APyFloat& rhs) const
 APyFloatArray APyFloatArray::operator-(const APyFloatArray& rhs) const
 {
     if (_shape != rhs._shape) {
-        return try_broadcast_and_then<std::minus<>>(rhs, "__sub__");
+        return broadcast_float<FloatingPointSubtractor>(rhs, "__sub__");
     }
 
     const std::uint8_t res_exp_bits = std::max(exp_bits, rhs.exp_bits);
@@ -247,7 +248,7 @@ APyFloatArray APyFloatArray::next_down() const
 APyFloatArray APyFloatArray::operator*(const APyFloatArray& rhs) const
 {
     if (_shape != rhs._shape) {
-        return try_broadcast_and_then<std::multiplies<>>(rhs, "__mul__");
+        return broadcast_float<FloatingPointMultiplier>(rhs, "__mul__");
     }
 
     const std::uint8_t res_exp_bits = std::max(exp_bits, rhs.exp_bits);
@@ -256,9 +257,17 @@ APyFloatArray APyFloatArray::operator*(const APyFloatArray& rhs) const
     const QuantizationMode& qntz = get_float_quantization_mode();
     APyFloatArray res(_shape, res_exp_bits, res_man_bits, res_bias);
 
-    // Perform multiplication
-    auto mul = FloatingPointMultiplier<>(spec(), rhs.spec(), res.spec(), qntz);
-    mul(_data.data(), rhs._data.data(), res._data.data(), _nitems);
+    if (unsigned(man_bits + rhs.man_bits) <= _MAN_LIMIT_BITS) {
+        const _FloatingPointMultiplierShort mul(spec(), rhs.spec(), res.spec(), qntz);
+        dispatch_quantization_mode(qntz, [&](auto mode) {
+            mul.multiply_array<decltype(mode)::value>(
+                _data.data(), rhs._data.data(), res._data.data(), _nitems
+            );
+        });
+    } else {
+        auto mul = FloatingPointMultiplier<>(spec(), rhs.spec(), res.spec(), qntz);
+        mul(_data.data(), rhs._data.data(), res._data.data(), _nitems);
+    }
 
     return res;
 }
@@ -283,7 +292,7 @@ APyFloatArray APyFloatArray::operator*(const APyFloat& rhs) const
 APyFloatArray APyFloatArray::operator/(const APyFloatArray& rhs) const
 {
     if (_shape != rhs._shape) {
-        return try_broadcast_and_then<std::divides<>>(rhs, "__truediv__");
+        return broadcast_float<FloatingPointDivider>(rhs, "__truediv__");
     }
 
     const std::uint8_t res_exp_bits = std::max(exp_bits, rhs.get_exp_bits());
@@ -1328,41 +1337,21 @@ APyFloatArray APyFloatArray::from_numbers(
     check_exponent_format(exp_bits, "APyFloatArray.from_float");
     check_mantissa_format(man_bits, "APyFloatArray.from_float");
 
-    APyFloatArray result(
-        python_iterable_extract_shape<false, nb::float_, nb::int_, APyFixed, APyFloat>(
-            number_seq, "APyFloatArray.from_float"
-        ),
-        exp_bits,
-        man_bits,
-        bias
-    );
-
-    const auto py_objs = python_iterable_walk<nb::float_, nb::int_, APyFixed, APyFloat>(
-        number_seq, "APyFloatArray.from_float"
-    );
-
-    for (std::size_t i = 0; i < result._data.size(); i++) {
-        if (nb::isinstance<nb::float_>(py_objs[i])) {
-            double val = static_cast<double>(nb::cast<nb::float_>(py_objs[i]));
-            auto&& fp = APyFloat::from_double(val, exp_bits, man_bits, result.bias);
-            result._data[i] = fp.get_data();
-        } else if (nb::isinstance<nb::int_>(py_objs[i])) {
-            auto&& obj = nb::cast<nb::int_>(py_objs[i]);
-            auto&& fp = APyFloat::from_integer(obj, exp_bits, man_bits, result.bias);
-            result._data[i] = fp.get_data();
-        } else if (nb::isinstance<APyFixed>(py_objs[i])) {
-            auto&& fx = nb::cast<APyFixed>(py_objs[i]);
-            auto&& fp = APyFloat::from_fixed(fx, exp_bits, man_bits, bias);
-            result._data[i] = fp.get_data();
-        } else if (nb::isinstance<APyFloat>(py_objs[i])) {
-            auto&& obj = nb::cast<APyFloat>(py_objs[i]);
-            auto&& fp = obj.cast(exp_bits, man_bits, bias, QuantizationMode::RND_CONV);
-            result._data[i] = fp.get_data();
-        } else {
-            APYTYPES_UNREACHABLE();
+    const APyFloatSpec spec { std::uint8_t(exp_bits),
+                              std::uint8_t(man_bits),
+                              bias ? *bias : ieee_bias(exp_bits) };
+    std::vector<std::size_t> shape;
+    vector_type data;
+    auto append_leaf = [&](nb::handle item) {
+        APyFloatData value;
+        if (!try_convert_real_leaf(item, spec, value)) {
+            return false;
         }
-    }
-    return result;
+        data.push_back(value);
+        return true;
+    };
+    append_numeric_sequence(number_seq, append_leaf, shape, "APyFloatArray.from_float");
+    return APyFloatArray(shape, spec, std::move(data));
 }
 
 APyFloatArray APyFloatArray::from_array(
@@ -1394,23 +1383,16 @@ APyFloatArray APyFloatArray::from_array(
 
 void APyFloatArray::_set_values_from_ndarray(const nb::ndarray<nb::c_contig>& ndarray)
 {
-    // Double value used for converting.
-    APyFloat double_caster(11, 52, 1023);
+    const APyFloatSpec dst = spec();
 
 #define CHECK_AND_SET_VALUES_FROM_NPTYPE(__TYPE__)                                     \
     do {                                                                               \
         if (ndarray.dtype() == nb::dtype<__TYPE__>()) {                                \
-            auto ndarray_view = ndarray.view<__TYPE__, nb::ndim<1>>();                 \
-            for (std::size_t i = 0; i < ndarray.size(); i++) {                         \
-                double value = static_cast<double>(ndarray_view.data()[i]);            \
-                double_caster.set_data(                                                \
-                    { sign_of_double(value),                                           \
-                      exp_t(exp_of_double(value)),                                     \
-                      man_of_double(value) }                                           \
+            const auto* src = static_cast<const __TYPE__*>(ndarray.data());            \
+            for (std::size_t i = 0; i < _nitems; i++) {                                \
+                floating_point_from_double(                                            \
+                    static_cast<double>(src[i]), dst, _data[i]                         \
                 );                                                                     \
-                APyFloat fp                                                            \
-                    = double_caster.cast_from_double(exp_bits, man_bits, bias);        \
-                _data[i] = fp.get_data();                                              \
             }                                                                          \
             return; /* Conversion completed, exit function */                          \
         }                                                                              \
@@ -1875,25 +1857,17 @@ APyFloatArray APyFloatArray::checked_2d_matmul(const APyFloatArray& rhs) const
     FloatingPointInnerProduct* inner_prod_ptr = &inner_prod;
 
     // RHS column cache
-    const std::size_t n_col_elements = rhs._shape[0];
-    std::vector<APyFloatData> cache_col(n_threads * n_col_elements);
+    std::vector<APyFloatData> cache_col(
+        res_cols > 1 ? n_threads * N * rhs._itemsize : 0
+    );
 
     // THe matmul task
     auto matmul_task = [&](std::size_t x) {
         const std::size_t thread_i = ThisThread::get_index().value_or(0);
-        const auto current_col = cache_col.data() + thread_i * n_col_elements;
+        const auto current_col = matmul_rhs_column(
+            rhs._data.data(), cache_col.data(), x, N, res_cols, rhs._itemsize, thread_i
+        );
         auto&& inner_product = inner_prod_ptr[thread_i];
-
-        // Copy column from `rhs` and use as the current working column. As reading
-        // columns from `rhs` is cache-inefficient, we like to do this only once for
-        // each element in the resulting matrix.
-        for (std::size_t row = 0; row < rhs._shape[0]; row++) {
-            std::copy_n(
-                rhs._data.begin() + (x + row * res_cols) * rhs._itemsize,
-                rhs._itemsize,
-                current_col + row * rhs._itemsize
-            );
-        }
 
         // dst = A x b
         inner_product(
