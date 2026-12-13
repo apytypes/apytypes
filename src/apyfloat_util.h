@@ -2751,13 +2751,34 @@ public:
         const APyFloatData* src1, const APyFloatData* src2, APyFloatData* dst
     ) const
     {
+        add(src1, src2, dst, qntz, qntz_func);
+    }
+
+    template <QuantizationMode Q>
+    APY_INLINE void add_rounded(
+        const APyFloatData* src1, const APyFloatData* src2, APyFloatData* dst
+    ) const
+    {
+        constexpr auto round = [](auto&&... args) { _qntz_func<Q>(args...); };
+        add(src1, src2, dst, Q, round);
+    }
+
+private:
+    template <typename Round>
+    APY_INLINE void
+    add(const APyFloatData* src1,
+        const APyFloatData* src2,
+        APyFloatData* dst,
+        QuantizationMode mode,
+        Round round) const
+    {
         _floating_point_add_same_wl<IS_SUBTRACT>(
             src1,
             src2,
             dst,
             dst_spec,
-            qntz,
-            qntz_func,
+            mode,
+            round,
             RES_MAX_EXP,
             FINAL_RES_LO,
             RES_LO,
@@ -2767,7 +2788,6 @@ public:
         );
     }
 
-private:
     // Set during functor initialization
     APyFloatSpec dst_spec;
     QuantizationMode qntz;
@@ -3208,23 +3228,26 @@ public:
 
         if (is_short_mul) {
             mul_short = MUL_F_SHORT(src1_spec, src2_spec, dst_spec, qntz);
-            if (is_short_add) {
-                add_same_wl = ADD_F_SHORT(dst_spec, dst_spec, dst_spec, qntz);
-                f = &F::inner_product</*SHORT_MUL=*/true, /*SHORT_ADD=*/true>;
-            } else { /* !is_short_add */
-                add_general = ADD_F_GENERAL(dst_spec, dst_spec, dst_spec, qntz);
-                f = &F::inner_product</*SHORT_MUL=*/true, /*SHORT_ADD=*/false>;
-            }
-        } else { /* !is_short_mul */
+        } else {
             mul_general = MUL_F_GENERAL(src1_spec, src2_spec, dst_spec, qntz);
-            if (is_short_add) {
-                add_same_wl = ADD_F_SHORT(dst_spec, dst_spec, dst_spec, qntz);
-                f = &F::inner_product</*SHORT_MUL=*/false, /*SHORT_ADD=*/true>;
-            } else { /* !is_short_add */
-                add_general = ADD_F_GENERAL(dst_spec, dst_spec, dst_spec, qntz);
-                f = &F::inner_product</*SHORT_MUL=*/false, /*SHORT_ADD=*/false>;
-            }
         }
+        if (is_short_add) {
+            add_same_wl = ADD_F_SHORT(dst_spec, dst_spec, dst_spec, qntz);
+        } else {
+            add_general = ADD_F_GENERAL(dst_spec, dst_spec, dst_spec, qntz);
+        }
+
+        dispatch_quantization_mode(qntz, [&](auto mode) {
+            constexpr auto Q = decltype(mode)::value;
+            if (is_short_mul) {
+                f = is_short_add ? &F::inner_product<true, true, Q>
+                                 : &F::inner_product<true, false, Q>;
+            } else {
+                // Neither general functor needs a mode-specific loop.
+                f = is_short_add ? &F::inner_product<false, true, Q>
+                                 : &F::inner_product<false, false>;
+            }
+        });
     }
 
     void operator()(
@@ -3240,7 +3263,10 @@ public:
     }
 
 private:
-    template <bool SHORT_MUL, bool SHORT_ADD>
+    template <
+        bool SHORT_MUL,
+        bool SHORT_ADD,
+        QuantizationMode Q = QuantizationMode::RND_CONV>
     void inner_product(
         const APyFloatData* src1,
         const APyFloatData* src2,
@@ -3258,31 +3284,18 @@ private:
             auto A_it = src1 + N * m;
             APyFloatData sum { 0, 0, 0 };
             for (std::size_t n = 0; n < N; n++) {
-                real_product<SHORT_MUL>(A_it + n, src2 + n, &product);
-                real_sum<SHORT_ADD>(&sum, &product, &sum);
+                if constexpr (SHORT_MUL) {
+                    mul_short.multiply_rounded<Q, true>(A_it + n, src2 + n, &product);
+                } else {
+                    mul_general(A_it + n, src2 + n, &product);
+                }
+                if constexpr (SHORT_ADD) {
+                    add_same_wl.add_rounded<Q>(&sum, &product, &sum);
+                } else {
+                    add_general(&sum, &product, &sum);
+                }
             }
             *(dst + DST_STEP * m) = sum;
-        }
-    }
-
-    template <bool SHORT_MUL>
-    void
-    real_product(const APyFloatData* x, const APyFloatData* y, APyFloatData* z) const
-    {
-        if constexpr (SHORT_MUL) {
-            mul_short(x, y, z);
-        } else {
-            mul_general(x, y, z);
-        }
-    }
-
-    template <bool SHORT_ADD>
-    void real_sum(const APyFloatData* x, const APyFloatData* y, APyFloatData* z) const
-    {
-        if constexpr (SHORT_ADD) {
-            add_same_wl(x, y, z);
-        } else {
-            add_general(x, y, z);
         }
     }
 
