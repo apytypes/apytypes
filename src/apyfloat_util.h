@@ -2561,7 +2561,7 @@ public:
         TWO_BEFORE = 1ULL << (NEW_MAN_BITS - 1);
         ONE_BEFORE = 1ULL << (NEW_MAN_BITS - 2);
         TWO_RES = 1ULL << dst_spec.man_bits;
-        STICKY = (1ULL << (MAN_DELTA - 1)) - 1;
+        STICKY = MAN_DELTA > 0 ? (1ULL << (MAN_DELTA - 1)) - 1 : 0;
         qntz_func = get_qntz_func(qntz, MAN_DELTA <= 0);
         BIAS_TERM = dst_spec.bias - std::int64_t(src1_spec.bias)
             - std::int64_t(src2_spec.bias);
@@ -2574,8 +2574,18 @@ public:
         multiply(src1, src2, dst, qntz, qntz_func);
     }
 
-    //! Elementwise array products always discard at least two mantissa bits:
-    //! the destination mantissa width is the maximum of the operand widths.
+    // Elementwise products discard bits. An inner product may instead need to
+    // extend the significand to the precision of a custom accumulator.
+    template <QuantizationMode Q, bool ALLOW_WIDENING = false>
+    APY_INLINE void multiply_rounded(
+        const APyFloatData* src1, const APyFloatData* src2, APyFloatData* dst
+    ) const
+    {
+        constexpr auto round
+            = [](auto&&... args) { _qntz_func<Q, ALLOW_WIDENING>(args...); };
+        multiply(src1, src2, dst, Q, round);
+    }
+
     template <QuantizationMode Q>
     void multiply_array(
         const APyFloatData* src1,
@@ -2584,11 +2594,8 @@ public:
         std::size_t nitems
     ) const
     {
-        // A distinct callable type keeps rounding statically bound even when the
-        // compiler chooses not to inline the whole multiplication kernel.
-        constexpr auto round = [](auto&&... args) { _qntz_func<Q>(args...); };
         for (std::size_t i = 0; i < nitems; ++i) {
-            multiply(src1 + i, src2 + i, dst + i, Q, round);
+            multiply_rounded<Q>(src1 + i, src2 + i, dst + i);
         }
     }
 
