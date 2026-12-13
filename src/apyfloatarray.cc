@@ -1350,7 +1350,7 @@ APyFloatArray APyFloatArray::from_numbers(
         data.push_back(value);
         return true;
     };
-    append_float_sequence(number_seq, append_leaf, shape, "APyFloatArray.from_float");
+    append_numeric_sequence(number_seq, append_leaf, shape, "APyFloatArray.from_float");
     return APyFloatArray(shape, spec, std::move(data));
 }
 

@@ -15,6 +15,7 @@
 #include "apytypes_simd.h"
 #include "apytypes_util.h"
 #include "array_utils.h"
+#include "fixed_array_conversion.h"
 #include "python_util.h"
 #include "simd_hints.h"
 
@@ -2839,110 +2840,9 @@ APyCFixedArray APyCFixedArray::from_complex(
         return from_array(ndarray, int_bits, frac_bits, bits);
     }
 
-    APyCFixedArray result(
-        python_iterable_extract_shape<
-            false,
-            nb::float_,
-            nb::int_,
-            APyFixed,
-            APyFloat,
-            APyCFixed,
-            std::complex<double>>(cplx_seq, "APyCFixedArray.from_complex"),
-        int_bits,
-        frac_bits,
-        bits
+    return fixed_array_from_sequence<APyCFixedArray>(
+        cplx_seq, int_bits, frac_bits, bits, "APyCFixedArray.from_complex"
     );
-
-    // Extract all Python doubles and integers
-    auto py_obj = python_iterable_walk<
-        nb::float_,
-        nb::int_,
-        APyFixed,
-        APyFloat,
-        APyCFixed,
-        std::complex<double>>(cplx_seq, "APyCFixedArray.from_complex");
-
-    // Function used to set a single scalar from a floating-point
-    unsigned float_shift {};
-    std::function<void(APyCFixedArray&, std::size_t, double, unsigned)> from_fp;
-    if (result._itemsize == 2) {
-        float_shift = (APY_LIMB_SIZE_BITS - result._bits) & (APY_LIMB_SIZE_BITS - 1);
-        from_fp = [](APyCFixedArray& res, std::size_t i, double val, unsigned shift) {
-            res._data[i]
-                = fixed_point_from_double_single_limb(val, res.frac_bits(), shift);
-        };
-    } else {
-        APY_ASSERT(result._itemsize >= 4);
-        APY_ASSERT(result._itemsize % 2 == 0);
-        from_fp = [](APyCFixedArray& res, std::size_t i, double val, unsigned) {
-            fixed_point_from_double(
-                val,
-                std::begin(res._data) + (i + 0) * (res._itemsize / 2),
-                std::begin(res._data) + (i + 1) * (res._itemsize / 2),
-                res.bits(),
-                res.int_bits()
-            );
-        };
-    }
-
-    // Function used to cast fixed-point data to `*this` format
-    auto fx_cast = [](APyCFixedArray& res, std::size_t i, auto&& fx) {
-        using CleanFx_t = remove_cvref_t<decltype(fx)>;
-        constexpr bool is_cplx = std::is_same_v<CleanFx_t, APyCFixed>;
-
-        std::size_t offst = res._itemsize / 2;
-        for (std::size_t j = 0; j < 1 + is_cplx; j++) {
-            auto fx_begin = std::begin(fx._data) + j * fx._data.size() / 2;
-            auto fx_end = fx_begin + (is_cplx ? fx._data.size() / 2 : fx._data.size());
-            fixed_point_cast(
-                fx_begin,
-                fx_end,
-                (j ? res.imag_begin() : res.real_begin()) + i * res._itemsize,
-                (j ? res.imag_begin() : res.real_begin()) + i * res._itemsize + offst,
-                fx._bits,
-                fx._int_bits,
-                res._bits,
-                res._int_bits,
-                QuantizationMode::RND_INF,
-                OverflowMode::WRAP
-            );
-        }
-    };
-
-    for (std::size_t i = 0; i < result._nitems; i++) {
-        if (nb::isinstance<nb::float_>(py_obj[i])) {
-            // Python double object
-            double val = static_cast<double>(nb::cast<nb::float_>(py_obj[i]));
-            from_fp(result, 2 * i, val, float_shift);
-        } else if (nb::isinstance<nb::int_>(py_obj[i])) {
-            // Python integer object
-            fixed_point_from_py_integer(
-                nb::cast<nb::int_>(py_obj[i]),
-                std::begin(result._data) + i * result._itemsize,
-                std::begin(result._data) + i * result._itemsize + result._itemsize / 2,
-                result._bits,
-                result._int_bits
-            );
-        } else if (nb::isinstance<APyFixed>(py_obj[i])) {
-            const APyFixed& fx = static_cast<APyFixed>(nb::cast<APyFixed>(py_obj[i]));
-            fx_cast(result, i, fx);
-        } else if (nb::isinstance<APyFloat>(py_obj[i])) {
-            const APyFixed& fx = nb::cast<APyFloat>(py_obj[i]).to_fixed();
-            fx_cast(result, i, fx);
-        } else if (nb::isinstance<APyCFixed>(py_obj[i])) {
-            const APyCFixed& cfx = nb::cast<APyCFixed>(py_obj[i]);
-            fx_cast(result, i, cfx);
-        } else if (nb::isinstance<std::complex<double>>(py_obj[i])) {
-            // Complex double object
-            std::complex<double> cplx = nb::cast<std::complex<double>>(py_obj[i]);
-            from_fp(result, 2 * i + 0, cplx.real(), float_shift);
-            from_fp(result, 2 * i + 1, cplx.imag(), float_shift);
-        } else {
-            APYTYPES_UNREACHABLE();
-        };
-    }
-
-    return result;
 }
 
 APyCFixedArray APyCFixedArray::from_numbers(
@@ -3140,121 +3040,9 @@ bool APyCFixedArray::_check_and_set_bits_from_ndarray(
 
 void APyCFixedArray::_set_values_from_ndarray(const nb::ndarray<nb::c_contig>& ndarray)
 {
-#define CHECK_AND_SET_VALUES_FROM_COMPLEX_NPTYPE(__TYPE__)                             \
-    do {                                                                               \
-        if (ndarray.dtype() == nb::dtype<__TYPE__>()) {                                \
-            auto view = ndarray.view<__TYPE__, nb::ndim<1>>();                         \
-            if (_itemsize == 2) {                                                      \
-                unsigned limb_shift_val                                                \
-                    = (APY_LIMB_SIZE_BITS - bits()) & (APY_LIMB_SIZE_BITS - 1);        \
-                int _frac_bits = frac_bits();                                          \
-                for (std::size_t i = 0; i < ndarray.size(); i++) {                     \
-                    std::complex<double> cplx = view.data()[i];                        \
-                    _data[2 * i + 0] = fixed_point_from_double_single_limb(            \
-                        cplx.real(), _frac_bits, limb_shift_val                        \
-                    );                                                                 \
-                    _data[2 * i + 1] = fixed_point_from_double_single_limb(            \
-                        cplx.imag(), _frac_bits, limb_shift_val                        \
-                    );                                                                 \
-                }                                                                      \
-            } else {                                                                   \
-                APY_ASSERT(_itemsize >= 4);                                            \
-                APY_ASSERT(_itemsize % 2 == 0);                                        \
-                for (std::size_t i = 0; i < ndarray.size(); i++) {                     \
-                    std::complex<double> cplx = view.data()[i];                        \
-                    fixed_point_from_double(                                           \
-                        cplx.real(),                                                   \
-                        real_begin() + i * _itemsize,                                  \
-                        real_begin() + i * _itemsize + _itemsize / 2,                  \
-                        _bits,                                                         \
-                        _int_bits                                                      \
-                    );                                                                 \
-                    fixed_point_from_double(                                           \
-                        cplx.imag(),                                                   \
-                        imag_begin() + i * _itemsize,                                  \
-                        imag_begin() + i * _itemsize + _itemsize / 2,                  \
-                        _bits,                                                         \
-                        _int_bits                                                      \
-                    );                                                                 \
-                }                                                                      \
-            }                                                                          \
-            return; /* Conversion completed, exit `_set_values_from_ndarray()` */      \
-        }                                                                              \
-    } while (0)
-
-#define CHECK_AND_SET_VALUES_FROM_FLOAT_NPTYPE(__TYPE__)                               \
-    do {                                                                               \
-        if (ndarray.dtype() == nb::dtype<__TYPE__>()) {                                \
-            auto view = ndarray.view<__TYPE__, nb::ndim<1>>();                         \
-            if (_itemsize == 2) {                                                      \
-                unsigned limb_shift_val                                                \
-                    = (APY_LIMB_SIZE_BITS - bits()) & (APY_LIMB_SIZE_BITS - 1);        \
-                int _frac_bits = frac_bits();                                          \
-                for (std::size_t i = 0; i < ndarray.size(); i++) {                     \
-                    _data[2 * i + 0] = fixed_point_from_double_single_limb(            \
-                        view.data()[i], _frac_bits, limb_shift_val                     \
-                    );                                                                 \
-                    _data[2 * i + 1] = 0;                                              \
-                }                                                                      \
-            } else {                                                                   \
-                APY_ASSERT(_itemsize >= 4);                                            \
-                APY_ASSERT(_itemsize % 2 == 0);                                        \
-                for (std::size_t i = 0; i < ndarray.size(); i++) {                     \
-                    fixed_point_from_double(                                           \
-                        view.data()[i],                                                \
-                        real_begin() + i * _itemsize,                                  \
-                        real_begin() + i * _itemsize + _itemsize / 2,                  \
-                        _bits,                                                         \
-                        _int_bits                                                      \
-                    );                                                                 \
-                    std::fill_n(imag_begin() + i * _itemsize, _itemsize / 2, 0);       \
-                }                                                                      \
-            }                                                                          \
-            return; /* Conversion completed, exit `_set_values_from_ndarray()` */      \
-        }                                                                              \
-    } while (0)
-
-#define CHECK_AND_SET_VALUES_FROM_INT_NPTYPE(__TYPE__)                                 \
-    do {                                                                               \
-        if (ndarray.dtype() == nb::dtype<__TYPE__>()) {                                \
-            auto view = ndarray.view<__TYPE__, nb::ndim<1>>();                         \
-            for (std::size_t i = 0; i < ndarray.size(); i++) {                         \
-                fixed_point_from_integer(                                              \
-                    static_cast<__TYPE__>(view.data()[i]),                             \
-                    real_begin() + i * _itemsize,                                      \
-                    real_begin() + i * _itemsize + _itemsize / 2,                      \
-                    _bits,                                                             \
-                    _int_bits                                                          \
-                );                                                                     \
-                std::fill_n(imag_begin() + i * _itemsize, _itemsize / 2, 0);           \
-            }                                                                          \
-            return; /* Conversion completed, exit `_set_values_from_ndarray()` */      \
-        }                                                                              \
-    } while (0)
-
-    // Each `CHECK_AND_SET_VALUES_FROM_NPTYPE` checks the dtype of `ndarray` and
-    // converts all the data if it matches. If successful, the macro returns.
-    // Otherwise, the next attempted conversion will take place.
-    CHECK_AND_SET_VALUES_FROM_COMPLEX_NPTYPE(std::complex<double>);
-    CHECK_AND_SET_VALUES_FROM_FLOAT_NPTYPE(double);
-    CHECK_AND_SET_VALUES_FROM_FLOAT_NPTYPE(float);
-    CHECK_AND_SET_VALUES_FROM_INT_NPTYPE(std::int64_t);
-    CHECK_AND_SET_VALUES_FROM_INT_NPTYPE(std::int32_t);
-    CHECK_AND_SET_VALUES_FROM_INT_NPTYPE(std::int16_t);
-    CHECK_AND_SET_VALUES_FROM_INT_NPTYPE(std::int8_t);
-    CHECK_AND_SET_VALUES_FROM_INT_NPTYPE(std::uint64_t);
-    CHECK_AND_SET_VALUES_FROM_INT_NPTYPE(std::uint32_t);
-    CHECK_AND_SET_VALUES_FROM_INT_NPTYPE(std::uint16_t);
-    CHECK_AND_SET_VALUES_FROM_INT_NPTYPE(std::uint8_t);
-
-#undef CHECK_AND_SET_VALUES_FROM_COMPLEX_NPTYPE
-#undef CHECK_AND_SET_VALUES_FROM_FLOAT_NPTYPE
-#undef CHECK_AND_SET_VALUES_FROM_INT_NPTYPE
-
-    // None of the `CHECK_AND_VALUES_FROM_NPTYPE` succeeded. Unsupported type, throw
-    // an error. If possible, it would be nice to show a string representation of
-    // the `dtype`. Seems hard to achieve with nanobind, but please fix this if you
-    // find out how this can be achieved.
+    if (try_write_fixed_ndarray<2>(ndarray, _data.begin(), _nitems, spec())) {
+        return;
+    }
     throw nb::type_error(
         "APyCFixedArray.from_array: unsupported `dtype` in ndarray, expecting "
         "complex or float or integer"
