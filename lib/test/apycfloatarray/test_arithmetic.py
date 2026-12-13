@@ -1,6 +1,38 @@
 import pytest
 
-from apytypes import APyCFloat, APyCFloatArray, APyFloat, APyFloatArray
+from apytypes import (
+    APyCFloat,
+    APyCFloatArray,
+    APyFloat,
+    APyFloatArray,
+    APyFloatQuantizationContext,
+    QuantizationMode,
+)
+
+
+@pytest.mark.parametrize("mode", list(QuantizationMode))
+@pytest.mark.parametrize("rhs_spec", [(5, 6, 15), (4, 5, 6)])
+@pytest.mark.parametrize(
+    "divisor",
+    [
+        0.75 - 0.25j,
+        0.25 - 0.75j,
+        -0.5 + 0.5j,
+        complex(-0.0, 0.0),
+        complex(float("inf"), 1),
+        complex(1, float("nan")),
+    ],
+)
+def test_array_divided_by_scalar(mode, rhs_spec, divisor):
+    values = [complex(-0.0, 0.0), 0.03125j, 1.375 - 0.625j, complex(float("inf"), -2)]
+    lhs = APyCFloatArray.from_complex(values, 5, 6, 15)
+    rhs = APyCFloat.from_complex(divisor, *rhs_spec)
+    repeated = APyCFloatArray.from_complex([divisor] * len(values), *rhs_spec)
+    with APyFloatQuantizationContext(mode, seed=42):
+        actual = lhs / rhs
+    with APyFloatQuantizationContext(mode, seed=42):
+        expected = lhs / repeated
+    assert actual.to_bits() == expected.to_bits()
 
 
 def test_arithmetic_with_apyfloat():
