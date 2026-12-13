@@ -224,7 +224,9 @@ APyFixed APyFixed::operator/(const APyFixed& rhs) const
     if (unsigned(res_bits) <= APY_LIMB_SIZE_BITS) {
         apy_limb_signed_t numerator = _data[0] << rhs.bits();
         apy_limb_signed_t denominator = rhs._data[0];
-        return APyFixed({ res_bits, res_int_bits }, { apy_limb_t(numerator / denominator) });
+        return APyFixed(
+            { res_bits, res_int_bits }, { apy_limb_t(numerator / denominator) }
+        );
     }
 
 #if (COMPILER_LIMB_SIZE == 64)

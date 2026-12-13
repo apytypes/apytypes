@@ -233,7 +233,7 @@ def test_fixed_numeric_construction(benchmark, source, bits) -> None:
 @pytest.mark.parametrize("source", ["list", "ndarray"])
 def test_fixed_integer_construction(benchmark, source) -> None:
     rng = np.random.default_rng(42)
-    values = rng.integers(-2**50, 2**50, (200, 200), dtype=np.int64)
+    values = rng.integers(-(2**50), 2**50, (200, 200), dtype=np.int64)
     values = values.tolist() if source == "list" else values
     benchmark(APyFixedArray.from_float, values, int_bits=1, bits=20)
 

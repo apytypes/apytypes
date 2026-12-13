@@ -1009,8 +1009,9 @@ public:
     ) const
     {
         ARRAY_TYPE result(binary_broadcast_shape(rhs, name), bits, int_bits);
-        if constexpr (std::is_same_v<Op, std::plus<>>
-                      || std::is_same_v<Op, std::minus<>>) {
+        if constexpr (
+            std::is_same_v<Op, std::plus<>> || std::is_same_v<Op, std::minus<>>
+        ) {
             if (unsigned(bits) <= APY_LIMB_SIZE_BITS) {
                 constexpr std::size_t components
                     = std::is_same_v<ARRAY_TYPE, APyFixedArray> ? 1 : 2;
@@ -1062,10 +1063,12 @@ public:
             broadcast_rows(
                 rhs,
                 result,
-                [&](
-                    auto lhs, auto right, auto dst, auto n,
-                    [[maybe_unused]] auto lhs_inc, [[maybe_unused]] auto rhs_inc
-                ) {
+                [&](auto lhs,
+                    auto right,
+                    auto dst,
+                    auto n,
+                    [[maybe_unused]] auto lhs_inc,
+                    [[maybe_unused]] auto rhs_inc) {
                     if constexpr (Components > 1) {
                         // Complex add/sub must round real then imaginary, even when
                         // one of the interleaved pairs repeats (stochastic modes).

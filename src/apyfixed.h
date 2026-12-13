@@ -121,7 +121,8 @@ public:
      * ****************************************************************************** */
 
 private:
-    //! Construct from the complete, already sign-extended limbs of an arithmetic result.
+    //! Construct from the complete, already sign-extended limbs of an arithmetic
+    //! result.
     explicit APyFixed(APyFixedSpec spec, std::initializer_list<apy_limb_t> limbs);
 
 public:
