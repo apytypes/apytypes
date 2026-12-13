@@ -233,7 +233,7 @@ APyCFloatArray APyCFloatArray::from_numbers(
         data.push_back(im);
         return true;
     };
-    append_float_sequence(
+    append_numeric_sequence(
         number_seq, append_leaf, shape, "APyCFloatArray.from_complex"
     );
     return APyCFloatArray(shape, dst, std::move(data));
