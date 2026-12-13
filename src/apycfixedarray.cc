@@ -1254,6 +1254,7 @@ APyCFixedArray APyCFixedArray::operator/(const APyCFixedArray& rhs) const
             std::begin(_data),        // complex numerator
             std::begin(rhs._data),    // complex denominator
             std::begin(result._data), // destination
+            bits(),                   // numerator width
             rhs.bits(),               // numerator shift
             result._data.size()       // interleaved elements
         );
@@ -1503,6 +1504,7 @@ APyCFixedArray APyCFixedArray::operator/(const APyCFixed& rhs) const
             rhs._data[0],             // real denominator
             rhs._data[1],             // imaginary denominator
             std::begin(result._data), // destination
+            bits(),                   // numerator width
             rhs.bits(),               // numerator shift
             result._data.size()       // interleaved elements
         );
@@ -2014,6 +2016,7 @@ APyCFixedArray APyCFixedArray::rdiv(const APyCFixed& lhs) const
             lhs._data[1],
             std::begin(_data),
             std::begin(result._data),
+            lhs.bits(),
             bits(),
             result._data.size()
         );

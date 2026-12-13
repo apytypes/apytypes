@@ -461,11 +461,68 @@ namespace HWY_NAMESPACE { // required: unique per target
         }
     }
 
+#if HWY_TARGET == HWY_AVX2 && HWY_NATIVE_FMA && COMPILER_LIMB_SIZE == 64
+    // AVX2 emulates packed int64 division. Use binary64 when the unscaled
+    // conjugate products and squared norm are exactly representable.
+    template <class LoadNumerator, class LoadDenominator>
+    HWY_ATTR std::size_t divide_complex_binary64(
+        apy_limb_signed_t* dst,
+        unsigned numerator_bits,
+        unsigned denominator_bits,
+        std::size_t size,
+        LoadNumerator load_numerator,
+        LoadDenominator load_denominator
+    )
+    {
+        if (numerator_bits + denominator_bits > 52 || denominator_bits > 27) {
+            return 0; // Use the full-width integer kernel.
+        }
+        constexpr hn::ScalableTag<apy_limb_signed_t> d;
+        const hn::RebindToFloat<decltype(d)> df;
+        const auto scale = hn::Set(df, double(std::uint64_t(1) << denominator_bits));
+
+        // AVX2 lacks packed int64 <-> double conversions. Adding signed integers
+        // to the bit pattern of this bias is exact for magnitudes <= 2^51.
+        const auto bias = hn::Set(df, 0x1.8p52);
+        const auto bias_bits = hn::BitCast(d, bias);
+        const auto as_double = [&](auto v) HWY_ATTR {
+            return hn::Sub(hn::BitCast(df, hn::Add(v, bias_bits)), bias);
+        };
+
+        std::size_t i = 0;
+        const auto size_simd = size - size % hn::Lanes(d);
+        for (; i < size_simd; i += hn::Lanes(d)) {
+            const auto num = as_double(load_numerator(d, i));
+            const auto den = as_double(load_denominator(d, i));
+            const auto squares = hn::Mul(den, den);
+            const auto norm = hn::Add(squares, hn::Reverse2(df, squares));
+            const auto product = hn::Mul(hn::MulComplexConj(num, den), scale);
+            const auto magnitude = hn::Abs(product);
+            const auto q = hn::Trunc(hn::Div(magnitude, norm));
+
+            // |c| + |d| <= c*c + d*d for integer divisor components, so
+            // |quotient| <= 2^(numerator_bits + denominator_bits - 1) <= 2^51.
+            // Division can round up to the next integer. The fused residual
+            // detects that overshoot even when q * norm alone would round.
+            const auto remainder = hn::NegMulAdd(q, norm, magnitude);
+            const auto overshoot = hn::Lt(remainder, hn::Zero(df));
+            const auto corrected
+                = hn::Sub(q, hn::IfThenElseZero(overshoot, hn::Set(df, 1.0)));
+            const auto result = hn::CopySign(corrected, product);
+            hn::StoreU(
+                hn::Sub(hn::BitCast(d, hn::Add(result, bias)), bias_bits), d, dst + i
+            );
+        }
+        return i;
+    }
+#endif
+
     HWY_ATTR void _hwy_vector_shift_div_complex_const(
         apy_limb_signed_t* HWY_RESTRICT dst,
         const apy_limb_signed_t* HWY_RESTRICT src,
         apy_limb_signed_t real_constant,
         apy_limb_signed_t imag_constant,
+        [[maybe_unused]] unsigned numerator_bits,
         unsigned src_shift_amount,
         const std::size_t size
     )
@@ -480,6 +537,16 @@ namespace HWY_NAMESPACE { // required: unique per target
         const std::size_t size_simd = size - size % lanes;
 
         std::size_t i = 0;
+#if HWY_TARGET == HWY_AVX2 && HWY_NATIVE_FMA && COMPILER_LIMB_SIZE == 64
+        i = divide_complex_binary64(
+            dst,
+            numerator_bits,
+            src_shift_amount,
+            size,
+            [src](auto tag, std::size_t j) HWY_ATTR { return hn::LoadU(tag, src + j); },
+            [&](auto, std::size_t) HWY_ATTR { return constants; }
+        );
+#endif
         for (; i < size_simd; i += lanes) {
             const auto values = hn::LoadU(d, src + i);
             const auto product = hn::MulComplexConj(values, constants);
@@ -500,6 +567,7 @@ namespace HWY_NAMESPACE { // required: unique per target
         apy_limb_signed_t* HWY_RESTRICT dst,
         const apy_limb_signed_t* HWY_RESTRICT src1,
         const apy_limb_signed_t* HWY_RESTRICT src2,
+        [[maybe_unused]] unsigned numerator_bits,
         unsigned src_shift_amount,
         const std::size_t size
     )
@@ -509,6 +577,18 @@ namespace HWY_NAMESPACE { // required: unique per target
         const std::size_t size_simd = size - size % lanes;
 
         std::size_t i = 0;
+#if HWY_TARGET == HWY_AVX2 && HWY_NATIVE_FMA && COMPILER_LIMB_SIZE == 64
+        i = divide_complex_binary64(
+            dst,
+            numerator_bits,
+            src_shift_amount,
+            size,
+            [src1](auto tag, std::size_t j)
+                HWY_ATTR { return hn::LoadU(tag, src1 + j); },
+            [src2](auto tag, std::size_t j)
+                HWY_ATTR { return hn::LoadU(tag, src2 + j); }
+        );
+#endif
         for (; i < size_simd; i += lanes) {
             const auto numerator = hn::LoadU(d, src1 + i);
             const auto denominator = hn::LoadU(d, src2 + i);
@@ -536,6 +616,7 @@ namespace HWY_NAMESPACE { // required: unique per target
         apy_limb_signed_t imag_constant,
         const apy_limb_signed_t* HWY_RESTRICT src,
         apy_limb_signed_t* HWY_RESTRICT dst,
+        [[maybe_unused]] unsigned numerator_bits,
         unsigned src_shift_amount,
         const std::size_t size
     )
@@ -547,6 +628,16 @@ namespace HWY_NAMESPACE { // required: unique per target
         const std::size_t size_simd = size - size % lanes;
 
         std::size_t i = 0;
+#if HWY_TARGET == HWY_AVX2 && HWY_NATIVE_FMA && COMPILER_LIMB_SIZE == 64
+        i = divide_complex_binary64(
+            dst,
+            numerator_bits,
+            src_shift_amount,
+            size,
+            [&](auto, std::size_t) HWY_ATTR { return numerator; },
+            [src](auto tag, std::size_t j) HWY_ATTR { return hn::LoadU(tag, src + j); }
+        );
+#endif
         for (; i < size_simd; i += lanes) {
             const auto denominator = hn::LoadU(d, src + i);
             const auto denominator_real = hn::DupEven(denominator);
@@ -1244,6 +1335,7 @@ void vector_shift_div_complex_const(
     apy_limb_t real_constant,
     apy_limb_t imag_constant,
     APyBuffer<apy_limb_t>::vector_type::iterator dst_begin,
+    unsigned numerator_bits,
     unsigned src_shift_amount,
     std::size_t size
 )
@@ -1253,6 +1345,7 @@ void vector_shift_div_complex_const(
         reinterpret_cast<const apy_limb_signed_t*>(&*src_begin),
         apy_limb_signed_t(real_constant),
         apy_limb_signed_t(imag_constant),
+        numerator_bits,
         src_shift_amount,
         size
     );
@@ -1262,6 +1355,7 @@ void vector_shift_div_complex(
     APyBuffer<apy_limb_t>::vector_type::const_iterator src1_begin,
     APyBuffer<apy_limb_t>::vector_type::const_iterator src2_begin,
     APyBuffer<apy_limb_t>::vector_type::iterator dst_begin,
+    unsigned numerator_bits,
     unsigned src_shift_amount,
     std::size_t size
 )
@@ -1270,6 +1364,7 @@ void vector_shift_div_complex(
         reinterpret_cast<apy_limb_signed_t*>(&*dst_begin),
         reinterpret_cast<const apy_limb_signed_t*>(&*src1_begin),
         reinterpret_cast<const apy_limb_signed_t*>(&*src2_begin),
+        numerator_bits,
         src_shift_amount,
         size
     );
@@ -1280,6 +1375,7 @@ void vector_shift_rdiv_complex(
     apy_limb_t imag_constant,
     APyBuffer<apy_limb_t>::vector_type::const_iterator src_begin,
     APyBuffer<apy_limb_t>::vector_type::iterator dst_begin,
+    unsigned numerator_bits,
     unsigned src_shift_amount,
     std::size_t size
 )
@@ -1289,6 +1385,7 @@ void vector_shift_rdiv_complex(
         apy_limb_signed_t(imag_constant),
         reinterpret_cast<const apy_limb_signed_t*>(&*src_begin),
         reinterpret_cast<apy_limb_signed_t*>(&*dst_begin),
+        numerator_bits,
         src_shift_amount,
         size
     );
