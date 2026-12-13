@@ -264,6 +264,24 @@ def test_array_scalar_multiplication_with_different_bits(bits: int):
     )
 
 
+def test_single_limb_division_just_below_integer():
+    # The scaled real numerator equals 4463617 * (100000**2 + 1) - 1.
+    # Binary64 division rounds up to 4463617; fixed-point must truncate.
+    num = (212841, 84458)
+    den = (100000, 1)
+    nums = APyCFixedArray([num, (-num[0], -num[1]), num], bits=21, frac_bits=0)
+    dens = APyCFixedArray([den, den, den], bits=21, frac_bits=0)
+    signed_dens = APyCFixedArray([den, (-den[0], -den[1]), den], bits=21, frac_bits=0)
+    expected = APyCFixedArray(
+        [(4463616, 1771167), (-4463616, -1771167), (4463616, 1771167)],
+        int_bits=22,
+        frac_bits=21,
+    )
+    assert (nums / dens).is_identical(expected)
+    assert (nums / APyCFixed(den, bits=21, frac_bits=0)).is_identical(expected)
+    assert (APyCFixed(num, bits=21, frac_bits=0) / signed_dens).is_identical(expected)
+
+
 @pytest.mark.parametrize("frac_bits", range(10, 200, 10))
 def test_array_scalar_division_with_different_bits(frac_bits: int):
     a1 = fx(math.pi, 4, frac_bits, force_complex=True)
