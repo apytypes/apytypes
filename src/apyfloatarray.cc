@@ -136,7 +136,7 @@ APyFloatArray::APyFloatArray(
 APyFloatArray APyFloatArray::operator+(const APyFloatArray& rhs) const
 {
     if (_shape != rhs._shape) {
-        return try_broadcast_and_then<std::plus<>>(rhs, "__add__");
+        return broadcast_float<FloatingPointAdder>(rhs, "__add__");
     }
 
     const std::uint8_t res_exp_bits = std::max(exp_bits, rhs.exp_bits);
@@ -171,7 +171,7 @@ APyFloatArray APyFloatArray::operator+(const APyFloat& rhs) const
 APyFloatArray APyFloatArray::operator-(const APyFloatArray& rhs) const
 {
     if (_shape != rhs._shape) {
-        return try_broadcast_and_then<std::minus<>>(rhs, "__sub__");
+        return broadcast_float<FloatingPointSubtractor>(rhs, "__sub__");
     }
 
     const std::uint8_t res_exp_bits = std::max(exp_bits, rhs.exp_bits);
@@ -248,7 +248,7 @@ APyFloatArray APyFloatArray::next_down() const
 APyFloatArray APyFloatArray::operator*(const APyFloatArray& rhs) const
 {
     if (_shape != rhs._shape) {
-        return try_broadcast_and_then<std::multiplies<>>(rhs, "__mul__");
+        return broadcast_float<FloatingPointMultiplier>(rhs, "__mul__");
     }
 
     const std::uint8_t res_exp_bits = std::max(exp_bits, rhs.exp_bits);
@@ -292,7 +292,7 @@ APyFloatArray APyFloatArray::operator*(const APyFloat& rhs) const
 APyFloatArray APyFloatArray::operator/(const APyFloatArray& rhs) const
 {
     if (_shape != rhs._shape) {
-        return try_broadcast_and_then<std::divides<>>(rhs, "__truediv__");
+        return broadcast_float<FloatingPointDivider>(rhs, "__truediv__");
     }
 
     const std::uint8_t res_exp_bits = std::max(exp_bits, rhs.get_exp_bits());

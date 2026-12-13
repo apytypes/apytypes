@@ -2371,7 +2371,7 @@ static APY_INLINE void floating_point_quotients(
                 for (std::size_t i = 0; i < n_elements; i++) {
                     const APyFloatData& y = src2[SRC2_INC * i];
                     APyFloatData& z = dst[DST_INC * i];
-                    const bool y_is_max_exp = y.exp == X_MAX_EXP;
+                    const bool y_is_max_exp = y.exp == Y_MAX_EXP;
                     const bool sign = x.sign ^ y.sign;
                     z = { sign, RES_MAX_EXP, man_t(y_is_max_exp) }; // Inf/NaN
                 }
@@ -2381,7 +2381,7 @@ static APY_INLINE void floating_point_quotients(
                 for (std::size_t i = 0; i < n_elements; i++) {
                     const APyFloatData& y = src2[SRC2_INC * i];
                     APyFloatData& z = dst[DST_INC * i];
-                    const bool y_is_max_exp = y.exp == X_MAX_EXP;
+                    const bool y_is_max_exp = y.exp == Y_MAX_EXP;
                     const bool y_is_subnormal = y.exp == 0;
                     const bool y_has_zero_man = y.man == 0;
                     const bool y_is_nan = y_is_max_exp && !y_has_zero_man;

@@ -118,9 +118,15 @@ APyFixedArray::APyFixedArray(
  * *                          Binary arithmetic operators                           * *
  * ********************************************************************************** */
 
-template <class ripple_carry_op, class two_limb_op, class simd_op, class simd_shift_op>
-inline APyFixedArray
-APyFixedArray::_apyfixedarray_base_add_sub(const APyFixedArray& rhs) const
+template <
+    class ripple_carry_op,
+    class two_limb_op,
+    class simd_op,
+    class simd_shift_op,
+    class Op>
+inline APyFixedArray APyFixedArray::_apyfixedarray_base_add_sub(
+    const APyFixedArray& rhs, std::string_view name
+) const
 {
     // Increase word length of result by one
     const int res_int_bits = std::max(rhs.int_bits(), int_bits()) + 1;
@@ -128,6 +134,9 @@ APyFixedArray::_apyfixedarray_base_add_sub(const APyFixedArray& rhs) const
     const int res_bits = res_int_bits + res_frac_bits;
 
     // Resulting vector
+    if (_shape != rhs._shape) {
+        return broadcast_fixed<Op>(rhs, name, res_bits, res_int_bits);
+    }
     APyFixedArray result(_shape, res_bits, res_int_bits);
 
     // Special case #1: Operands and result fit in single limb
@@ -328,15 +337,12 @@ inline APyFixedArray APyFixedArray::_apyfixed_base_add_sub(const APyFixed& rhs) 
 
 APyFixedArray APyFixedArray::operator+(const APyFixedArray& rhs) const
 {
-    if (_shape != rhs._shape) {
-        return try_broadcast_and_then<std::plus<>>(rhs, "__add__");
-    }
-
     return _apyfixedarray_base_add_sub<
         apy_add_n_functor<>,
         apy_add_2_functor<>,
         simd::add_functor<>,
-        simd::shift_add_functor<>>(rhs);
+        simd::shift_add_functor<>,
+        std::plus<>>(rhs, "__add__");
 }
 
 APyFixedArray APyFixedArray::operator+(const APyFixed& rhs) const
@@ -360,15 +366,12 @@ APyCFixedArray APyFixedArray::operator+(const APyCFixed& rhs) const
 
 APyFixedArray APyFixedArray::operator-(const APyFixedArray& rhs) const
 {
-    if (_shape != rhs._shape) {
-        return try_broadcast_and_then<std::minus<>>(rhs, "__sub__");
-    }
-
     return _apyfixedarray_base_add_sub<
         apy_sub_n_functor<>,
         apy_sub_2_functor<>,
         simd::sub_functor<>,
-        simd::shift_sub_functor<>>(rhs);
+        simd::shift_sub_functor<>,
+        std::minus<>>(rhs, "__sub__");
 }
 
 APyFixedArray APyFixedArray::operator-(const APyFixed& rhs) const
@@ -478,14 +481,15 @@ static void multiply_array_single_limb(
 
 APyFixedArray APyFixedArray::operator*(const APyFixedArray& rhs) const
 {
-    if (_shape != rhs._shape) {
-        return try_broadcast_and_then<std::multiplies<>>(rhs, "__mul__");
-    }
-
     const int res_int_bits = int_bits() + rhs.int_bits();
     const int res_bits = bits() + rhs.bits();
 
     // Resulting `APyFixedArray` fixed-point tensor
+    if (_shape != rhs._shape) {
+        return broadcast_fixed<std::multiplies<>>(
+            rhs, "__mul__", res_bits, res_int_bits
+        );
+    }
     APyFixedArray result(_shape, res_bits, res_int_bits);
 
     if (unsigned(res_bits) <= APY_LIMB_SIZE_BITS) {
@@ -697,8 +701,13 @@ APyCFixedArray APyFixedArray::operator*(const APyCFixed& rhs) const
 
 APyFixedArray APyFixedArray::operator/(const APyFixedArray& rhs) const
 {
+    const int res_int_bits = int_bits() + rhs.frac_bits() + 1;
+    const int res_frac_bits = frac_bits() + rhs.int_bits();
+    const int res_bits = res_int_bits + res_frac_bits;
     if (_shape != rhs._shape) {
-        return try_broadcast_and_then<std::divides<>>(rhs, "__truediv__");
+        return broadcast_fixed<std::divides<>>(
+            rhs, "__truediv__", res_bits, res_int_bits
+        );
     }
 
     if (std::size_t(rhs.bits()) <= APY_LIMB_SIZE_BITS
@@ -707,9 +716,6 @@ APyFixedArray APyFixedArray::operator/(const APyFixedArray& rhs) const
         throw nb::python_error();
     }
 
-    const int res_int_bits = int_bits() + rhs.frac_bits() + 1;
-    const int res_frac_bits = frac_bits() + rhs.int_bits();
-    const int res_bits = res_int_bits + res_frac_bits;
     APyFixedArray result(_shape, res_bits, res_int_bits);
 
     // Special case #1: The resulting number of bits fit in a single limb

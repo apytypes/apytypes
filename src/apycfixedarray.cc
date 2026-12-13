@@ -152,9 +152,10 @@ APyCFixedArray::APyCFixedArray(const APyFixedArray& rhs)
  * *                          Arithmetic member functions                           * *
  * ********************************************************************************** */
 
-template <class ripple_carry_op, class simd_op, class simd_shift_op>
-inline APyCFixedArray
-APyCFixedArray::_apycfixedarray_base_add_sub(const APyCFixedArray& rhs) const
+template <class ripple_carry_op, class simd_op, class simd_shift_op, class Op>
+inline APyCFixedArray APyCFixedArray::_apycfixedarray_base_add_sub(
+    const APyCFixedArray& rhs, std::string_view name
+) const
 {
     // Increase word length of result by one
     const int res_int_bits = std::max(rhs.int_bits(), int_bits()) + 1;
@@ -162,6 +163,9 @@ APyCFixedArray::_apycfixedarray_base_add_sub(const APyCFixedArray& rhs) const
     const int res_bits = res_int_bits + res_frac_bits;
 
     // Resulting vector
+    if (_shape != rhs._shape) {
+        return broadcast_fixed<Op>(rhs, name, res_bits, res_int_bits);
+    }
     APyCFixedArray result(_shape, res_bits, res_int_bits);
 
     // Special case #1: Operands and result fit in single limb
@@ -350,14 +354,11 @@ APyCFixedArray::_apycfixed_base_add_sub(const APyCFixed& rhs) const
 
 APyCFixedArray APyCFixedArray::operator+(const APyCFixedArray& rhs) const
 {
-    if (_shape != rhs._shape) {
-        return try_broadcast_and_then<std::plus<>>(rhs, "__add__");
-    }
-
     return _apycfixedarray_base_add_sub<
         apy_add_n_functor<>,
         simd::add_functor<>,
-        simd::shift_add_functor<>>(rhs);
+        simd::shift_add_functor<>,
+        std::plus<>>(rhs, "__add__");
 }
 
 APyCFixedArray APyCFixedArray::operator+(const APyCFixed& rhs) const
@@ -370,14 +371,11 @@ APyCFixedArray APyCFixedArray::operator+(const APyCFixed& rhs) const
 
 APyCFixedArray APyCFixedArray::operator-(const APyCFixedArray& rhs) const
 {
-    if (_shape != rhs._shape) {
-        return try_broadcast_and_then<std::minus<>>(rhs, "__sub__");
-    }
-
     return _apycfixedarray_base_add_sub<
         apy_sub_n_functor<>,
         simd::sub_functor<>,
-        simd::shift_sub_functor<>>(rhs);
+        simd::shift_sub_functor<>,
+        std::minus<>>(rhs, "__sub__");
 }
 
 APyCFixedArray APyCFixedArray::operator-(const APyCFixed& rhs) const
@@ -478,15 +476,16 @@ APyCFixedArray APyCFixedArray::rsub(const APyCFixed& lhs) const
 
 APyCFixedArray APyCFixedArray::operator*(const APyCFixedArray& rhs) const
 {
-    if (_shape != rhs._shape) {
-        return try_broadcast_and_then<std::multiplies<>>(rhs, "__mul__");
-    }
-
     const int res_int_bits = 1 + int_bits() + rhs.int_bits();
     const int res_frac_bits = frac_bits() + rhs.frac_bits();
     const int res_bits = res_int_bits + res_frac_bits;
 
     // Resulting `APyCFixedArray` fixed-point tensor
+    if (_shape != rhs._shape) {
+        return broadcast_fixed<std::multiplies<>>(
+            rhs, "__mul__", res_bits, res_int_bits
+        );
+    }
     APyCFixedArray result(_shape, res_bits, res_int_bits);
 
     // Single limb specialization
@@ -569,15 +568,16 @@ APyCFixedArray APyCFixedArray::operator*(const APyCFixedArray& rhs) const
 
 APyCFixedArray APyCFixedArray::operator*(const APyFixedArray& rhs) const
 {
-    if (_shape != rhs._shape) {
-        return try_broadcast_and_then<std::multiplies<>>(rhs, "__mul__");
-    }
-
     const int res_int_bits = int_bits() + rhs.int_bits();
     const int res_frac_bits = frac_bits() + rhs.frac_bits();
     const int res_bits = res_int_bits + res_frac_bits;
 
     // Resulting `APyCFixedArray` fixed-point tensor
+    if (_shape != rhs._shape) {
+        return broadcast_fixed<std::multiplies<>>(
+            rhs, "__mul__", res_bits, res_int_bits
+        );
+    }
     APyCFixedArray result(_shape, res_bits, res_int_bits);
 
     // Single limb specialization
@@ -824,13 +824,14 @@ APyCFixedArray APyCFixedArray::operator*(const APyFixed& rhs) const
 
 APyCFixedArray APyCFixedArray::operator/(const APyFixedArray& rhs) const
 {
-    if (_shape != rhs._shape) {
-        return try_broadcast_and_then<std::divides<>>(rhs, "__truediv__");
-    }
-
     const int res_int_bits = int_bits() + rhs.frac_bits() + 1;
     const int res_frac_bits = frac_bits() + rhs.int_bits();
     const int res_bits = res_int_bits + res_frac_bits;
+    if (_shape != rhs._shape) {
+        return broadcast_fixed<std::divides<>>(
+            rhs, "__truediv__", res_bits, res_int_bits
+        );
+    }
     APyCFixedArray result(_shape, res_bits, res_int_bits);
 
     // SIMD check for zeros
@@ -1223,10 +1224,6 @@ APyCFixedArray APyCFixedArray::operator/(const APyFixed& rhs) const
 
 APyCFixedArray APyCFixedArray::operator/(const APyCFixedArray& rhs) const
 {
-    if (_shape != rhs._shape) {
-        return try_broadcast_and_then<std::divides<>>(rhs, "__truediv__");
-    }
-
     // Divider bits (denominator known to be positive)
     const int num_int_bits = 1 + int_bits() + rhs.int_bits();
     const int num_frac_bits = frac_bits() + rhs.frac_bits();
@@ -1235,6 +1232,11 @@ APyCFixedArray APyCFixedArray::operator/(const APyCFixedArray& rhs) const
     const int res_int_bits = int_bits() + rhs.frac_bits() + 1;
     const int res_frac_bits = frac_bits() + rhs.int_bits();
     const int res_bits = res_int_bits + res_frac_bits;
+    if (_shape != rhs._shape) {
+        return broadcast_fixed<std::divides<>>(
+            rhs, "__truediv__", res_bits, res_int_bits
+        );
+    }
     APyCFixedArray result(_shape, res_bits, res_int_bits);
 
     if (unsigned(rhs.bits()) <= APY_LIMB_SIZE_BITS) {

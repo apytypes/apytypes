@@ -9,6 +9,7 @@
 
 #include <cassert>
 #include <cstdint>
+#include <iterator>
 #include <optional>
 #include <string>
 
@@ -43,7 +44,8 @@ public:
     void
     copy_n_from(RANDOM_ACCESS_ITERATOR src_it, [[maybe_unused]] std::size_t n) noexcept
     {
-        using iterator_value_type = typename RANDOM_ACCESS_ITERATOR::value_type;
+        using iterator_value_type =
+            typename std::iterator_traits<RANDOM_ACCESS_ITERATOR>::value_type;
         static_assert(std::is_same_v<iterator_value_type, APyFloatData>);
         APY_ASSERT(n == 1);
         sign = src_it->sign;
@@ -57,7 +59,8 @@ public:
         RANDOM_ACCESS_ITERATOR dst_it, [[maybe_unused]] std::size_t n
     ) const noexcept
     {
-        using iterator_value_type = typename RANDOM_ACCESS_ITERATOR::value_type;
+        using iterator_value_type =
+            typename std::iterator_traits<RANDOM_ACCESS_ITERATOR>::value_type;
         static_assert(std::is_same_v<iterator_value_type, APyFloatData>);
         APY_ASSERT(n == 1);
         dst_it->sign = sign;
