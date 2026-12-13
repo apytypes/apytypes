@@ -4,10 +4,41 @@ from apytypes import (
     APyCFloat,
     APyCFloatArray,
     APyFloat,
+    APyFloatAccumulatorContext,
     APyFloatArray,
     APyFloatQuantizationContext,
     QuantizationMode,
 )
+
+
+@pytest.mark.parametrize("mode", list(QuantizationMode))
+@pytest.mark.parametrize("scalar_rhs", [False, True])
+def test_short_complex_products(mode, scalar_rhs):
+    a = APyCFloatArray.from_complex(
+        [1.375 - 0.875j, -0.8125 + 2.25j, 0.03125j, complex(-0.0, 0.0)], 5, 4
+    )
+    b = APyCFloatArray.from_complex([0.875 + 1.75j, -2.25j, 1.5 - 2j, 0.5j], 4, 3)
+    with APyFloatQuantizationContext(mode, seed=42):
+        actual = a * (b[0] if scalar_rhs else b)
+    with APyFloatQuantizationContext(mode, seed=42):
+        expected = []
+        for i, x in enumerate(a):
+            y = b[0] if scalar_rhs else b[i]
+            ac, ad = x.real * y.real, x.real * y.imag
+            bc, bd = x.imag * y.real, x.imag * y.imag
+            expected.append(((ac - bd).to_bits(), (ad + bc).to_bits()))
+    assert actual.to_bits() == expected
+
+
+@pytest.mark.parametrize("acc_man_bits", [6, 12])
+def test_short_complex_product_wide_accumulator(acc_man_bits):
+    # Two 2-bit mantissas give a 6-bit intermediate, so the product either
+    # keeps that precision or widens without discarding any mantissa bits.
+    x = APyCFloatArray.from_complex([1.25 + 1.5j, 0.5j], 5, 2)
+    y = APyCFloatArray.from_complex([0.75 - 0.5j, 1.25], 5, 2)
+    with APyFloatAccumulatorContext(exp_bits=5, man_bits=acc_man_bits):
+        result = x @ y
+    assert result.is_identical(APyCFloat.from_complex(1.6875 + 1.125j, 5, acc_man_bits))
 
 
 @pytest.mark.parametrize("mode", list(QuantizationMode))
