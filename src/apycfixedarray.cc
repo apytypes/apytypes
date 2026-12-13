@@ -1657,6 +1657,9 @@ APyCFixedArray APyCFixedArray::operator/(const APyCFixed& rhs) const
 
 #endif
     // General case: This always works but is slower than the special cases.
+    if (_nitems == 0) {
+        return result;
+    }
     std::size_t src1_limbs = _itemsize / 2;
     std::size_t src2_limbs = rhs._data.size() / 2;
     std::size_t dst_limbs = result._itemsize / 2;
@@ -1679,6 +1682,9 @@ APyCFixedArray APyCFixedArray::operator/(const APyCFixed& rhs) const
     auto den_imm = num_imm + div_limbs;
     auto qte_imm = den_imm + 2 * src2_limbs;
 
+    const auto den_significant_limbs = complex_fixed_point_denominator(
+        std::begin(rhs._data), src2_limbs, den_imm, op2_abs, prod_imm
+    );
     for (std::size_t i = 0; i < result._nitems; i++) {
         complex_fixed_point_division(
             std::begin(_data) + i * _itemsize,               // src1
@@ -1694,7 +1700,8 @@ APyCFixedArray APyCFixedArray::operator/(const APyCFixed& rhs) const
             prod_imm,                                        // prod_imm
             den_imm,                                         // den_imm
             num_imm,                                         // num_imm
-            qte_imm                                          // qte_imm
+            qte_imm,                                         // qte_imm
+            den_significant_limbs
         );
     }
 
