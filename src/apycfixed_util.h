@@ -653,12 +653,45 @@ private:
     mutable ScratchVector<apy_limb_t, 16> prod_imm;
 };
 
+//! Store c^2 + d^2 in den_imm and return its significant limb count.
+template <typename RANDOM_ACCESS_ITERATOR_IN, typename RANDOM_ACCESS_ITERATOR_INOUT>
+static APY_INLINE std::size_t complex_fixed_point_denominator(
+    RANDOM_ACCESS_ITERATOR_IN src2,
+    std::size_t src2_limbs,
+    RANDOM_ACCESS_ITERATOR_INOUT den_imm,
+    RANDOM_ACCESS_ITERATOR_INOUT op2_abs,
+    RANDOM_ACCESS_ITERATOR_INOUT prod_imm
+)
+{
+    fixed_point_square(
+        src2,           // src (c)
+        den_imm,        // dst
+        src2_limbs,     // src_limbs
+        2 * src2_limbs, // dst_limbs
+        op2_abs,        // op_abs
+        prod_imm        // prod_abs
+    );
+    fixed_point_square(
+        src2 + src2_limbs, // src (d)
+        prod_imm,          // dst
+        src2_limbs,        // src_limbs
+        2 * src2_limbs,    // dst_limbs
+        op2_abs,           // op_abs
+        prod_imm           // prod_abs
+    );
+    apy_inplace_iterator_addition_same_length(
+        den_imm, den_imm + 2 * src2_limbs, prod_imm
+    );
+    return significant_limbs(den_imm, den_imm + 2 * src2_limbs);
+}
+
 //! Iterator-based multi-limb two's complement complex-valued fixed-point
 //! division. The scratch vector `prod_imm` must have space for
 //! at least `2 + 2 * src1_limbs + 2 * src2_limbs` limbs. The scratch vectors `op1_abs`
 //! and `op2_abs` must have space for at least `src1_limbs` and `src2_limbs`
 //! limbs, respectively. No overlap between `prod_imm` and `op[12]_abs` allowed. No
-//! overlap between `prod_imm` and `dst` allowed.
+//! overlap between `prod_imm` and `dst` allowed. If den_significant_limbs is nonzero,
+//! den_imm must already contain the denominator for src2.
 template <
     typename RANDOM_ACCESS_ITERATOR_IN1,
     typename RANDOM_ACCESS_ITERATOR_IN2,
@@ -678,38 +711,15 @@ static APY_INLINE void complex_fixed_point_division(
     RANDOM_ACCESS_ITERATOR_INOUT prod_imm,
     RANDOM_ACCESS_ITERATOR_INOUT den_imm,
     RANDOM_ACCESS_ITERATOR_INOUT num_imm,
-    RANDOM_ACCESS_ITERATOR_INOUT qte_imm
+    RANDOM_ACCESS_ITERATOR_INOUT qte_imm,
+    std::size_t den_significant_limbs = 0
 )
 {
-    //
-    //  a + bi        ac + bd       bc - ad
-    // --------  =  ----------- + ----------- i
-    //  c + di       c^2 + d^2     c^2 + d^2
-    //
-
-    /*
-     * Pre-compute the denominator: c^2 + d^2
-     */
-    fixed_point_square(
-        src2,           // src (c)
-        den_imm,        // dst
-        src2_limbs,     // src_limbs
-        2 * src2_limbs, // dst_limbs
-        op2_abs,        // op_abs
-        prod_imm        // prod_abs
-    );
-    fixed_point_square(
-        src2 + src2_limbs, // src (c)
-        prod_imm,          // dst
-        src2_limbs,        // src_limbs
-        2 * src2_limbs,    // dst_limbs
-        op2_abs,           // op_abs
-        prod_imm           // prod_abs
-    );
-    apy_inplace_iterator_addition_same_length(
-        den_imm, den_imm + 2 * src2_limbs, prod_imm
-    );
-    auto den_significant_limbs = significant_limbs(den_imm, den_imm + 2 * src2_limbs);
+    if (!den_significant_limbs) {
+        den_significant_limbs = complex_fixed_point_denominator(
+            src2, src2_limbs, den_imm, op2_abs, prod_imm
+        );
+    }
 
     /*                                          ac + bd
      * Compute the real part of the quotient: -----------
