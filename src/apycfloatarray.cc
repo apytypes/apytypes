@@ -1031,9 +1031,8 @@ APyCFloatArray APyCFloatArray::operator/(const APyCFloat& rhs) const
     const QuantizationMode& qntz = get_float_quantization_mode();
     APyCFloatArray res(_shape, res_exp_bits, res_man_bits, res_bias);
 
-    // Perform subtraction
     ComplexFloatingPointDivider<1, 0, 1> div(spec(), rhs.spec(), res.spec(), qntz);
-    div(&_data[0], &rhs._data[0], &res._data[0], res._nitems);
+    div(_data.data(), &rhs._data[0], res._data.data(), res._nitems);
     return res;
 }
 
