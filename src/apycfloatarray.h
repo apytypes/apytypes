@@ -59,6 +59,17 @@ public:
 
     explicit APyCFloatArray(const APyFloatArray& rhs);
 
+private:
+    APyCFloatArray(
+        const std::vector<std::size_t>& shape, APyFloatSpec spec, vector_type&& data
+    )
+        : APyArray(shape, 2, std::move(data))
+        , exp_bits(spec.exp_bits)
+        , man_bits(spec.man_bits)
+        , bias(spec.bias)
+    {
+    }
+
     /* ****************************************************************************** *
      * *                              CRTP methods                                  * *
      * ****************************************************************************** */
