@@ -6,6 +6,7 @@
 #include "apytypes_intrinsics.h"
 #include "apytypes_util.h"
 #include "array_utils.h"
+#include "float_sequence.h"
 #include "ieee754.h"
 #include "python_util.h"
 #include "simd_hints.h"
@@ -1320,85 +1321,6 @@ void APyFloatArray::python_unpickle(
     new (apyfloatarray) APyFloatArray(fp_res);
 }
 
-namespace {
-
-// The first branch establishes the rank and extents. Every sibling is checked
-// against that shape while its values are appended in row-major order.
-void append_float_sequence(
-    nb::handle sequence,
-    const APyFloatSpec& spec,
-    std::vector<APyFloatData>& data,
-    std::vector<std::size_t>& shape,
-    std::size_t depth,
-    bool infer_shape
-)
-{
-    auto ragged = [] {
-        return std::domain_error(
-            "APyFloatArray.from_float: inhomogeneous sequence shape"
-        );
-    };
-
-    if (infer_shape) {
-        shape.push_back(0);
-    } else if (depth == shape.size()) {
-        throw ragged();
-    }
-
-    if (Py_EnterRecursiveCall(" while traversing APyFloatArray input")) {
-        throw nb::python_error();
-    }
-    struct RecursionGuard {
-        ~RecursionGuard() { Py_LeaveRecursiveCall(); }
-    } guard;
-
-    const auto [exp_bits, man_bits, bias] = spec;
-    std::size_t count = 0;
-    for (nb::handle item : sequence) {
-        ++count;
-        APyFloatData value;
-        if (nb::isinstance<nb::float_>(item)) {
-            floating_point_from_double(PyFloat_AsDouble(item.ptr()), spec, value);
-        } else if (nb::isinstance<nb::int_>(item)) {
-            const auto num = nb::borrow<nb::int_>(item);
-            value = APyFloat::from_integer(num, exp_bits, man_bits, bias).get_data();
-        } else if (nb::isinstance<APyFixed>(item)) {
-            const auto& num = nb::cast<const APyFixed&>(item);
-            value = APyFloat::from_fixed(num, exp_bits, man_bits, bias).get_data();
-        } else if (nb::isinstance<APyFloat>(item)) {
-            const auto& num = nb::cast<const APyFloat&>(item);
-            value = num.cast(exp_bits, man_bits, bias, QuantizationMode::RND_CONV)
-                        .get_data();
-        } else if (is_iterable_and_exclude<nb::str, nb::set, nb::dict>(item)) {
-            append_float_sequence(
-                item, spec, data, shape, depth + 1, infer_shape && count == 1
-            );
-            continue;
-        } else {
-            throw nb::type_error(
-                fmt::format(
-                    "APyFloatArray.from_float: unexpected type when traversing "
-                    "iterable sequence: {}",
-                    nb::repr(item.type()).c_str()
-                )
-                    .c_str()
-            );
-        }
-        if (depth + 1 != shape.size()) {
-            throw ragged();
-        }
-        data.push_back(value);
-    }
-
-    if (infer_shape) {
-        shape[depth] = count;
-    } else if (shape[depth] != count) {
-        throw ragged();
-    }
-}
-
-} // namespace
-
 APyFloatArray APyFloatArray::from_numbers(
     const nb::typed<nb::iterable, nb::any>& number_seq,
     int exp_bits,
@@ -1420,7 +1342,15 @@ APyFloatArray APyFloatArray::from_numbers(
                               bias ? *bias : ieee_bias(exp_bits) };
     std::vector<std::size_t> shape;
     vector_type data;
-    append_float_sequence(number_seq, spec, data, shape, 0, true);
+    auto append_leaf = [&](nb::handle item) {
+        APyFloatData value;
+        if (!try_convert_real_leaf(item, spec, value)) {
+            return false;
+        }
+        data.push_back(value);
+        return true;
+    };
+    append_float_sequence(number_seq, append_leaf, shape, "APyFloatArray.from_float");
     return APyFloatArray(shape, spec, std::move(data));
 }
 

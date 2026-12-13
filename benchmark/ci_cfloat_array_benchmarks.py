@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 from apytypes import APyCFloat, APyCFloatArray
 
@@ -143,6 +144,15 @@ def test_cfloat_matrix_creation_200(benchmark) -> None:
     a = np.random.rand(200, 200)
 
     benchmark(APyCFloatArray.from_complex, a, 4, 7)
+
+
+@pytest.mark.parametrize("source", ["complex128", "nested_list"])
+@pytest.mark.parametrize(("exp_bits", "man_bits"), [(4, 7), (11, 52)])
+def test_cfloat_matrix_creation_complex(benchmark, source, exp_bits, man_bits) -> None:
+    rng = np.random.default_rng(42)
+    a = rng.random((200, 200)) - 0.5 + 1j * (rng.random((200, 200)) - 0.5)
+    values = a.tolist() if source == "nested_list" else a
+    benchmark(APyCFloatArray.from_complex, values, exp_bits, man_bits)
 
 
 def test_cfloat_matrix_to_numpy_20(benchmark) -> None:

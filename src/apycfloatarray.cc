@@ -6,6 +6,7 @@
 #include "apytypes_common.h"
 #include "apytypes_intrinsics.h"
 #include "apytypes_util.h"
+#include "float_sequence.h"
 #include "simd_hints.h"
 
 // Python object access through Nanobind
@@ -199,74 +200,43 @@ APyCFloatArray APyCFloatArray::from_numbers(
         return from_array(ndarray, exp_bits, man_bits, bias);
     }
 
-    APyCFloatArray result(
-        python_iterable_extract_shape<
-            false,
-            std::complex<double>,
-            nb::float_,
-            nb::int_,
-            APyFixed,
-            APyFloat,
-            APyCFixed,
-            APyCFloat>(number_seq, "APyCFloatArray.from_complex"),
-        exp_bits,
-        man_bits,
-        bias
-    );
-
-    const auto py_objs = python_iterable_walk<
-        std::complex<double>,
-        nb::float_,
-        nb::int_,
-        APyFixed,
-        APyFloat,
-        APyCFixed,
-        APyCFloat>(number_seq, "APyCFloatArray.from_complex");
-
-    for (std::size_t i = 0; i < result._nitems; i++) {
-        if (nb::isinstance<std::complex<double>>(py_objs[i])) {
-            std::complex<double> cplx = nb::cast<std::complex<double>>(py_objs[i]);
-            double re = cplx.real();
-            double im = cplx.imag();
-            auto&& fp_real = APyFloat::from_double(re, exp_bits, man_bits, result.bias);
-            auto&& fp_imag = APyFloat::from_double(im, exp_bits, man_bits, result.bias);
-            result._data[2 * i + 0] = fp_real.get_data();
-            result._data[2 * i + 1] = fp_imag.get_data();
-        } else if (nb::isinstance<nb::float_>(py_objs[i])) {
-            double val = static_cast<double>(nb::cast<nb::float_>(py_objs[i]));
-            auto&& fp = APyFloat::from_double(val, exp_bits, man_bits, result.bias);
-            result._data[2 * i] = fp.get_data();
-        } else if (nb::isinstance<nb::int_>(py_objs[i])) {
-            auto&& obj = nb::cast<nb::int_>(py_objs[i]);
-            auto&& fp = APyFloat::from_integer(obj, exp_bits, man_bits, result.bias);
-            result._data[2 * i] = fp.get_data();
-        } else if (nb::isinstance<APyFixed>(py_objs[i])) {
-            auto&& fx = nb::cast<APyFixed>(py_objs[i]);
-            auto&& fp = APyFloat::from_fixed(fx, exp_bits, man_bits, bias);
-            result._data[2 * i] = fp.get_data();
-        } else if (nb::isinstance<APyFloat>(py_objs[i])) {
-            auto&& obj = nb::cast<APyFloat>(py_objs[i]);
-            auto&& fp = obj.cast(exp_bits, man_bits, bias, QuantizationMode::RND_CONV);
-            result._data[2 * i] = fp.get_data();
-        } else if (nb::isinstance<APyCFixed>(py_objs[i])) {
-            auto&& cfx = nb::cast<APyCFixed>(py_objs[i]);
-            auto&& re = cfx.get_real();
-            auto&& im = cfx.get_imag();
-            auto&& fp_real = APyFloat::from_fixed(re, exp_bits, man_bits, result.bias);
-            auto&& fp_imag = APyFloat::from_fixed(im, exp_bits, man_bits, result.bias);
-            result._data[2 * i + 0] = fp_real.get_data();
-            result._data[2 * i + 1] = fp_imag.get_data();
-        } else if (nb::isinstance<APyCFloat>(py_objs[i])) {
-            auto&& obj = nb::cast<APyCFloat>(py_objs[i]);
-            auto&& cfp = obj.cast(exp_bits, man_bits, bias, QuantizationMode::RND_CONV);
-            result._data[2 * i + 0] = cfp.real();
-            result._data[2 * i + 1] = cfp.imag();
-        } else {
-            APYTYPES_UNREACHABLE();
+    const APyFloatSpec dst { std::uint8_t(exp_bits),
+                             std::uint8_t(man_bits),
+                             bias.value_or(ieee_bias(exp_bits)) };
+    vector_type data;
+    std::vector<std::size_t> shape;
+    auto append_leaf = [&](nb::handle item) {
+        APyFloatData re, im {};
+        if (PyComplex_Check(item.ptr())) {
+            const auto num = nb::cast<std::complex<double>>(item);
+            floating_point_from_double(num.real(), dst, re);
+            floating_point_from_double(num.imag(), dst, im);
+        } else if (!try_convert_real_leaf(item, dst, re)) {
+            if (nb::isinstance<APyCFixed>(item)) {
+                const auto& num = nb::cast<const APyCFixed&>(item);
+                re = APyFloat::from_fixed(num.get_real(), exp_bits, man_bits, dst.bias)
+                         .get_data();
+                im = APyFloat::from_fixed(num.get_imag(), exp_bits, man_bits, dst.bias)
+                         .get_data();
+            } else if (nb::isinstance<APyCFloat>(item)) {
+                const auto& num = nb::cast<const APyCFloat&>(item);
+                const auto fp = num.cast(
+                    exp_bits, man_bits, dst.bias, QuantizationMode::RND_CONV
+                );
+                re = fp.real();
+                im = fp.imag();
+            } else {
+                return false;
+            }
         }
-    }
-
-    return result;
+        data.push_back(re);
+        data.push_back(im);
+        return true;
+    };
+    append_float_sequence(
+        number_seq, append_leaf, shape, "APyCFloatArray.from_complex"
+    );
+    return APyCFloatArray(shape, dst, std::move(data));
 }
 
 APyCFloatArray APyCFloatArray::from_array(
@@ -296,98 +266,62 @@ APyCFloatArray APyCFloatArray::from_array(
     return result;
 }
 
+// Complex inputs fill both components (stride 1); real inputs fill only the
+// real components (stride 2), leaving the zero-initialized imaginary parts alone.
+template <std::size_t STRIDE, typename T>
+static void write_float_components(
+    const T* src, APyFloatData* dst, std::size_t count, const APyFloatSpec& format
+)
+{
+    if (format == APyFloatSpec { 11, 52, 1023 }) {
+        for (std::size_t i = 0; i < count; ++i) {
+            const double x = static_cast<double>(src[i]);
+            dst[STRIDE * i]
+                = { sign_of_double(x), exp_t(exp_of_double(x)), man_of_double(x) };
+        }
+    } else {
+        for (std::size_t i = 0; i < count; ++i) {
+            floating_point_from_double(
+                static_cast<double>(src[i]), format, dst[STRIDE * i]
+            );
+        }
+    }
+}
+
 void APyCFloatArray::_set_values_from_ndarray(const nb::ndarray<nb::c_contig>& ndarray)
 {
-    // Scalar casters
-    APyFloat re_caster(11, 52, 1023);
-    APyFloat im_caster(11, 52, 1023);
-
-#define CHECK_AND_SET_VALUES_FROM_COMPLEX_NPTYPE(__TYPE__)                             \
-    do {                                                                               \
-        if (ndarray.dtype() == nb::dtype<__TYPE__>()) {                                \
-            auto view = ndarray.view<__TYPE__, nb::ndim<1>>();                         \
-            for (std::size_t i = 0; i < ndarray.size(); i++) {                         \
-                double re = static_cast<std::complex<double>>(view.data()[i]).real();  \
-                double im = static_cast<std::complex<double>>(view.data()[i]).imag();  \
-                re_caster.set_data(                                                    \
-                    { sign_of_double(re),                                              \
-                      exp_t(exp_of_double(re)),                                        \
-                      man_of_double(re) }                                              \
-                );                                                                     \
-                im_caster.set_data(                                                    \
-                    { sign_of_double(im),                                              \
-                      exp_t(exp_of_double(im)),                                        \
-                      man_of_double(im) }                                              \
-                );                                                                     \
-                APyFloat re_fp = re_caster.cast_from_double(exp_bits, man_bits, bias); \
-                APyFloat im_fp = im_caster.cast_from_double(exp_bits, man_bits, bias); \
-                _data[2 * i + 0] = re_fp.get_data();                                   \
-                _data[2 * i + 1] = im_fp.get_data();                                   \
-            }                                                                          \
-            return; /* Conversion completed, exit `_set_values_from_ndarray()` */      \
-        }                                                                              \
-    } while (0)
-
-#define CHECK_AND_SET_VALUES_FROM_FLOATING_NPTYPE(__TYPE__)                            \
-    do {                                                                               \
-        if (ndarray.dtype() == nb::dtype<__TYPE__>()) {                                \
-            auto view = ndarray.view<__TYPE__, nb::ndim<1>>();                         \
-            for (std::size_t i = 0; i < ndarray.size(); i++) {                         \
-                double val = static_cast<double>(view.data()[i]);                      \
-                re_caster.set_data(                                                    \
-                    { sign_of_double(val),                                             \
-                      exp_t(exp_of_double(val)),                                       \
-                      man_of_double(val) }                                             \
-                );                                                                     \
-                APyFloat fp = re_caster.cast_from_double(exp_bits, man_bits, bias);    \
-                _data[2 * i + 0] = fp.get_data();                                      \
-                _data[2 * i + 1] = { 0, 0, 0 };                                        \
-            }                                                                          \
-            return; /* Conversion completed, exit `_set_values_from_ndarray()` */      \
-        }                                                                              \
-    } while (0)
-
-#define CHECK_AND_SET_VALUES_FROM_INT_NPTYPE(__TYPE__)                                 \
-    do {                                                                               \
-        if (ndarray.dtype() == nb::dtype<__TYPE__>()) {                                \
-            auto view = ndarray.view<__TYPE__, nb::ndim<1>>();                         \
-            for (std::size_t i = 0; i < ndarray.size(); i++) {                         \
-                /* TODO: This should probably not cast to `double`... */               \
-                double val = static_cast<double>(view.data()[i]);                      \
-                re_caster.set_data(                                                    \
-                    { sign_of_double(val),                                             \
-                      exp_t(exp_of_double(val)),                                       \
-                      man_of_double(val) }                                             \
-                );                                                                     \
-                APyFloat fp = re_caster.cast_from_double(exp_bits, man_bits, bias);    \
-                _data[2 * i + 0] = fp.get_data();                                      \
-                _data[2 * i + 1] = { 0, 0, 0 };                                        \
-            }                                                                          \
-            return; /* Conversion completed, exit `_set_values_from_ndarray()` */      \
-        }                                                                              \
-    } while (0)
-
-    CHECK_AND_SET_VALUES_FROM_COMPLEX_NPTYPE(std::complex<double>);
-    CHECK_AND_SET_VALUES_FROM_COMPLEX_NPTYPE(std::complex<float>);
-    CHECK_AND_SET_VALUES_FROM_FLOATING_NPTYPE(double);
-    CHECK_AND_SET_VALUES_FROM_FLOATING_NPTYPE(float);
-    CHECK_AND_SET_VALUES_FROM_INT_NPTYPE(std::int64_t);
-    CHECK_AND_SET_VALUES_FROM_INT_NPTYPE(std::int32_t);
-    CHECK_AND_SET_VALUES_FROM_INT_NPTYPE(std::int16_t);
-    CHECK_AND_SET_VALUES_FROM_INT_NPTYPE(std::int8_t);
-    CHECK_AND_SET_VALUES_FROM_INT_NPTYPE(std::uint64_t);
-    CHECK_AND_SET_VALUES_FROM_INT_NPTYPE(std::uint32_t);
-    CHECK_AND_SET_VALUES_FROM_INT_NPTYPE(std::uint16_t);
-    CHECK_AND_SET_VALUES_FROM_INT_NPTYPE(std::uint8_t);
-
-#undef CHECK_AND_SET_VALUES_FROM_COMPLEX_NPTYPE
-#undef CHECK_AND_SET_VALUES_FROM_FLOATING_NPTYPE
-#undef CHECK_AND_SET_VALUES_FROM_INT_NPTYPE
-
-    // None of the `CHECK_AND_SET_VALUES_FROM_*_NPTYPE` succeeded. Unsupported type,
-    // throw an error. If possible, it would be nice to show a string representation of
-    // the `dtype`. Seems hard to achieve with nanobind, but please fix this if you
-    // find out how this can be achieved.
+    const auto dst = spec();
+    const auto dtype = ndarray.dtype();
+    auto convert_real = [&](auto sample) {
+        using T = decltype(sample);
+        if (dtype != nb::dtype<T>()) {
+            return false;
+        }
+        write_float_components<2>(
+            static_cast<const T*>(ndarray.data()), _data.data(), _nitems, dst
+        );
+        return true;
+    };
+    // Both layouts store contiguous real/imaginary pairs in the same order.
+    if (dtype == nb::dtype<std::complex<double>>()) {
+        write_float_components<1>(
+            static_cast<const double*>(ndarray.data()), _data.data(), _data.size(), dst
+        );
+        return;
+    }
+    if (dtype == nb::dtype<std::complex<float>>()) {
+        write_float_components<1>(
+            static_cast<const float*>(ndarray.data()), _data.data(), _data.size(), dst
+        );
+        return;
+    }
+    if (convert_real(double {}) || convert_real(float {})
+        || convert_real(std::int64_t {}) || convert_real(std::int32_t {})
+        || convert_real(std::int16_t {}) || convert_real(std::int8_t {})
+        || convert_real(std::uint64_t {}) || convert_real(std::uint32_t {})
+        || convert_real(std::uint16_t {}) || convert_real(std::uint8_t {})) {
+        return;
+    }
     throw nb::type_error(
         "APyCFloatArray.from_array: unsupported `dtype`, expecting complex or float "
         "or integer"
