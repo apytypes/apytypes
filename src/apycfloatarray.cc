@@ -832,17 +832,39 @@ void APyCFloatArray::python_unpickle(
 //! Return complex conjugate
 APyCFloatArray APyCFloatArray::conj() const
 {
-    APyCFloatArray res = *this;
-    VECTORIZE_LOOP
-    for (std::size_t i = 0; i < _nitems; i++) {
-        res._data[2 * i + 1].sign ^= true;
+    vector_type data;
+    data.reserve(_data.size());
+    // Conjugate each block while its freshly copied cache lines are still hot.
+    constexpr std::size_t block_size = 512; // 256 interleaved complex values
+    while (data.size() < _data.size()) {
+        const auto first = data.size();
+        const auto count = std::min(block_size, _data.size() - first);
+        const auto begin = _data.begin() + first;
+        data.insert(data.end(), begin, begin + count);
+        VECTORIZE_LOOP
+        for (std::size_t i = first + 1; i < first + count; i += 2) {
+            data[i].sign ^= true;
+        }
     }
-    return res;
+    return APyCFloatArray(_shape, spec(), std::move(data));
 }
 
 //! Return hermitian transpose
 APyCFloatArray APyCFloatArray::hermitian_transpose() const
 {
+    if (_ndim < 2) {
+        return conj();
+    }
+    if (_ndim == 2) {
+        auto res = create_array({ _shape[1], _shape[0] });
+        transpose_2d_into(res, [](const APyFloatData* src, APyFloatData* dst) {
+            dst[0] = src[0];
+            dst[1] = src[1];
+            dst[1].sign ^= true;
+        });
+        return res;
+    }
+
     APyCFloatArray res = transpose(std::nullopt);
     VECTORIZE_LOOP
     for (std::size_t i = 0; i < _nitems; i++) {
@@ -1568,15 +1590,12 @@ APyCFloat APyCFloatArray::checked_inner_product(const APyCFloatArray& rhs) const
         = ComplexFloatingPointInnerProduct(spec(), rhs.spec(), result.spec(), qntz);
 
     // dst = A x b
-    APyFloatData sum[2] = {};
     inner_product(
-        &_data[0],     // src1, a: [1 x N]
-        &rhs._data[0], // src2, b: [N x 1]
-        sum,           // dst
-        _shape[0]      // N
+        _data.data(),     // src1, a: [1 x N]
+        rhs._data.data(), // src2, b: [N x 1]
+        result._data,     // dst
+        _shape[0]         // N
     );
-    result._data[0] = sum[0];
-    result._data[1] = sum[1];
     return result;
 }
 

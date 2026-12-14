@@ -489,16 +489,26 @@ struct ComplexFloatingPointInnerProduct {
         }
         if (is_short_mul) {
             mul_short = MUL_F_SHORT(src1_spec, src2_spec, dst_spec, qntz);
-            dispatch_quantization_mode(qntz, [&](auto mode) {
-                constexpr auto Q = decltype(mode)::value;
-                f = is_short_add ? &F::inner_product<true, true, Q>
-                                 : &F::inner_product<true, false, Q>;
-            });
         } else {
             mul_general = MUL_F_GENERAL(src1_spec, src2_spec, dst_spec, qntz);
-            f = is_short_add ? &F::inner_product<false, true>
-                             : &F::inner_product<false, false>;
         }
+
+        if (!is_short_mul && !is_short_add) {
+            f = &F::inner_product<false, false>;
+            return;
+        }
+        dispatch_quantization_mode(qntz, [&](auto mode) {
+            constexpr auto Q = decltype(mode)::value;
+            if (!is_short_mul) {
+                f = &F::inner_product<false, true, Q>;
+            } else if (mul_short.needs_widening_support()) {
+                f = is_short_add ? &F::short_inner_product<Q, true>
+                                 : &F::inner_product<true, false, Q, true>;
+            } else {
+                f = is_short_add ? &F::short_inner_product<Q, false>
+                                 : &F::inner_product<true, false, Q>;
+            }
+        });
     }
 
     void operator()(
@@ -514,10 +524,29 @@ struct ComplexFloatingPointInnerProduct {
     }
 
 private:
+    // Keep the four short multiplies and the rounded sums in one loop. Otherwise
+    // sharing multiply specializations with elementwise kernels can prevent inlining.
+    template <QuantizationMode Q, bool ALLOW_WIDENING>
+#if __has_cpp_attribute(gnu::flatten) && !defined(_APY_PROFILING)
+    [[gnu::flatten]]
+#endif
+    void short_inner_product(
+        const APyFloatData* src1,
+        const APyFloatData* src2,
+        APyFloatData* dst,
+        std::size_t N,
+        std::size_t M,
+        std::size_t DST_STEP
+    ) const
+    {
+        inner_product<true, true, Q, ALLOW_WIDENING>(src1, src2, dst, N, M, DST_STEP);
+    }
+
     template <
         bool SHORT_MUL,
         bool SHORT_ADD,
-        QuantizationMode Q = QuantizationMode::RND_CONV>
+        QuantizationMode Q = QuantizationMode::RND_CONV,
+        bool ALLOW_WIDENING = false>
     void inner_product(
         const APyFloatData* src1,
         const APyFloatData* src2,
@@ -539,10 +568,10 @@ private:
             for (std::size_t n = 0; n < N; n++) {
                 auto lhs = A_it + 2 * n;
                 auto rhs = src2 + 2 * n;
-                complex_product<SHORT_MUL, SHORT_ADD, Q>(
-                    lhs + 0, lhs + 1, rhs + 0, rhs + 1, &prod_re, &prod_im
+                complex_product<SHORT_MUL, SHORT_ADD, Q, ALLOW_WIDENING>(
+                    lhs, rhs, &prod_re, &prod_im
                 );
-                complex_sum<SHORT_ADD>(
+                complex_sum<SHORT_ADD, Q>(
                     &prod_re, &prod_im, &sum_re, &sum_im, &sum_re, &sum_im
                 );
             }
@@ -551,12 +580,10 @@ private:
         }
     }
 
-    template <bool SHORT_MUL, bool SHORT_ADD, QuantizationMode Q>
+    template <bool SHORT_MUL, bool SHORT_ADD, QuantizationMode Q, bool ALLOW_WIDENING>
     void complex_product(
-        const APyFloatData* x_re,
-        const APyFloatData* x_im,
-        const APyFloatData* y_re,
-        const APyFloatData* y_im,
+        const APyFloatData* x,
+        const APyFloatData* y,
         APyFloatData* z_re,
         APyFloatData* z_im
     ) const
@@ -564,28 +591,28 @@ private:
         // Perform partial products: a*c, a*d, b*c, b*d
         APyFloatData ac, ad, bc, bd;
         if constexpr (SHORT_MUL) {
-            mul_short.multiply_rounded<Q, true>(x_re, y_re, &ac);
-            mul_short.multiply_rounded<Q, true>(x_re, y_im, &ad);
-            mul_short.multiply_rounded<Q, true>(x_im, y_re, &bc);
-            mul_short.multiply_rounded<Q, true>(x_im, y_im, &bd);
+            mul_short.multiply_rounded<Q, ALLOW_WIDENING>(x, y, &ac);
+            mul_short.multiply_rounded<Q, ALLOW_WIDENING>(x, y + 1, &ad);
+            mul_short.multiply_rounded<Q, ALLOW_WIDENING>(x + 1, y, &bc);
+            mul_short.multiply_rounded<Q, ALLOW_WIDENING>(x + 1, y + 1, &bd);
         } else {
-            mul_general(x_re, y_re, &ac);
-            mul_general(x_re, y_im, &ad);
-            mul_general(x_im, y_re, &bc);
-            mul_general(x_im, y_im, &bd);
+            mul_general(x, y, &ac);
+            mul_general(x, y + 1, &ad);
+            mul_general(x + 1, y, &bc);
+            mul_general(x + 1, y + 1, &bd);
         }
 
         // Perform additions: ac - bd, ad + bc
         if constexpr (SHORT_ADD) {
-            sub_same_wl(&ac, &bd, z_re);
-            add_same_wl(&ad, &bc, z_im);
+            sub_same_wl.add_rounded<Q>(&ac, &bd, z_re);
+            add_same_wl.add_rounded<Q>(&ad, &bc, z_im);
         } else {
             sub_general(&ac, &bd, z_re);
             add_general(&ad, &bc, z_im);
         }
     }
 
-    template <bool SHORT_ADD>
+    template <bool SHORT_ADD, QuantizationMode Q>
     void complex_sum(
         const APyFloatData* x_re,
         const APyFloatData* x_im,
@@ -597,8 +624,8 @@ private:
     {
 
         if constexpr (SHORT_ADD) {
-            add_same_wl(x_re, y_re, z_re);
-            add_same_wl(x_im, y_im, z_im);
+            add_same_wl.add_rounded<Q>(x_re, y_re, z_re);
+            add_same_wl.add_rounded<Q>(x_im, y_im, z_im);
         } else {
             add_general(x_re, y_re, z_re);
             add_general(x_im, y_im, z_im);
