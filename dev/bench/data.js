@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797243585046,
+  "lastUpdate": 1797279600541,
   "repoUrl": "https://github.com/apytypes/apytypes",
   "entries": {
     "APyTypes Fixed-Point Array Benchmarks": [
@@ -172890,6 +172890,408 @@ window.BENCHMARK_DATA = {
             "unit": "iter/sec",
             "range": "stddev: 0.0000022113697595026317",
             "extra": "mean: 33.80351822746728 usec\nrounds: 29049"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "oscar.gustafsson@gmail.com",
+            "name": "Oscar Gustafsson",
+            "username": "oscargus"
+          },
+          "committer": {
+            "email": "oscar.gustafsson@gmail.com",
+            "name": "Oscar Gustafsson",
+            "username": "oscargus"
+          },
+          "distinct": true,
+          "id": "669a888f604f8b8ad34e9012007569da0f6b44b5",
+          "message": "Configure codecov reporting",
+          "timestamp": "2026-12-14T21:08:34+01:00",
+          "tree_id": "db73364763ea820677c1097d4d90ca9deb56dfdb",
+          "url": "https://github.com/apytypes/apytypes/commit/669a888f604f8b8ad34e9012007569da0f6b44b5"
+        },
+        "date": 1797279599050,
+        "tool": "pytest",
+        "benches": [
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_matrix_multiplication_20",
+            "value": 281492.30227633443,
+            "unit": "iter/sec",
+            "range": "stddev: 8.181977840933668e-7",
+            "extra": "mean: 3.552495012877202 usec\nrounds: 150083"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_matrix_multiplication_medium_20",
+            "value": 117558.35828194574,
+            "unit": "iter/sec",
+            "range": "stddev: 8.423965516473567e-7",
+            "extra": "mean: 8.506413449579254 usec\nrounds: 112524"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_matrix_addition_20",
+            "value": 2422004.987632429,
+            "unit": "iter/sec",
+            "range": "stddev: 6.057620646763169e-8",
+            "extra": "mean: 412.8810655247763 nsec\nrounds: 185186"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_matrix_addition_200",
+            "value": 59114.556396966145,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0000018790034093278836",
+            "extra": "mean: 16.91630726761779 usec\nrounds: 43646"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_matrix_addition_long_200",
+            "value": 8223.12047307926,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000007281512708938343",
+            "extra": "mean: 121.60833630904308 usec\nrounds: 1680"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_matrix_addition_different_wl_long_200",
+            "value": 684.7659642638004,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00007075210270316245",
+            "extra": "mean: 1.4603529558819581 msec\nrounds: 680"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_matrix_addition_20_different_wl",
+            "value": 2437502.1615183856,
+            "unit": "iter/sec",
+            "range": "stddev: 5.277237919442566e-8",
+            "extra": "mean: 410.256046450877 nsec\nrounds: 187618"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_matrix_addition_200_different_wl",
+            "value": 59921.537977662956,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0000018310039632869458",
+            "extra": "mean: 16.688490211529142 usec\nrounds: 32641"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_matrix_elementwise_multiplication_20",
+            "value": 2298616.4010140323,
+            "unit": "iter/sec",
+            "range": "stddev: 5.228092112026795e-8",
+            "extra": "mean: 435.04431603239715 nsec\nrounds: 194591"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_matrix_elementwise_multiplication_200",
+            "value": 58321.98087154232,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000002055447982241698",
+            "extra": "mean: 17.14619402592927 usec\nrounds: 41144"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_matrix_elementwise_division_20",
+            "value": 532701.585010629,
+            "unit": "iter/sec",
+            "range": "stddev: 3.0394698357887267e-7",
+            "extra": "mean: 1.877223624142299 usec\nrounds: 53894"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_matrix_elementwise_division_200",
+            "value": 6264.668341848243,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000004313193703028718",
+            "extra": "mean: 159.62536968157735 usec\nrounds: 6346"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_matrix_elementwise_division_medium_20",
+            "value": 468393.47517653124,
+            "unit": "iter/sec",
+            "range": "stddev: 2.6685987884641406e-7",
+            "extra": "mean: 2.1349571524733846 usec\nrounds: 155715"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_matrix_elementwise_division_medium_200",
+            "value": 2464.3411189894423,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000010070474654986451",
+            "extra": "mean: 405.7879780904976 usec\nrounds: 2419"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_matrix_elementwise_division_long_20",
+            "value": 23914.508695505334,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0000028609442343742308",
+            "extra": "mean: 41.815619661379344 usec\nrounds: 23508"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_matrix_elementwise_multiplication_medium_20",
+            "value": 1285009.4740263612,
+            "unit": "iter/sec",
+            "range": "stddev: 9.582005206690911e-8",
+            "extra": "mean: 778.2043791993751 nsec\nrounds: 128288"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_matrix_elementwise_multiplication_medium_200",
+            "value": 20637.973369221225,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000003583443506765383",
+            "extra": "mean: 48.454370112298236 usec\nrounds: 19821"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_matrix_negation_20",
+            "value": 3194706.2544974126,
+            "unit": "iter/sec",
+            "range": "stddev: 4.2346890391268454e-8",
+            "extra": "mean: 313.0178239680814 nsec\nrounds: 187266"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_matrix_negation_200",
+            "value": 81819.51572574044,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0000016253777455413536",
+            "extra": "mean: 12.222022962736746 usec\nrounds: 74991"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_matrix_negation_20_long",
+            "value": 847044.9251678447,
+            "unit": "iter/sec",
+            "range": "stddev: 1.764373541740025e-7",
+            "extra": "mean: 1.1805749261786167 usec\nrounds: 76191"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_matrix_negation_200_long",
+            "value": 8540.71871099832,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000009943030684354386",
+            "extra": "mean: 117.08616497488073 usec\nrounds: 7389"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_matrix_abs_20",
+            "value": 3335731.9408042803,
+            "unit": "iter/sec",
+            "range": "stddev: 3.9296661185596505e-8",
+            "extra": "mean: 299.78428055549614 nsec\nrounds: 199204"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_matrix_abs_200",
+            "value": 80780.98264403101,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0000016238442416427264",
+            "extra": "mean: 12.37915122184876 usec\nrounds: 73336"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_scalar_matrix_addition_20",
+            "value": 2551635.551935444,
+            "unit": "iter/sec",
+            "range": "stddev: 5.1147652638970994e-8",
+            "extra": "mean: 391.90549733542036 nsec\nrounds: 197668"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_scalar_matrix_addition_200",
+            "value": 80370.11348224404,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0000016522987927966285",
+            "extra": "mean: 12.442436083170733 usec\nrounds: 62151"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_scalar_matrix_multiplication_20",
+            "value": 2351112.8209278425,
+            "unit": "iter/sec",
+            "range": "stddev: 5.935801822292194e-8",
+            "extra": "mean: 425.3305035380481 nsec\nrounds: 197629"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_scalar_matrix_multiplication_200",
+            "value": 76274.10198792283,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0000016282431395549847",
+            "extra": "mean: 13.110609944097922 usec\nrounds: 58507"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_scalar_matrix_multiplication_medium_20",
+            "value": 1524840.7669896488,
+            "unit": "iter/sec",
+            "range": "stddev: 7.589991259308355e-8",
+            "extra": "mean: 655.8061809786257 nsec\nrounds: 150785"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_scalar_matrix_multiplication_medium_200",
+            "value": 27971.807464473848,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0000026381115746119293",
+            "extra": "mean: 35.750281824657556 usec\nrounds: 24973"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_matrix_creation_20",
+            "value": 444624.85847676004,
+            "unit": "iter/sec",
+            "range": "stddev: 2.9857421713919235e-7",
+            "extra": "mean: 2.249087024566956 usec\nrounds: 149881"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_matrix_creation_200",
+            "value": 6410.637491025699,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000006174217979279312",
+            "extra": "mean: 155.99072656969102 usec\nrounds: 6466"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_numeric_construction[list-20]",
+            "value": 1179.7012163894601,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000035364681902874785",
+            "extra": "mean: 847.6722632028426 usec\nrounds: 1193"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_numeric_construction[list-100]",
+            "value": 710.5929120150612,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00008778221249611824",
+            "extra": "mean: 1.4072755062589264 msec\nrounds: 719"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_numeric_construction[ndarray-100]",
+            "value": 1846.0717210604073,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000025481014683224484",
+            "extra": "mean: 541.6907634691393 usec\nrounds: 1856"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_integer_construction[list]",
+            "value": 882.7728702948352,
+            "unit": "iter/sec",
+            "range": "stddev: 0.00006477640043259215",
+            "extra": "mean: 1.1327942142875465 msec\nrounds: 868"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_integer_construction[ndarray]",
+            "value": 68336.69801181488,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0000018813459983320808",
+            "extra": "mean: 14.633425803323243 usec\nrounds: 58473"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_matrix_to_numpy_20",
+            "value": 444948.5996849059,
+            "unit": "iter/sec",
+            "range": "stddev: 3.128801207674367e-7",
+            "extra": "mean: 2.2474506059984423 usec\nrounds: 150558"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_matrix_to_numpy_200",
+            "value": 7153.886519232128,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000010341477698345087",
+            "extra": "mean: 139.7841575081815 usec\nrounds: 7206"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_vector_sum_20",
+            "value": 170957.7035010632,
+            "unit": "iter/sec",
+            "range": "stddev: 7.590891912142028e-7",
+            "extra": "mean: 5.84940005346867 usec\nrounds: 119689"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_vector_max_20",
+            "value": 211451.43268904896,
+            "unit": "iter/sec",
+            "range": "stddev: 6.753232743577609e-7",
+            "extra": "mean: 4.729218370776213 usec\nrounds: 164990"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_convolve_20",
+            "value": 1472419.3660888,
+            "unit": "iter/sec",
+            "range": "stddev: 7.001758106165352e-8",
+            "extra": "mean: 679.1543381124553 nsec\nrounds: 146135"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_convolve_200",
+            "value": 83826.71755107821,
+            "unit": "iter/sec",
+            "range": "stddev: 9.388230203001186e-7",
+            "extra": "mean: 11.929370840396668 usec\nrounds: 70289"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_convolve_medium_20",
+            "value": 1236424.6461846386,
+            "unit": "iter/sec",
+            "range": "stddev: 8.733514156736616e-8",
+            "extra": "mean: 808.7836190307286 nsec\nrounds: 123381"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_convolve_long_20",
+            "value": 137487.52291076817,
+            "unit": "iter/sec",
+            "range": "stddev: 9.090432124372696e-7",
+            "extra": "mean: 7.273387277833332 usec\nrounds: 102797"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_scalar_matrix_division_20",
+            "value": 675166.9499491361,
+            "unit": "iter/sec",
+            "range": "stddev: 1.2017632530898816e-7",
+            "extra": "mean: 1.4811151524453845 usec\nrounds: 67857"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_scalar_matrix_division_200",
+            "value": 8590.149256465338,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000003355912854447799",
+            "extra": "mean: 116.41241265363979 usec\nrounds: 8598"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_scalar_matrix_division_medium_20",
+            "value": 486197.09304804984,
+            "unit": "iter/sec",
+            "range": "stddev: 2.4905262398157345e-7",
+            "extra": "mean: 2.056779059970998 usec\nrounds: 163346"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_scalar_matrix_division_medium_200",
+            "value": 3401.768990609537,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000010341998530344011",
+            "extra": "mean: 293.9646997666404 usec\nrounds: 3424"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_scalar_matrix_division_long_20",
+            "value": 31232.325209806146,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0000016448168506234138",
+            "extra": "mean: 32.018109227616065 usec\nrounds: 31027"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_scalar_matrix_reversed_division_20",
+            "value": 496201.1528851209,
+            "unit": "iter/sec",
+            "range": "stddev: 2.342514768722553e-7",
+            "extra": "mean: 2.015311722243252 usec\nrounds: 165810"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_scalar_matrix_reversed_division_200",
+            "value": 6317.771387678905,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000004389812245099128",
+            "extra": "mean: 158.28366343711457 usec\nrounds: 6296"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_scalar_matrix_reversed_division_medium_20",
+            "value": 527842.7299414518,
+            "unit": "iter/sec",
+            "range": "stddev: 2.278541125134848e-7",
+            "extra": "mean: 1.8945036907317447 usec\nrounds: 175439"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_scalar_matrix_reversed_division_medium_200",
+            "value": 3908.7692698005067,
+            "unit": "iter/sec",
+            "range": "stddev: 0.000006842187706845145",
+            "extra": "mean: 255.83500354602344 usec\nrounds: 3948"
+          },
+          {
+            "name": "benchmark/ci_fixed_array_benchmarks.py::test_fixed_scalar_matrix_reversed_division_long_20",
+            "value": 30435.057807865876,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0000022769129732956095",
+            "extra": "mean: 32.856845757051666 usec\nrounds: 29849"
           }
         ]
       }
