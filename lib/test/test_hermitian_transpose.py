@@ -1,6 +1,6 @@
 import pytest
 
-from apytypes import fp, fx
+from apytypes import APyCFixedArray, fp, fx
 
 
 @pytest.mark.parametrize("int_bits", [10, 32, 40, 64])
@@ -97,6 +97,30 @@ def test_fixedarray_hermitian_transpose(
     assert np.all(dat == ref.H)
     assert np.all(dat.hermitian_transpose() == ref)
     assert np.all(ref.hermitian_transpose() == dat)
+
+
+@pytest.mark.parametrize("bits", [16, 64, 65, 128])
+def test_fixedarray_hermitian_transpose_rectangular(bits: int):
+    rows, cols = 19, 33
+    minimum = -(1 << (bits - 1))
+    values = [
+        [(minimum + y * cols + x, minimum if x == y else x - y) for x in range(cols)]
+        for y in range(rows)
+    ]
+    a = APyCFixedArray(values, bits=bits, int_bits=3)
+    expected = APyCFixedArray(
+        [[(re, -im) for re, im in col] for col in zip(*values, strict=True)],
+        bits=bits + 1,
+        int_bits=4,
+    )
+    assert a.H.is_identical(expected)
+
+
+@pytest.mark.parametrize("shape", [(), (5,), (0,), (0, 3), (3, 0), (2, 1, 3)])
+def test_fixedarray_hermitian_transpose_shape(shape: tuple[int, ...]):
+    a = APyCFixedArray.zeros(shape, bits=64, int_bits=3)
+    expected = APyCFixedArray.zeros(shape[::-1], bits=65, int_bits=4)
+    assert a.hermitian_transpose().is_identical(expected)
 
 
 @pytest.mark.parametrize("exp_bits", [3, 10])
