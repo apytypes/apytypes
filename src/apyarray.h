@@ -1209,6 +1209,34 @@ public:
     //! Python exported `ravel` method
     ARRAY_TYPE ravel() const { return flatten(); }
 
+protected:
+    //! Transpose in tiles so source and destination rows stay in cache together.
+    template <class Transform>
+    void transpose_2d_into(ARRAY_TYPE& result, Transform transform) const
+    {
+        const auto rows = _shape[0];
+        const auto cols = _shape[1];
+        if (!_nitems) {
+            return;
+        }
+        constexpr std::size_t tile = 16;
+        for (std::size_t row = 0; row < rows; row += tile) {
+            for (std::size_t col = 0; col < cols; col += tile) {
+                const auto row_end = std::min(row + tile, rows);
+                const auto col_end = std::min(col + tile, cols);
+                for (auto y = row; y < row_end; ++y) {
+                    for (auto x = col; x < col_end; ++x) {
+                        transform(
+                            _data.data() + (y * cols + x) * _itemsize,
+                            result._data.data() + (x * rows + y) * result._itemsize
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+public:
     //! Python exported `transpose` method.
     ARRAY_TYPE transpose(std::optional<PyShapeTuple_t> axes = std::nullopt) const
     {

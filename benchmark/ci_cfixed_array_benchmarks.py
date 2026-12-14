@@ -1,7 +1,36 @@
+import operator
+
 import numpy as np
 import pytest
 
 from apytypes import APyCFixed, APyCFixedArray, APyFixed, APyFixedArray
+
+
+@pytest.fixture
+def complex_vector():
+    rng = np.random.default_rng(42)
+    return rng.uniform(-1, 1, 65536) + 1j * rng.uniform(-1, 1, 65536)
+
+
+@pytest.mark.parametrize("bits", [63, 64])
+@pytest.mark.parametrize(("op", "offset"), [(operator.eq, 0), (operator.ne, 0.25j)])
+def test_cfixed_array_same_format_compare(benchmark, complex_vector, bits, op, offset):
+    a = APyCFixedArray.from_complex(complex_vector, int_bits=3, bits=bits)
+    b = APyCFixedArray.from_complex(complex_vector + offset, int_bits=3, bits=bits)
+    benchmark(op, a, b)
+
+
+@pytest.mark.parametrize("op", [operator.add, operator.sub])
+def test_cfixed_array_widening_arithmetic(benchmark, complex_vector, op):
+    a = APyCFixedArray.from_complex(complex_vector, int_bits=4, bits=192)
+    b = APyCFixedArray.from_complex(complex_vector, int_bits=7, bits=97)
+    benchmark(op, a, b)
+
+
+def test_cfixed_array_wide_real_division(benchmark, complex_vector):
+    a = APyCFixedArray.from_complex(complex_vector, int_bits=4, bits=192)
+    b = APyFixedArray.from_float(complex_vector.real, int_bits=5, bits=97)
+    benchmark(operator.truediv, a, b)
 
 
 def test_cfixed_matrix_multiplication_20(benchmark) -> None:

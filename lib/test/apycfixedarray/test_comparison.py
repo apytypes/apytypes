@@ -1,6 +1,33 @@
 import pytest
 
-from apytypes import APyCFixedArray
+from apytypes import APyCFixed, APyCFixedArray
+
+
+@pytest.mark.parametrize("bits", [63, 64, 129])
+def test_compare_same_format(bits: int):
+    pytest.importorskip("numpy")
+    high = 1 << (bits - 1)
+    a = APyCFixedArray([(high, 0), (0, high), (-1, -1), (0, 0)], bits=bits, int_bits=3)
+    b = APyCFixedArray([(0, 0), (0, 0), (-1, -1), (0, 1)], bits=bits, int_bits=3)
+    assert (a == b).tolist() == [False, False, True, False]
+    assert (a != b).tolist() == [True, True, False, True]
+
+
+@pytest.mark.parametrize("bits", [16, 64, 129])
+@pytest.mark.parametrize("extra_frac_bits", [0, 1])
+def test_compare_scalar(bits: int, extra_frac_bits: int):
+    pytest.importorskip("numpy")
+    high = -(1 << (bits - 1))
+    a = APyCFixedArray(
+        [(high, -1), (0, -1), (high, -2), (high, -1)], bits=bits, int_bits=3
+    ).reshape((2, 2))
+    scalar = APyCFixed(
+        (high << extra_frac_bits, -1 << extra_frac_bits),
+        bits=bits + extra_frac_bits,
+        int_bits=3,
+    )
+    assert (a == scalar).tolist() == [[True, False], [False, True]]
+    assert (a != scalar).tolist() == [[False, True], [True, False]]
 
 
 @pytest.mark.parametrize("a_int_bits", [10, 15])

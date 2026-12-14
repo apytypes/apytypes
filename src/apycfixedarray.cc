@@ -237,33 +237,42 @@ inline APyCFixedArray APyCFixedArray::_apycfixedarray_base_add_sub(
         return result; // early exit
     }
 
-    // Most general case: Works in any situation, but is slowest
-    APyCFixedArray imm(_shape, res_bits, res_int_bits);
-    _cast_no_quantize_no_overflow(
-        std::begin(_data),          // src
-        std::begin(result._data),   // dst
-        _itemsize / 2,              // src_limbs
-        result._itemsize / 2,       // dst_limbs
-        2 * _nitems,                // n_items
-        res_frac_bits - frac_bits() // left_shift_amount
-    );
-    _cast_no_quantize_no_overflow(
-        std::begin(rhs._data),          // src
-        std::begin(imm._data),          // dst
-        rhs._itemsize / 2,              // src_limbs
-        imm._itemsize / 2,              // dst_limbs
-        2 * rhs._nitems,                // n_items
-        res_frac_bits - rhs.frac_bits() // left_shift_amount
+    // Widen in blocks so the aligned RHS and the result stay hot for the carry loop.
+    const std::size_t lhs_limbs = _itemsize / 2;
+    const std::size_t rhs_limbs = rhs._itemsize / 2;
+    const std::size_t dst_limbs = result._itemsize / 2;
+    const std::size_t components = 2 * _nitems;
+    constexpr std::size_t scratch_bytes = 16 * 1024;
+    const std::size_t block_size
+        = std::max<std::size_t>(1, scratch_bytes / sizeof(apy_limb_t) / dst_limbs);
+    ScratchVector<apy_limb_t, 16> aligned_rhs(
+        std::min(block_size, components) * dst_limbs
     );
 
-    // Perform ripple-carry operation for each element
-    for (std::size_t i = 0; i < result._data.size(); i += result._itemsize / 2) {
-        ripple_carry_op {}(
-            result._data.data() + i, // dst
-            result._data.data() + i, // src1
-            imm._data.data() + i,    // src2
-            result._itemsize / 2     // limb vector length
+    for (std::size_t first = 0; first < components; first += block_size) {
+        const auto count = std::min(block_size, components - first);
+        auto dst = result._data.data() + first * dst_limbs;
+        _cast_no_quantize_no_overflow(
+            _data.data() + first * lhs_limbs,
+            dst,
+            lhs_limbs,
+            dst_limbs,
+            count,
+            res_frac_bits - frac_bits()
         );
+        _cast_no_quantize_no_overflow(
+            rhs._data.data() + first * rhs_limbs,
+            aligned_rhs.data(),
+            rhs_limbs,
+            dst_limbs,
+            count,
+            res_frac_bits - rhs.frac_bits()
+        );
+        for (std::size_t offset = 0; offset < count * dst_limbs; offset += dst_limbs) {
+            ripple_carry_op {}(
+                dst + offset, dst + offset, aligned_rhs.data() + offset, dst_limbs
+            );
+        }
     }
     return result;
 }
@@ -1023,46 +1032,34 @@ APyCFixedArray APyCFixedArray::operator/(const APyFixedArray& rhs) const
     }
 #endif
 
-    // TODO: Do not rely on APyFixed for division, but implement a more efficient
-    // limb-wise division algorithm that directly produces the correctly shifted result.
-    // Create fixed-point scalars for numerator and denominator to perform division
-    APyFixed denominator(rhs.bits(), rhs.int_bits());
-    APyFixed numerator(bits(), int_bits());
-    for (std::size_t i = 0; i < _nitems; i++) {
-        auto den_begin = std::begin(rhs._data) + i * rhs._itemsize;
-        auto den_end = den_begin + rhs._itemsize;
-        if (limb_vector_is_zero(den_begin, den_end)) {
+    const std::size_t src_limbs = _itemsize / 2;
+    const std::size_t dst_limbs = result._itemsize / 2;
+    ScratchVector<apy_limb_t, 16> scratch(dst_limbs);
+    ScratchVector<apy_limb_t, 16> abs_den(rhs._itemsize);
+    for (std::size_t i = 0; i < _nitems; ++i) {
+        auto den = rhs._data.begin() + i * rhs._itemsize;
+        const bool negative
+            = limb_vector_abs(den, den + rhs._itemsize, abs_den.begin());
+        const auto den_limbs = significant_limbs(abs_den.begin(), abs_den.end());
+        if (!den_limbs) {
             PyErr_SetString(PyExc_ZeroDivisionError, "fixed-point division by zero");
             throw nb::python_error();
         }
 
-        std::copy_n(den_begin, rhs._itemsize, std::begin(denominator._data));
-
-        std::copy_n(
-            std::begin(_data) + i * _itemsize,
-            _itemsize / 2,
-            std::begin(numerator._data)
-        );
-        APyFixed real_quotient = numerator / denominator;
-        std::copy_n(
-            std::begin(real_quotient._data),
-            real_quotient._data.size(),
-            std::begin(result._data) + i * result._itemsize
-        );
-
-        std::copy_n(
-            std::begin(_data) + i * _itemsize + _itemsize / 2,
-            _itemsize / 2,
-            std::begin(numerator._data)
-        );
-
-        APyFixed imag_quotient = numerator / denominator;
-
-        std::copy_n(
-            std::begin(imag_quotient._data),
-            imag_quotient._data.size(),
-            std::begin(result._data) + i * result._itemsize + result._itemsize / 2
-        );
+        for (std::size_t component : { 2 * i, 2 * i + 1 }) {
+            auto src = _data.begin() + component * src_limbs;
+            fixed_point_division_precomputed_denominator(
+                result._data.begin() + component * dst_limbs,
+                src,
+                src + src_limbs,
+                abs_den.begin(),
+                den_limbs,
+                negative,
+                rhs.bits(),
+                dst_limbs,
+                scratch
+            );
+        }
     }
 
     return result;
@@ -2301,24 +2298,48 @@ APyCFixedArray APyCFixedArray::operator~() const
     return result;
 }
 
+template <bool equal, typename T>
+static ThirdPartyArray<bool> compare_elements(const APyCFixedArray& lhs, const T& rhs)
+{
+    constexpr auto name = equal ? "__eq__" : "__ne__";
+    if constexpr (std::is_same_v<T, APyCFixedArray>) {
+        if (lhs.is_same_spec(rhs) && lhs._shape == rhs._shape) {
+            auto other = rhs._data.begin();
+            auto compare = [&](auto begin, auto end) {
+                bool match = std::equal(begin, end, other);
+                other += lhs._itemsize;
+                return match == equal;
+            };
+            return make_third_party_ndarray(
+                lhs.to_ndarray<bool>(compare, name), get_array_library()
+            );
+        }
+    } else if (lhs.is_same_spec(rhs)) {
+        auto compare = [scalar = rhs.real_cbegin().data()](auto begin, auto end) {
+            return std::equal(begin, end, scalar) == equal;
+        };
+        return make_third_party_ndarray(
+            lhs.to_ndarray<bool>(compare, name), get_array_library()
+        );
+    }
+
+    auto compare
+        = [](auto begin, auto end) { return limb_vector_is_zero(begin, end) == equal; };
+    return make_third_party_ndarray(
+        (lhs - rhs).template to_ndarray<bool>(compare, name), get_array_library()
+    );
+}
+
 template <typename T>
 ThirdPartyArray<bool> APyCFixedArray::operator==(const T& rhs) const
 {
-    auto is_zero = [](auto begin, auto end) { return limb_vector_is_zero(begin, end); };
-    return make_third_party_ndarray(
-        (*this - rhs).template to_ndarray<bool>(is_zero, "__eq__"), get_array_library()
-    );
+    return compare_elements<true>(*this, rhs);
 }
 
 template <typename T>
 ThirdPartyArray<bool> APyCFixedArray::operator!=(const T& rhs) const
 {
-    auto is_non_zero
-        = [](auto begin, auto end) { return !limb_vector_is_zero(begin, end); };
-    return make_third_party_ndarray(
-        (*this - rhs).template to_ndarray<bool>(is_non_zero, "__ne__"),
-        get_array_library()
-    );
+    return compare_elements<false>(*this, rhs);
 }
 
 using ComparissonArray = ThirdPartyArray<bool>;
@@ -2586,12 +2607,24 @@ void APyCFixedArray::python_unpickle(
     new (apycfixedarray) APyCFixedArray(new_fx);
 }
 
+static APY_INLINE void conjugate_element(
+    const apy_limb_t* src, apy_limb_t* dst, std::size_t src_limbs, std::size_t dst_limbs
+)
+{
+    limb_vector_copy_n_sign_extend(src, src_limbs, dst, dst_limbs);
+    auto src_im = src + src_limbs;
+    auto dst_im = dst + dst_limbs;
+    if (src_limbs == dst_limbs) {
+        limb_vector_negate(src_im, src_im + src_limbs, dst_im);
+    } else {
+        limb_vector_copy_n_sign_extend(src_im, src_limbs, dst_im, dst_limbs);
+        limb_vector_negate_inplace(dst_im, dst_im + dst_limbs);
+    }
+}
+
 APyCFixedArray APyCFixedArray::conj() const
 {
     APyCFixedArray res(_shape, bits() + 1, int_bits() + 1);
-
-    const std::size_t SRC_N = _itemsize / 2;
-    const std::size_t DST_N = res._itemsize / 2;
 
     if (res._itemsize == 2) {
         // Single limb specialization
@@ -2599,27 +2632,13 @@ APyCFixedArray APyCFixedArray::conj() const
         return res; // early return specialization #1
     }
 
-    if (res._itemsize > _itemsize) {
-        // One additional limb required because of extra integer bit
-        for (std::size_t i = 0; i < res._nitems; i++) {
-            auto src_re = std::begin(_data) + i * _itemsize;
-            auto src_im = src_re + _itemsize / 2;
-            auto dst_re = std::begin(res._data) + i * res._itemsize;
-            auto dst_im = dst_re + res._itemsize / 2;
-            limb_vector_copy_n_sign_extend(src_re, SRC_N, dst_re, DST_N);
-            limb_vector_copy_n_sign_extend(src_im, SRC_N, dst_im, DST_N);
-            limb_vector_negate_inplace(dst_im, dst_im + DST_N);
-        }
-    } else {
-        // No additional limbs required
-        APY_ASSERT(_itemsize == res._itemsize);
-        const std::size_t DST_N = res._itemsize / 2;
-        for (std::size_t i = 0; i < res._nitems; i++) {
-            auto src = std::begin(_data) + i * _itemsize;
-            auto dst = std::begin(res._data) + i * res._itemsize;
-            std::copy_n(src, _itemsize, dst);
-            limb_vector_negate_inplace(dst + DST_N, dst + 2 * DST_N);
-        }
+    for (std::size_t i = 0; i < _nitems; ++i) {
+        conjugate_element(
+            _data.data() + i * _itemsize,
+            res._data.data() + i * res._itemsize,
+            _itemsize / 2,
+            res._itemsize / 2
+        );
     }
 
     return res;
@@ -2628,7 +2647,25 @@ APyCFixedArray APyCFixedArray::conj() const
 //! Return hermitian transpose
 APyCFixedArray APyCFixedArray::hermitian_transpose() const
 {
-    return conj().transpose();
+    if (_ndim < 2) {
+        return conj();
+    }
+    if (_ndim > 2) {
+        return conj().transpose();
+    }
+
+    APyCFixedArray res({ _shape[1], _shape[0] }, bits() + 1, int_bits() + 1);
+    if (res._itemsize == 2) {
+        transpose_2d_into(res, [](const apy_limb_t* src, apy_limb_t* dst) {
+            dst[0] = src[0];
+            dst[1] = -src[1];
+        });
+    } else {
+        transpose_2d_into(res, [this, &res](const apy_limb_t* src, apy_limb_t* dst) {
+            conjugate_element(src, dst, _itemsize / 2, res._itemsize / 2);
+        });
+    }
+    return res;
 }
 
 std::variant<APyCFixedArray, APyCFixed>
@@ -3213,7 +3250,7 @@ APyCFixedArray::rmatmul(const APyFixedArray& lhs) const
                     current_inner_product(
                         current_col,
                         lhs._data.begin() + row * N * lhs._itemsize,
-                        res._data.begin() + (row * res_cols + x) * res._itemsize,
+                        res._data.data() + (row * res_cols + x) * res._itemsize,
                         N
                     );
                 }
@@ -3260,7 +3297,7 @@ APyCFixedArray::rmatmul(const APyFixedArray& lhs) const
                 inner_product(
                     current_col,
                     lhs._data.begin(),
-                    res._data.begin() + x * res._itemsize,
+                    res._data.data() + x * res._itemsize,
                     N
                 );
             }
@@ -3408,20 +3445,9 @@ APyCFixed APyCFixedArray::checked_inner_product(
         res_int_bits = mode->int_bits;
     }
 
-    APyCFixedArray res_arr({ 1 }, res_bits, res_int_bits);
-
-    auto inner_product
-        = ComplexFixedPointInnerProduct(spec(), rhs.spec(), res_arr.spec(), mode);
-
-    inner_product(
-        std::begin(_data),         // src1
-        std::begin(rhs._data),     // src2
-        std::begin(res_arr._data), // dst
-        _nitems
-    );
-
     APyCFixed res(res_bits, res_int_bits);
-    std::copy(res_arr._data.begin(), res_arr._data.end(), res._data.begin());
+    ComplexFixedPointInnerProduct inner_product(spec(), rhs.spec(), res.spec(), mode);
+    inner_product(_data.begin(), rhs._data.begin(), res._data.data(), _nitems);
     return res;
 }
 
@@ -3437,19 +3463,11 @@ APyCFixed APyCFixedArray::checked_inner_product(
         res_int_bits = mode->int_bits;
     }
 
-    APyCFixedArray res_arr({ 1 }, res_bits, res_int_bits);
-    auto inner_product
-        = ComplexRealFixedPointInnerProduct(spec(), rhs.spec(), res_arr.spec(), mode);
-
-    inner_product(
-        std::begin(_data),         // src1
-        std::begin(rhs._data),     // src2
-        std::begin(res_arr._data), // dst
-        _nitems
-    );
-
     APyCFixed res(res_bits, res_int_bits);
-    std::copy(res_arr._data.begin(), res_arr._data.end(), res._data.begin());
+    ComplexRealFixedPointInnerProduct inner_product(
+        spec(), rhs.spec(), res.spec(), mode
+    );
+    inner_product(_data.begin(), rhs._data.begin(), res._data.data(), _nitems);
     return res;
 }
 
@@ -3507,12 +3525,12 @@ APyCFixedArray APyCFixedArray::checked_2d_matmul(
 
         // dst = A x b
         inner_product(
-            std::begin(_data),                         // src1, A: [M x N]
-            current_col,                               // src2, b: [N x 1]
-            std::begin(res._data) + res._itemsize * x, // dst
-            N,                                         // N
-            M,                                         // M
-            res_cols                                   // DST_STEP
+            std::begin(_data),                    // src1, A: [M x N]
+            current_col,                          // src2, b: [N x 1]
+            res._data.data() + res._itemsize * x, // dst
+            N,                                    // N
+            M,                                    // M
+            res_cols                              // DST_STEP
         );
     };
 
@@ -3578,9 +3596,9 @@ APyCFixedArray APyCFixedArray::checked_2d_matmul(
         auto&& current_inner_product = inner_product_ptr[thread_i];
 
         current_inner_product(
-            std::begin(_data),                         // src1, A: [M x N]
-            current_col,                               // src2, b: [N x 1]
-            std::begin(res._data) + res._itemsize * x, // dst
+            std::begin(_data),                    // src1, A: [M x N]
+            current_col,                          // src2, b: [N x 1]
+            res._data.data() + res._itemsize * x, // dst
             N,
             M,
             res_cols
@@ -3649,7 +3667,7 @@ APyCFixedArray APyCFixedArray::convolve(
 
     // Loop working variables
     std::size_t n = b->_shape[0] - n_left;
-    auto dst = std::begin(res._data);
+    auto dst = res._data.data();
     auto src1 = std::cbegin(a->_data);
     auto src2 = std::cbegin(b->_data) + n_left * b->_itemsize;
 

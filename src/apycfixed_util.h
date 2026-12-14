@@ -492,7 +492,7 @@ struct ComplexRealFixedPointInnerProduct {
         }
     }
 
-    using It = APyBuffer<apy_limb_t>::vector_type::iterator;
+    using It = apy_limb_t*;
     using CIt = APyBuffer<apy_limb_t>::vector_type::const_iterator;
 
     void operator()(
@@ -874,7 +874,7 @@ struct ComplexFixedPointInnerProduct {
         }
     }
 
-    using It = APyBuffer<apy_limb_t>::vector_type::iterator;
+    using It = apy_limb_t*;
     using CIt = APyBuffer<apy_limb_t>::vector_type::const_iterator;
 
     void operator()(

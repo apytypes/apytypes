@@ -5,6 +5,16 @@ import pytest
 from apytypes import APyCFixed, APyCFixedArray, APyFixed, APyFixedArray, fx
 
 
+def test_wide_add_sub_partial_block():
+    # Cross multiple scratch blocks and finish with a partial one.
+    n = 2051
+    a = APyCFixedArray([(i, -i) for i in range(n)], bits=64, int_bits=60)
+    b = APyCFixedArray([(-i, i + 1) for i in range(n)], bits=96, int_bits=96)
+    for sign, result in [(1, a + b), (-1, a - b)]:
+        expected = [(i - sign * (i << 4), -i + sign * ((i + 1) << 4)) for i in range(n)]
+        assert result.is_identical(APyCFixedArray(expected, int_bits=97, frac_bits=4))
+
+
 def test_prod():
     # Single limb
     a = APyCFixedArray.from_complex(
