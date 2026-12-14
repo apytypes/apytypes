@@ -4,7 +4,7 @@ from itertools import permutations as perm
 
 import pytest
 
-from apytypes import APyCFloat, APyFixed, APyFloat
+from apytypes import APyCFloat, APyFixed, APyFloat, APyFloatArray
 
 
 @pytest.mark.parametrize("conversion", [int, math.trunc])
@@ -399,6 +399,21 @@ def test_from_float(apyfloat: type[APyCFloat]):
     # Big float should become infinity
     a = apyfloat.from_float(2000.0, 4, 5)
     assert a.is_identical(apyfloat(0, 15, 0, 4, 5))
+
+
+@pytest.mark.parametrize("apyfloat", [APyFloat, APyFloatArray])
+@pytest.mark.parametrize("bits", [31, 63, 95, 127])
+@pytest.mark.parametrize("offset", [-1, 0, 1])
+@pytest.mark.parametrize("sign", [-1, 1])
+def test_from_float_large_integer(apyfloat, bits, offset, sign):
+    # Include the signed minimum and its neighbors for 32- and 64-bit limbs.
+    value = sign * ((1 << bits) + offset)
+    expected = float(value)
+    if apyfloat is APyFloatArray:
+        value, expected = [value], [expected]
+    assert apyfloat.from_float(value, exp_bits=11, man_bits=52).is_identical(
+        apyfloat.from_float(expected, exp_bits=11, man_bits=52)
+    )
 
 
 @pytest.mark.parametrize("apyfloat", [APyFloat])

@@ -1338,11 +1338,17 @@ APyFixed APyFixed::from_unspecified_integer(const nb::int_& value)
 {
     std::vector<apy_limb_t> limbs = python_long_to_limb_vec(value);
 
-    // If the value is positive but the MSB is set, adding a zero limb
-    // will prevent it from representing a negative value.
-    if (!python_long_is_negative(value)
-        && limb_vector_is_negative(std::begin(limbs), std::end(limbs))) {
+    const bool negative = python_long_is_negative(value);
+    if (negative) {
+        limb_vector_negate_inplace(std::begin(limbs), std::end(limbs));
+    }
+
+    // Reserve a sign bit so both the value and its magnitude fit.
+    if (limb_vector_is_negative(std::begin(limbs), std::end(limbs))) {
         limbs.push_back(0);
+    }
+    if (negative) {
+        limb_vector_negate_inplace(std::begin(limbs), std::end(limbs));
     }
     const std::size_t res_bits = limbs.size() * APY_LIMB_SIZE_BITS;
     return APyFixed(res_bits, res_bits, limbs.begin(), limbs.end());

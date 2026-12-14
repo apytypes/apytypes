@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Creation of floating-point scalars and arrays from large negative Python integers.
 - Wrapped fixed-point casts from multi-limb sources now store the correct signed
   value.
 - Fixed-point saturation when a cast adds fractional bits and rescaling exceeds
