@@ -1468,7 +1468,7 @@ template <
         my_aligned = my == 0 ? 0 : my << -exp_delta;
     } else if (exp_delta <= 3) {
         my_aligned = my >> exp_delta;
-    } else if (exp_delta >= _MAN_T_SIZE_BITS) {
+    } else if (exp_delta >= std::int64_t(_MAN_T_SIZE_BITS)) {
         my_aligned = (my != 0);
     } else {
         bool round_bit = ((my << (_MAN_T_SIZE_BITS - exp_delta)) != 0);
