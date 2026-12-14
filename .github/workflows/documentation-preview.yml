@@ -111,7 +111,7 @@ jobs:
 
       - name: Update the preview comment
         if: steps.pr.outputs.number
-        uses: marocchino/sticky-pull-request-comment@67d0dec7b07ed060a405f9b2a64b8ab319fdd7db  # v2.9.2
+        uses: marocchino/sticky-pull-request-comment@ce9fea08e4be7d9049893dc16adce10d344b6b2c  # v4.0.0
         with:
           number: ${{ steps.pr.outputs.number }}
           header: pr-preview
