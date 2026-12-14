@@ -2562,7 +2562,7 @@ public:
         ONE_BEFORE = 1ULL << (NEW_MAN_BITS - 2);
         TWO_RES = 1ULL << dst_spec.man_bits;
         STICKY = MAN_DELTA > 0 ? (1ULL << (MAN_DELTA - 1)) - 1 : 0;
-        qntz_func = get_qntz_func(qntz, MAN_DELTA <= 0);
+        qntz_func = get_qntz_func(qntz, needs_widening_support());
         BIAS_TERM = dst_spec.bias - std::int64_t(src1_spec.bias)
             - std::int64_t(src2_spec.bias);
     }
@@ -2573,6 +2573,9 @@ public:
     {
         multiply(src1, src2, dst, qntz, qntz_func);
     }
+
+    // The widening path also handles an exact fit: there is no rounding bit.
+    bool needs_widening_support() const { return MAN_DELTA <= 0; }
 
     // Elementwise products discard bits. An inner product may instead need to
     // extend the significand to the precision of a custom accumulator.

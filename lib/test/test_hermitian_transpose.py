@@ -1,6 +1,6 @@
 import pytest
 
-from apytypes import APyCFixedArray, fp, fx
+from apytypes import APyCFixedArray, APyCFloatArray, fp, fx
 
 
 @pytest.mark.parametrize("int_bits", [10, 32, 40, 64])
@@ -142,3 +142,31 @@ def test_floatarray_hermitian_transpose(
     assert ref.H.is_identical(dat)
     assert dat.hermitian_transpose().is_identical(ref, ignore_zero_sign=True)
     assert ref.hermitian_transpose().is_identical(dat, ignore_zero_sign=True)
+
+
+def test_floatarray_hermitian_transpose_rectangular():
+    # Cross tile boundaries and cover every 8-bit encoding, including NaN payloads.
+    rows, cols = 19, 33
+    bits = [
+        [(i % 256, (i + 1) % 256) for i in range(y * cols, (y + 1) * cols)]
+        for y in range(rows)
+    ]
+    a = APyCFloatArray.from_bits(bits, exp_bits=3, man_bits=4, bias=2)
+    expected = APyCFloatArray.from_bits(
+        [[(re, im ^ 0x80) for re, im in col] for col in zip(*bits, strict=True)],
+        exp_bits=3,
+        man_bits=4,
+        bias=2,
+    )
+    assert a.H.is_identical(expected)
+
+
+def test_floatarray_hermitian_transpose_vector():
+    bits = [(0x80, 0x00), (0x01, 0x80), (0x70, 0xF5)] * 173
+    a = APyCFloatArray.from_bits(bits, exp_bits=3, man_bits=4, bias=2)
+    expected = APyCFloatArray.from_bits(
+        [(re, im ^ 0x80) for re, im in bits], exp_bits=3, man_bits=4, bias=2
+    )
+    assert a.H.is_identical(expected)
+    assert a.conj().is_identical(expected)
+    assert a.to_bits() == bits
