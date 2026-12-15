@@ -2607,21 +2607,6 @@ void APyCFixedArray::python_unpickle(
     new (apycfixedarray) APyCFixedArray(new_fx);
 }
 
-static APY_INLINE void conjugate_element(
-    const apy_limb_t* src, apy_limb_t* dst, std::size_t src_limbs, std::size_t dst_limbs
-)
-{
-    limb_vector_copy_n_sign_extend(src, src_limbs, dst, dst_limbs);
-    auto src_im = src + src_limbs;
-    auto dst_im = dst + dst_limbs;
-    if (src_limbs == dst_limbs) {
-        limb_vector_negate(src_im, src_im + src_limbs, dst_im);
-    } else {
-        limb_vector_copy_n_sign_extend(src_im, src_limbs, dst_im, dst_limbs);
-        limb_vector_negate_inplace(dst_im, dst_im + dst_limbs);
-    }
-}
-
 APyCFixedArray APyCFixedArray::conj() const
 {
     APyCFixedArray res(_shape, bits() + 1, int_bits() + 1);
