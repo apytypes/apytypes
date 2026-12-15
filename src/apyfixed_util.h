@@ -1160,33 +1160,48 @@ static APY_INLINE void fixed_point_division_generic(
     }
 }
 
-//! Iterator-based multi-limb fixed-point hadamard product
-template <typename RANDOM_ACCESS_ITERATOR_IN, typename RANDOM_ACCESS_ITERATOR_OUT>
-static void fixed_point_hadamard_product(
-    RANDOM_ACCESS_ITERATOR_IN src1,
-    RANDOM_ACCESS_ITERATOR_IN src2,
-    RANDOM_ACCESS_ITERATOR_OUT dst,
-    std::size_t src1_limbs, // Number of limbs in one fixed-point of `src1`
-    std::size_t src2_limbs, // Number of limbs in one fixed-point of `src2`
-    std::size_t dst_limbs,  // `dst_limbs` <= `src1_limbs` + `src2_limbs`
-    std::size_t n_items     // Number of elements to use in inner product
+//! Multiply a wide two's-complement value by a signed single limb.
+static APY_INLINE void signed_product_single_limb(
+    apy_limb_t* dst,
+    std::size_t dst_limbs,
+    const apy_limb_t* wide,
+    std::size_t wide_limbs,
+    apy_limb_t narrow
 )
 {
-    ScratchVector<apy_limb_t, 8> op1_abs(src1_limbs);
-    ScratchVector<apy_limb_t, 8> op2_abs(src2_limbs);
-    ScratchVector<apy_limb_t, 16> prod_abs(src1_limbs + src2_limbs);
-    for (std::size_t i = 0; i < n_items; i++) {
-        fixed_point_product(
-            src1 + i * src1_limbs,
-            src2 + i * src2_limbs,
-            dst + i * dst_limbs,
-            src1_limbs,
-            src2_limbs,
-            dst_limbs,
-            std::begin(op1_abs),
-            std::begin(op2_abs),
-            std::begin(prod_abs)
-        );
+    APY_ASSERT(dst_limbs == wide_limbs || dst_limbs == wide_limbs + 1);
+    const auto multiplier = apy_limb_signed_t(narrow);
+    apy_limb_t carry = 0;
+    for (std::size_t j = 0; j < wide_limbs; ++j) {
+        const auto [high, low] = long_signed_unsigned_mult(multiplier, wide[j]);
+        dst[j] = low + carry;
+        // The incoming carry is signed; include its sign extension in the high limb.
+        carry = high - (carry >> (APY_LIMB_SIZE_BITS - 1)) + (dst[j] < low);
+    }
+    if (dst_limbs > wide_limbs) {
+        const bool negative = apy_limb_signed_t(wide[wide_limbs - 1]) < 0;
+        dst[wide_limbs] = carry - (negative ? narrow : 0);
+    }
+}
+
+//! Write a full-precision fixed-point product directly to non-aliasing storage.
+static APY_INLINE void signed_fixed_point_product(
+    apy_limb_t* dst,
+    std::size_t dst_limbs,
+    const apy_limb_t* lhs,
+    std::size_t lhs_limbs,
+    const apy_limb_t* rhs,
+    std::size_t rhs_limbs
+)
+{
+    if (lhs_limbs < rhs_limbs) {
+        std::swap(lhs, rhs);
+        std::swap(lhs_limbs, rhs_limbs);
+    }
+    if (rhs_limbs == 1) {
+        signed_product_single_limb(dst, dst_limbs, lhs, lhs_limbs, *rhs);
+    } else {
+        apy_signed_multiplication(dst, dst_limbs, lhs, lhs_limbs, rhs, rhs_limbs);
     }
 }
 
@@ -1221,8 +1236,6 @@ struct FixedPointInnerProduct {
         // Initialize scratch vectors
         product_limbs = src1_limbs + src2_limbs;
         product = ScratchVector<apy_limb_t, 16>(std::max(product_limbs, dst_limbs));
-        op1_abs = ScratchVector<apy_limb_t, 8>(src1_limbs);
-        op2_abs = ScratchVector<apy_limb_t, 8>(src2_limbs);
 
         if (acc_mode.has_value()) {
             // Accumulator mode set, use the accumulator inner product
@@ -1333,16 +1346,14 @@ private:
             auto acc = dst + m * dst_limbs * DST_STEP;
             std::fill_n(acc, dst_limbs, 0);
             for (std::size_t n = 0; n < N; n++) {
-                fixed_point_product(
-                    A_it + n * src1_limbs, // src1
-                    src2 + n * src2_limbs, // src2
-                    std::begin(product),   // dst
-                    src1_limbs,            // src1_limbs
-                    src2_limbs,            // src2_limbs
-                    product_limbs,         // dst_limbs
-                    std::begin(op1_abs),   // op1_abs scratch vector
-                    std::begin(op2_abs),   // op2_abs scratch vector
-                    std::begin(product)    // product_abs scratch_vector
+                // A configured accumulator quantizes the full product before addition.
+                signed_fixed_point_product(
+                    product.data(),
+                    is_acc_context ? product_limbs : std::min(product_limbs, dst_limbs),
+                    &A_it[n * src1_limbs],
+                    src1_limbs,
+                    &src2[n * src2_limbs],
+                    src2_limbs
                 );
 
                 // *Constexpr*: conditionally sign extend product. This is needed when
@@ -1392,8 +1403,6 @@ private:
     std::size_t src1_limbs, src2_limbs, dst_limbs, product_limbs;
     std::optional<APyFixedAccumulatorOption> acc_mode;
     int product_bits, product_int_bits;
-    mutable ScratchVector<apy_limb_t, 8> op1_abs;
-    mutable ScratchVector<apy_limb_t, 8> op2_abs;
     mutable ScratchVector<apy_limb_t, 16> product;
 };
 

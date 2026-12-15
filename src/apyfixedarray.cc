@@ -447,35 +447,38 @@ APyCFixedArray APyFixedArray::rsubc(const APyCFixed& lhs) const
     return APyCFixedArray(*this).rsub(lhs);
 }
 
-// Multiply each wide two's-complement element by its signed one-limb partner.
-static void multiply_array_single_limb(
-    const apy_limb_t* wide,
-    const apy_limb_t* narrow,
+// A zero step reuses the scalar operand for every element.
+static void multiply_fixed_elements(
+    const apy_limb_t* lhs,
+    std::size_t lhs_limbs,
+    std::size_t lhs_step,
+    const apy_limb_t* rhs,
+    std::size_t rhs_limbs,
+    std::size_t rhs_step,
     apy_limb_t* dst,
-    std::size_t wide_limbs,
     std::size_t dst_limbs,
     std::size_t nitems
 )
 {
-    APY_ASSERT(dst_limbs == wide_limbs || dst_limbs == wide_limbs + 1);
-    for (std::size_t i = 0; i < nitems; ++i) {
-        const auto multiplier = apy_limb_signed_t(narrow[i]);
-        apy_limb_t carry = 0;
-        for (std::size_t j = 0; j < wide_limbs; ++j) {
-            const auto [high, low] = long_signed_unsigned_mult(multiplier, wide[j]);
-            dst[j] = low + carry;
-            // Add the carry as a signed limb: its sign extension and the low-word
-            // addition's carry-out both contribute to the high word.
-            carry = high - (carry >> (APY_LIMB_SIZE_BITS - 1)) + (dst[j] < low);
+    if (lhs_limbs < rhs_limbs) {
+        std::swap(lhs, rhs);
+        std::swap(lhs_limbs, rhs_limbs);
+        std::swap(lhs_step, rhs_step);
+    }
+    if (rhs_limbs == 1) {
+        for (std::size_t i = 0; i < nitems; ++i) {
+            signed_product_single_limb(dst, dst_limbs, lhs, lhs_limbs, *rhs);
+            lhs += lhs_step;
+            rhs += rhs_step;
+            dst += dst_limbs;
         }
-        if (dst_limbs > wide_limbs) {
-            // A negative wide operand was read as unsigned, adding one
-            // radix^wide_limbs.
-            const bool negative = apy_limb_signed_t(wide[wide_limbs - 1]) < 0;
-            dst[wide_limbs] = carry - (negative ? narrow[i] : 0);
+    } else {
+        for (std::size_t i = 0; i < nitems; ++i) {
+            apy_signed_multiplication(dst, dst_limbs, lhs, lhs_limbs, rhs, rhs_limbs);
+            lhs += lhs_step;
+            rhs += rhs_step;
+            dst += dst_limbs;
         }
-        wide += wide_limbs;
-        dst += dst_limbs;
     }
 }
 
@@ -537,27 +540,17 @@ APyFixedArray APyFixedArray::operator*(const APyFixedArray& rhs) const
                 result._data[i * 2 + 1] = high + high2;
             }
         }
-    } else if (_itemsize == 1 || rhs._itemsize == 1) {
-        const auto& wide = _itemsize == 1 ? rhs : *this;
-        const auto& narrow = _itemsize == 1 ? *this : rhs;
-        multiply_array_single_limb(
-            wide._data.data(),
-            narrow._data.data(),
+    } else {
+        multiply_fixed_elements(
+            _data.data(),
+            _itemsize,
+            _itemsize,
+            rhs._data.data(),
+            rhs._itemsize,
+            rhs._itemsize,
             result._data.data(),
-            wide._itemsize,
             result._itemsize,
             _nitems
-        );
-    } else {
-        // General case: This always works but is slower than the special cases.
-        fixed_point_hadamard_product(
-            std::begin(_data),        // src1
-            std::begin(rhs._data),    // src2
-            std::begin(result._data), // dst
-            _itemsize,                // src1_limbs
-            rhs._itemsize,            // src2_limbs
-            result._itemsize,         // dst_limbs
-            _nitems                   // n_items
         );
     }
 
@@ -595,20 +588,17 @@ APyFixedArray APyFixedArray::operator*(const APyFixed& rhs) const
         return result;
     }
 
-    // General case: This always works but is slower than the special cases.
-    const std::size_t rhs_limbs = rhs.vector_size();
-    std::vector<apy_limb_t> rhs_scratch(rhs_limbs);
-    std::vector<apy_limb_t> lhs_scratch(_itemsize);
-    std::vector<apy_limb_t> product(_itemsize + rhs_limbs);
-    const FixedPointMagnitude rhs_mag(rhs._data.data(), rhs_limbs, rhs_scratch.data());
-
-    for (std::size_t i = 0; i < _nitems; i++) {
-        const FixedPointMagnitude lhs_mag(
-            _data.data() + i * _itemsize, _itemsize, lhs_scratch.data()
-        );
-        auto* dst = result._data.data() + i * result._itemsize;
-        fixed_point_product(lhs_mag, rhs_mag, dst, result._itemsize, product.data());
-    }
+    multiply_fixed_elements(
+        _data.data(),
+        _itemsize,
+        _itemsize,
+        rhs._data.data(),
+        rhs.vector_size(),
+        0,
+        result._data.data(),
+        result._itemsize,
+        _nitems
+    );
     return result;
 }
 

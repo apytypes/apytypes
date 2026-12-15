@@ -510,6 +510,17 @@ apy_limb_t apy_unsigned_multiplication(
     const std::size_t
 );
 
+//! Multiply two signed inputs into a distinct destination.
+//! m >= n > 0; dst_limbs is m+n or m+n-1 (the two full fixed-point result sizes).
+void apy_signed_multiplication(
+    apy_limb_t* dst,
+    std::size_t dst_limbs,
+    const apy_limb_t* lhs,
+    std::size_t m,
+    const apy_limb_t* rhs,
+    std::size_t n
+);
+
 //! Square an unsigned limb vector
 apy_limb_t apy_unsigned_square(apy_limb_t*, const apy_limb_t*, const std::size_t);
 
