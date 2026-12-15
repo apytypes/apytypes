@@ -501,7 +501,8 @@ APyFixedArray APyFixedArray::operator*(const APyFixedArray& rhs) const
             std::begin(_data),        // src1
             std::begin(rhs._data),    // src2
             std::begin(result._data), // dst
-            result._data.size()       // elements
+            result._data.size(),
+            std::max(bits(), rhs.bits())
         );
     } else if (
         unsigned(bits()) <= APY_LIMB_SIZE_BITS
@@ -571,7 +572,8 @@ APyFixedArray APyFixedArray::operator*(const APyFixed& rhs) const
             std::begin(_data),        // src1
             rhs._data[0],             // src2
             std::begin(result._data), // dst
-            result._data.size()       // elements
+            result._data.size(),
+            std::max(bits(), rhs.bits())
         );
         return result; // early exit
     }
@@ -668,23 +670,17 @@ APyCFixedArray APyFixedArray::operator*(const APyCFixed& rhs) const
         }
     }
 
-    // General case: This always works but is slower than the special cases.
     const std::size_t rhs_limbs = rhs.real_end() - rhs.real_begin();
-    std::vector<apy_limb_t> real_scratch(rhs_limbs);
-    std::vector<apy_limb_t> imag_scratch(rhs_limbs);
-    std::vector<apy_limb_t> lhs_scratch(_itemsize);
-    std::vector<apy_limb_t> product(_itemsize + rhs_limbs);
-    const FixedPointMagnitude real(&*rhs.real_begin(), rhs_limbs, real_scratch.data());
-    const FixedPointMagnitude imag(&*rhs.imag_begin(), rhs_limbs, imag_scratch.data());
     const std::size_t dst_limbs = result._itemsize / 2;
-
-    for (std::size_t i = 0; i < _nitems; i++) {
-        const FixedPointMagnitude lhs_mag(
-            _data.data() + i * _itemsize, _itemsize, lhs_scratch.data()
+    for (std::size_t i = 0; i < _nitems; ++i) {
+        complex_real_fixed_point_product(
+            &*rhs.real_begin(),
+            _data.data() + i * _itemsize,
+            result._data.data() + i * result._itemsize,
+            rhs_limbs,
+            _itemsize,
+            dst_limbs
         );
-        auto* dst = result._data.data() + i * result._itemsize;
-        fixed_point_product(lhs_mag, real, dst, dst_limbs, product.data());
-        fixed_point_product(lhs_mag, imag, dst + dst_limbs, dst_limbs, product.data());
     }
     return result;
 }
@@ -962,8 +958,7 @@ APyFixedArray APyFixedArray::operator/(const APyFixed& rhs) const
 
     // General case: This always works but is slower than the special cases.
 
-    // Absolute value denominator. `apy_unsigned_division` requires the number of
-    // *significant* limbs in denominator
+    // Prepare the scalar divisor once; all elements use the same normalized digits.
     ScratchVector<apy_limb_t> abs_den(rhs.vector_size());
     bool den_sign = limb_vector_abs(
         std::begin(rhs._data), std::end(rhs._data), std::begin(abs_den)
@@ -976,26 +971,29 @@ APyFixedArray APyFixedArray::operator/(const APyFixed& rhs) const
 
     // Absolute value left-shifted numerator
     ScratchVector<apy_limb_t> abs_num(result._itemsize);
+    // Write the magnitude at its whole-limb offset instead of moving it after
+    // copying. The result width (lhs.bits + rhs.bits + 1) leaves at most one
+    // additional high limb for carry from the remaining bit shift.
+    const auto magnitude = abs_num.begin() + rhs.bits() / APY_LIMB_SIZE_BITS;
+    auto carry_pos = magnitude + _itemsize;
+    const auto bit_shift = rhs.bits() % APY_LIMB_SIZE_BITS;
+    APY_ASSERT(abs_num.end() - carry_pos <= 1 && carry_pos <= abs_num.end());
 
-    // Compute inverse
-    auto inv = APyDivInverse(abs_den.data(), den_significant_limbs);
-
-    // Normalize denominator
-    if (inv.norm_shift) {
-        apy_limb_t carry = apy_inplace_left_shift(
-            abs_den.begin(), abs_den.begin() + den_significant_limbs, inv.norm_shift
-        );
-        APY_ASSERT(carry == 0);
-        (void)carry; // Avoid unused-warning
-    }
+    const auto inv
+        = APyDivInverse::prepare_inplace(abs_den.data(), den_significant_limbs);
     for (std::size_t i = 0; i < _nitems; i++) {
-        std::fill(std::begin(abs_num), std::end(abs_num), 0);
         bool num_sign = limb_vector_abs(
             std::begin(_data) + (i + 0) * _itemsize,
             std::begin(_data) + (i + 1) * _itemsize,
-            std::begin(abs_num)
+            magnitude
         );
-        limb_vector_lsl(abs_num.begin(), abs_num.end(), rhs.bits());
+        std::fill(abs_num.begin(), magnitude, apy_limb_t(0));
+        const apy_limb_t carry = bit_shift
+            ? apy_inplace_left_shift(magnitude.data(), _itemsize, bit_shift)
+            : 0;
+        if (carry_pos != abs_num.end()) {
+            *carry_pos = carry;
+        }
         auto quotient = result._data.begin() + i * result._itemsize;
 
         apy_unsigned_division_preinverted(
@@ -1004,7 +1002,8 @@ APyFixedArray APyFixedArray::operator/(const APyFixed& rhs) const
             abs_num.begin() + result._itemsize,      // Numerator end
             abs_den.begin(),                         // Denominator
             abs_den.begin() + den_significant_limbs, // Denominator end
-            &inv                                     // Inverse
+            &inv,                                    // Inverse
+            DivisionRemainder::Discard
         );
 
         // Negate result if negative
@@ -1147,11 +1146,8 @@ APyFixedArray APyFixedArray::rdiv(const APyFixed& lhs) const
     // Absolute value denominator
     ScratchVector<apy_limb_t> abs_den(_itemsize);
 
-    // Absolute value left-shifted numerator. As `apy_unsigned_division` alters the
-    // numerator on call, we allocate twice its size. The first half [ `0`,
-    // `result._itemsize` ) is passed to `apy_unsigned_division` and [
-    // `result._item_size`, `2*result._itemsize` ) is used to cache the left-shifted
-    // absolute numerator.
+    // Keep the shifted absolute scalar numerator in the second half. Each
+    // division gets a fresh copy in the first half, which it may overwrite.
     ScratchVector<apy_limb_t> abs_num(2 * result._itemsize);
     bool num_sign = limb_vector_abs(
         std::begin(lhs._data),
@@ -1176,16 +1172,19 @@ APyFixedArray APyFixedArray::rdiv(const APyFixed& lhs) const
             PyErr_SetString(PyExc_ZeroDivisionError, "fixed-point division by zero");
             throw nb::python_error();
         }
-        // `apy_unsigned_division` requires the number of *significant* limbs in
-        // denominator
+        // Only this element's significant divisor limbs need preparing.
         std::size_t den_significant_limbs
             = significant_limbs(std::begin(abs_den), std::end(abs_den));
-        apy_unsigned_division(
+        const auto inv
+            = APyDivInverse::prepare_inplace(abs_den.data(), den_significant_limbs);
+        apy_unsigned_division_preinverted(
             result._data.begin() + i * result._itemsize, // Quotient
             abs_num.begin(),                             // Numerator
             abs_num.begin() + result._itemsize,          // Numerator end
             abs_den.begin(),                             // Denominator
-            abs_den.begin() + den_significant_limbs      // Denominator end
+            abs_den.begin() + den_significant_limbs,     // Denominator end
+            &inv,
+            DivisionRemainder::Discard
         );
 
         // Negate result if negative
@@ -1449,7 +1448,8 @@ APyFixedArray APyFixedArray::outer_product(const APyFixedArray& rhs) const
                 std::begin(rhs._data),
                 _data[y],
                 std::begin(res._data) + offset,
-                rhs._shape[0]
+                rhs._shape[0],
+                std::max(bits(), rhs.bits())
             );
         }
         return res; // early exit
@@ -1471,31 +1471,19 @@ APyFixedArray APyFixedArray::outer_product(const APyFixedArray& rhs) const
         return res; // early exit
     }
 
-    // General case, always works but is the slowest
-    ScratchVector<apy_limb_t, 8> op1_abs(_itemsize);
-    ScratchVector<apy_limb_t, 8> op2_abs(rhs._itemsize);
-    ScratchVector<apy_limb_t, 16> prod_abs(_itemsize + rhs._itemsize);
-    const auto size = rhs._shape[0] * res._itemsize;
-    for (std::size_t y = 0; y < _shape[0]; y++) {
-        const apy_limb_t* a = _data.data() + _itemsize * y;
-        const auto dst_tmp = y * size + res._data.data();
-        for (std::size_t x = 0; x < rhs._shape[0]; x++) {
-            const apy_limb_t* b = rhs._data.data() + rhs._itemsize * x;
-            auto* dst = dst_tmp + res._itemsize * x;
-            fixed_point_product(
-                a,                   // src1
-                b,                   // src2
-                dst,                 // dst
-                _itemsize,           // src1_limbs
-                rhs._itemsize,       // src2_limbs
-                res._itemsize,       // dst_limbs
-                std::begin(op1_abs), // op1_abs
-                std::begin(op2_abs), // op2_abs
-                std::begin(prod_abs) // prod_abs
-            );
-        }
+    for (std::size_t y = 0; y < _shape[0]; ++y) {
+        multiply_fixed_elements(
+            _data.data() + y * _itemsize,
+            _itemsize,
+            0,
+            rhs._data.data(),
+            rhs._itemsize,
+            rhs._itemsize,
+            res._data.data() + y * rhs._shape[0] * res._itemsize,
+            res._itemsize,
+            rhs._shape[0]
+        );
     }
-
     return res;
 }
 
@@ -1577,7 +1565,7 @@ APyFixedArray::prod(const std::optional<PyShapeParam_t>& py_axis) const
         std::size_t res_limbs = bits_to_limbs(bits);
 
         // Multiplicative fold function function
-        ScratchVector<apy_limb_t, 32> scratch(2 * res_limbs + 2 * _itemsize);
+        ScratchVector<apy_limb_t, 32> scratch(res_limbs + _itemsize);
         auto fold_func = fold_multiply<vector_type>(_itemsize, res_limbs, scratch);
 
         APyFixed init_one(_bits, _int_bits, { apy_limb_t(1) });
@@ -1608,7 +1596,7 @@ APyFixedArray APyFixedArray::cumprod(std::optional<nb::int_> py_axis) const
     std::size_t res_limbs = bits_to_limbs(bits);
 
     // Multiplicative fold function
-    ScratchVector<apy_limb_t, 32> scratch(2 * res_limbs + 2 * _itemsize);
+    ScratchVector<apy_limb_t, 32> scratch(res_limbs + _itemsize);
     auto fold_func = fold_multiply<vector_type>(_itemsize, res_limbs, scratch);
 
     // Post processing: adjust the binary point of each partial product

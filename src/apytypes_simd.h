@@ -139,6 +139,9 @@ void vector_shift_div_const_signed(
     std::size_t size
 );
 
+// For single-limb products, operand_bits is the larger of the two operands'
+// signed widths, not the result width. It selects an exact widening multiply
+// on targets that support it.
 /*!
  * Perform signed multiplication of the elements in `src1_begin` with `src2_begin`
  * and store the result in `dst_begin`, for `size` number of elements.
@@ -147,7 +150,8 @@ void vector_mul(
     APyBuffer<apy_limb_t>::vector_type::const_iterator src1_begin,
     APyBuffer<apy_limb_t>::vector_type::const_iterator src2_begin,
     APyBuffer<apy_limb_t>::vector_type::iterator dst_begin,
-    std::size_t size
+    std::size_t size,
+    int operand_bits
 );
 
 /*!
@@ -158,7 +162,8 @@ void vector_mul_complex(
     APyBuffer<apy_limb_t>::vector_type::const_iterator src1_begin,
     APyBuffer<apy_limb_t>::vector_type::const_iterator src2_begin,
     APyBuffer<apy_limb_t>::vector_type::iterator dst_begin,
-    std::size_t size
+    std::size_t size,
+    int operand_bits
 );
 
 /*!
@@ -171,7 +176,8 @@ void vector_mul_complex_const(
     apy_limb_t real_constant,
     apy_limb_t imag_constant,
     APyBuffer<apy_limb_t>::vector_type::iterator dst_begin,
-    std::size_t size
+    std::size_t size,
+    int operand_bits
 );
 
 /*!
@@ -183,7 +189,8 @@ void vector_mul_complex_real(
     APyBuffer<apy_limb_t>::vector_type::const_iterator src_begin,
     APyBuffer<apy_limb_t>::vector_type::const_iterator real_src_begin,
     APyBuffer<apy_limb_t>::vector_type::iterator dst_begin,
-    std::size_t size
+    std::size_t size,
+    int operand_bits
 );
 
 /*!
@@ -342,7 +349,8 @@ void vector_mul_const(
     APyBuffer<apy_limb_t>::vector_type::const_iterator src1_begin,
     apy_limb_t constant,
     APyBuffer<apy_limb_t>::vector_type::iterator dst_begin,
-    std::size_t size
+    std::size_t size,
+    int operand_bits
 );
 
 /*!

@@ -177,6 +177,7 @@ private:
     //! Base addition/subtraction routine for two `APyFixed`
     template <class base_op, class ripple_carry_op>
     inline APyFixed _apyfixed_base_add_sub(const APyFixed& rhs) const;
+    APyFixed multiply_wide(const APyFixed& rhs, APyFixedSpec result_spec) const;
 
 public:
     /*

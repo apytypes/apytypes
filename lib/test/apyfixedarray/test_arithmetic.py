@@ -335,7 +335,9 @@ def test_array_mul_wide_by_one_limb(wide_bits: int, short_bits: int):
     assert (b * a).is_identical(expected)
 
 
-@pytest.mark.parametrize(("a_bits", "b_bits"), [(65, 65), (127, 127), (191, 63)])
+@pytest.mark.parametrize(
+    ("a_bits", "b_bits"), [(32, 32), (33, 31), (65, 65), (127, 127), (191, 63)]
+)
 def test_signed_products_at_limb_boundaries(a_bits: int, b_bits: int):
     a_limit = 1 << (a_bits - 1)
     b_limit = 1 << (b_bits - 1)
@@ -478,6 +480,25 @@ def test_array_mul_scalar(
     assert (a * b).is_identical(
         fixed_array.from_float([-15, 18, -21], bits=227 + cb, int_bits=70 + cb)
     )
+
+
+def test_division_reuses_scratch_with_varying_divisor_lengths():
+    # Alternate significant lengths, normalization shifts and signs in one array.
+    divisors = [1 << 191, -3, (1 << 150) + 1, -(1 << 80), -(1 << 256), 1]
+    bits = 257
+    value = -(1 << 130) + 5
+    rhs = APyFixedArray(divisors, int_bits=bits, frac_bits=0)
+    lhs = APyFixed(value, int_bits=133, frac_bits=0)
+    scaled = abs(value) << bits
+    expected = APyFixedArray(
+        [-(scaled // d) if d > 0 else scaled // -d for d in divisors],
+        int_bits=134,
+        frac_bits=bits,
+    )
+    lhs_array = APyFixedArray([value] * len(divisors), int_bits=133, frac_bits=0)
+    assert (lhs_array / rhs).is_identical(expected)
+    assert (lhs / rhs).is_identical(expected)
+    assert rhs.is_identical(APyFixedArray(divisors, int_bits=bits, frac_bits=0))
 
 
 @pytest.mark.parametrize("fixed_array", [APyFixedArray, APyCFixedArray])

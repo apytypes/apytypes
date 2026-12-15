@@ -503,7 +503,8 @@ APyCFixedArray APyCFixedArray::operator*(const APyCFixedArray& rhs) const
             std::begin(_data),        // src1
             std::begin(rhs._data),    // src2
             std::begin(result._data), // dst
-            result._data.size()       // elements
+            result._data.size(),
+            std::max(bits(), rhs.bits())
         );
         return result; // early exit
     }
@@ -546,29 +547,17 @@ APyCFixedArray APyCFixedArray::operator*(const APyCFixedArray& rhs) const
         return result; // early exit
     }
 
-    // Scratch data:
-    // * op1_abs:       src1_limbs
-    // * op2_abs:       src2_limbs
-    // * prod_imm:      2 + 2 * src1_limbs + 2 * src2_limbs
     std::size_t src1_limbs = _itemsize / 2;
     std::size_t src2_limbs = rhs._itemsize / 2;
-    std::size_t scratch_size = 2 + 3 * src1_limbs + 3 * src2_limbs;
-    ScratchVector<apy_limb_t, 64> scratch(scratch_size);
-    auto op1_abs_begin = std::begin(scratch);
-    auto op2_abs_begin = op1_abs_begin + src1_limbs;
-    auto prod_imm_begin = op2_abs_begin + src2_limbs;
 
     for (std::size_t i = 0; i < result._nitems; i++) {
         complex_fixed_point_product(
-            std::begin(_data) + i * _itemsize,               // src1
-            std::begin(rhs._data) + i * rhs._itemsize,       // src2
-            std::begin(result._data) + i * result._itemsize, // dst
-            src1_limbs,                                      // src1_limbs
-            src2_limbs,                                      // src2_limbs
-            result._itemsize / 2,                            // dst_limbs
-            op1_abs_begin,                                   // op1_abs
-            op2_abs_begin,                                   // op2_abs
-            prod_imm_begin                                   // prod_imm
+            _data.data() + i * _itemsize,
+            rhs._data.data() + i * rhs._itemsize,
+            result._data.data() + i * result._itemsize,
+            src1_limbs,
+            src2_limbs,
+            result._itemsize / 2
         );
     }
 
@@ -595,7 +584,8 @@ APyCFixedArray APyCFixedArray::operator*(const APyFixedArray& rhs) const
             std::begin(_data),        // complex source
             std::begin(rhs._data),    // real source
             std::begin(result._data), // destination
-            result._data.size()       // interleaved elements
+            result._data.size(),
+            std::max(bits(), rhs.bits())
         );
         return result; // early exit
     }
@@ -636,29 +626,17 @@ APyCFixedArray APyCFixedArray::operator*(const APyFixedArray& rhs) const
         }
     }
 
-    // Scratch data:
-    // * op1_abs:       src1_limbs
-    // * op2_abs:       src2_limbs
-    // * prod_imm:      2 + 2 * src1_limbs + 2 * src2_limbs
     std::size_t src1_limbs = _itemsize / 2;
     std::size_t src2_limbs = rhs._itemsize;
-    std::size_t scratch_size = 2 + 3 * src1_limbs + 3 * src2_limbs;
-    ScratchVector<apy_limb_t, 64> scratch(scratch_size);
-    auto op1_abs_begin = std::begin(scratch);
-    auto op2_abs_begin = op1_abs_begin + src1_limbs;
-    auto prod_imm_begin = op2_abs_begin + src2_limbs;
 
     for (std::size_t i = 0; i < result._nitems; i++) {
         complex_real_fixed_point_product(
-            std::begin(_data) + i * _itemsize,               // src1
-            std::begin(rhs._data) + i * rhs._itemsize,       // src2
-            std::begin(result._data) + i * result._itemsize, // dst
-            src1_limbs,                                      // src1_limbs
-            src2_limbs,                                      // src2_limbs
-            result._itemsize / 2,                            // dst_limbs
-            op1_abs_begin,                                   // op1_abs
-            op2_abs_begin,                                   // op2_abs
-            prod_imm_begin                                   // prod_imm
+            _data.data() + i * _itemsize,
+            rhs._data.data() + i * rhs._itemsize,
+            result._data.data() + i * result._itemsize,
+            src1_limbs,
+            src2_limbs,
+            result._itemsize / 2
         );
     }
 
@@ -681,7 +659,8 @@ APyCFixedArray APyCFixedArray::operator*(const APyCFixed& rhs) const
             rhs._data[0],             // real constant
             rhs._data[1],             // imaginary constant
             std::begin(result._data), // dst
-            result._data.size()       // elements
+            result._data.size(),
+            std::max(bits(), rhs.bits())
         );
         return result; // early exit
     }
@@ -718,27 +697,14 @@ APyCFixedArray APyCFixedArray::operator*(const APyCFixed& rhs) const
         return result; // early exit
     }
 
-    // Scratch data:
-    // * op1_abs:       _itemsize / 2
-    // * op2_abs:       rhs._data.size() / 2
-    // * prod_imm:      2 + _itemsize + rhs._data.size()
-    std::size_t scratch_size = 2 + (3 * _itemsize + 3 * rhs._data.size()) / 2;
-    ScratchVector<apy_limb_t, 64> scratch(scratch_size);
-    auto op1_abs_begin = std::begin(scratch);
-    auto op2_abs_begin = op1_abs_begin + _itemsize / 2;
-    auto prod_imm_begin = op2_abs_begin + rhs._data.size() / 2;
-
     for (std::size_t i = 0; i < result._nitems; i++) {
         complex_fixed_point_product(
-            std::begin(_data) + i * _itemsize,               // src1
-            std::begin(rhs._data),                           // src2
-            std::begin(result._data) + i * result._itemsize, // dst
-            _itemsize / 2,                                   // src1_limbs
-            rhs._data.size() / 2,                            // src2_limbs
-            result._itemsize / 2,                            // dst_limbs
-            op1_abs_begin,                                   // op1_abs
-            op2_abs_begin,                                   // op2_abs
-            prod_imm_begin                                   // prod_imm
+            _data.data() + i * _itemsize,
+            rhs._data.data(),
+            result._data.data() + i * result._itemsize,
+            _itemsize / 2,
+            rhs._data.size() / 2,
+            result._itemsize / 2
         );
     }
 
@@ -760,7 +726,8 @@ APyCFixedArray APyCFixedArray::operator*(const APyFixed& rhs) const
             std::begin(_data),        // src1
             rhs._data[0],             // src2
             std::begin(result._data), // dst
-            result._data.size()       // elements
+            result._data.size(),
+            std::max(bits(), rhs.bits())
         );
         return result; // early exit
     }
@@ -802,29 +769,17 @@ APyCFixedArray APyCFixedArray::operator*(const APyFixed& rhs) const
         }
     }
 
-    // Scratch data:
-    // * op1_abs:       src1_limbs
-    // * op2_abs:       src2_limbs
-    // * prod_imm:      2 + 2 * src1_limbs + 2 * src2_limbs
     std::size_t src1_limbs = _itemsize / 2;
     std::size_t src2_limbs = rhs._data.size();
-    std::size_t scratch_size = 2 + 3 * src1_limbs + 3 * src2_limbs;
-    ScratchVector<apy_limb_t, 64> scratch(scratch_size);
-    auto op1_abs_begin = std::begin(scratch);
-    auto op2_abs_begin = op1_abs_begin + src1_limbs;
-    auto prod_imm_begin = op2_abs_begin + src2_limbs;
 
     for (std::size_t i = 0; i < result._nitems; i++) {
         complex_real_fixed_point_product(
-            std::begin(_data) + i * _itemsize,               // src1
-            std::begin(rhs._data),                           // src2
-            std::begin(result._data) + i * result._itemsize, // dst
-            src1_limbs,                                      // src1_limbs
-            src2_limbs,                                      // src2_limbs
-            result._itemsize / 2,                            // dst_limbs
-            op1_abs_begin,                                   // op1_abs
-            op2_abs_begin,                                   // op2_abs
-            prod_imm_begin                                   // prod_imm
+            _data.data() + i * _itemsize,
+            rhs._data.data(),
+            result._data.data() + i * result._itemsize,
+            src1_limbs,
+            src2_limbs,
+            result._itemsize / 2
         );
     }
 
@@ -1430,18 +1385,14 @@ APyCFixedArray APyCFixedArray::operator/(const APyCFixedArray& rhs) const
     std::size_t div_limbs = bits_to_limbs(div_bits);
 
     // Scratch data (size):
-    // * op1_abs:   src1_limbs
-    // * op2_abs:   src2_limbs
     // * prod_imm:  2 + 2 * src1_limbs + 2 * src2_limbs
     // * num_imm:   div_limbs
     // * den_imm:   2 * src2_limbs
     // * qte_imm:   div_limbs
-    std::size_t scratch_limbs = 2 + 3 * src1_limbs + 5 * src2_limbs + 2 * div_limbs;
+    std::size_t scratch_limbs = 2 + 2 * src1_limbs + 4 * src2_limbs + 2 * div_limbs;
     ScratchVector<apy_limb_t, 64> scratch(scratch_limbs);
 
-    auto op1_abs = std::begin(scratch);
-    auto op2_abs = op1_abs + src1_limbs;
-    auto prod_imm = op2_abs + src2_limbs;
+    auto prod_imm = std::begin(scratch);
     auto num_imm = prod_imm + 2 + 2 * src1_limbs + 2 * src2_limbs;
     auto den_imm = num_imm + div_limbs;
     auto qte_imm = den_imm + 2 * src2_limbs;
@@ -1465,8 +1416,6 @@ APyCFixedArray APyCFixedArray::operator/(const APyCFixedArray& rhs) const
             dst_limbs,                                       // dst_limbs
             rhs.bits(),                                      // src2_bits
             div_limbs,                                       // div_limbs
-            op1_abs,                                         // op1_abs
-            op2_abs,                                         // op2_abs
             prod_imm,                                        // prod_imm
             den_imm,                                         // den_imm
             num_imm,                                         // num_imm
@@ -1665,24 +1614,20 @@ APyCFixedArray APyCFixedArray::operator/(const APyCFixed& rhs) const
     std::size_t div_limbs = bits_to_limbs(div_bits);
 
     // Scratch data (size):
-    // * op1_abs:   src1_limbs
-    // * op2_abs:   src2_limbs
     // * prod_imm:  2 + 2 * src1_limbs + 2 * src2_limbs
     // * num_imm:   div_limbs
     // * den_imm:   2 * src2_limbs
     // * qte_imm:   div_limbs
-    std::size_t scratch_limbs = 2 + 3 * src1_limbs + 5 * src2_limbs + 2 * div_limbs;
+    std::size_t scratch_limbs = 2 + 2 * src1_limbs + 4 * src2_limbs + 2 * div_limbs;
     ScratchVector<apy_limb_t, 64> scratch(scratch_limbs);
 
-    auto op1_abs = std::begin(scratch);
-    auto op2_abs = op1_abs + src1_limbs;
-    auto prod_imm = op2_abs + src2_limbs;
+    auto prod_imm = std::begin(scratch);
     auto num_imm = prod_imm + 2 + 2 * src1_limbs + 2 * src2_limbs;
     auto den_imm = num_imm + div_limbs;
     auto qte_imm = den_imm + 2 * src2_limbs;
 
-    const auto den_significant_limbs = complex_fixed_point_denominator(
-        std::begin(rhs._data), src2_limbs, den_imm, op2_abs, prod_imm
+    const auto denominator = prepare_complex_denominator(
+        std::begin(rhs._data), src2_limbs, den_imm, prod_imm
     );
     for (std::size_t i = 0; i < result._nitems; i++) {
         complex_fixed_point_division(
@@ -1694,13 +1639,11 @@ APyCFixedArray APyCFixedArray::operator/(const APyCFixed& rhs) const
             dst_limbs,                                       // dst_limbs
             rhs.bits(),                                      // src2_bits
             div_limbs,                                       // div_limbs
-            op1_abs,                                         // op1_abs
-            op2_abs,                                         // op2_abs
             prod_imm,                                        // prod_imm
             den_imm,                                         // den_imm
             num_imm,                                         // num_imm
             qte_imm,                                         // qte_imm
-            den_significant_limbs
+            &denominator
         );
     }
 
@@ -1938,18 +1881,14 @@ APyCFixedArray APyCFixedArray::rdiv_real(const APyFixed& lhs) const
     std::size_t div_limbs = bits_to_limbs(div_bits);
 
     // Scratch data (size):
-    // * op1_abs:   src1_limbs
-    // * op2_abs:   src2_limbs
     // * prod_imm:  2 + 2 * src1_limbs + 2 * src2_limbs
     // * num_imm:   div_limbs
     // * den_imm:   2 * src2_limbs
     // * qte_imm:   div_limbs
-    std::size_t scratch_limbs = 2 + 3 * src1_limbs + 5 * src2_limbs + 2 * div_limbs;
+    std::size_t scratch_limbs = 2 + 2 * src1_limbs + 4 * src2_limbs + 2 * div_limbs;
     ScratchVector<apy_limb_t, 64> scratch(scratch_limbs);
 
-    auto op1_abs = std::begin(scratch);
-    auto op2_abs = op1_abs + src1_limbs;
-    auto prod_imm = op2_abs + src2_limbs;
+    auto prod_imm = std::begin(scratch);
     auto num_imm = prod_imm + 2 + 2 * src1_limbs + 2 * src2_limbs;
     auto den_imm = num_imm + div_limbs;
     auto qte_imm = den_imm + 2 * src2_limbs;
@@ -1976,8 +1915,6 @@ APyCFixedArray APyCFixedArray::rdiv_real(const APyFixed& lhs) const
             dst_limbs,                                       // dst_limbs
             bits(),                                          // src2_bits
             div_limbs,                                       // div_limbs
-            op1_abs,                                         // op1_abs
-            op2_abs,                                         // op2_abs
             prod_imm,                                        // prod_imm
             den_imm,                                         // den_imm
             num_imm,                                         // num_imm
@@ -2192,18 +2129,14 @@ APyCFixedArray APyCFixedArray::rdiv(const APyCFixed& lhs) const
     std::size_t div_limbs = bits_to_limbs(div_bits);
 
     // Scratch data (size):
-    // * op1_abs:   src1_limbs
-    // * op2_abs:   src2_limbs
     // * prod_imm:  2 + 2 * src1_limbs + 2 * src2_limbs
     // * num_imm:   div_limbs
     // * den_imm:   2 * src2_limbs
     // * qte_imm:   div_limbs
-    std::size_t scratch_limbs = 2 + 3 * src1_limbs + 5 * src2_limbs + 2 * div_limbs;
+    std::size_t scratch_limbs = 2 + 2 * src1_limbs + 4 * src2_limbs + 2 * div_limbs;
     ScratchVector<apy_limb_t, 64> scratch(scratch_limbs);
 
-    auto op1_abs = std::begin(scratch);
-    auto op2_abs = op1_abs + src1_limbs;
-    auto prod_imm = op2_abs + src2_limbs;
+    auto prod_imm = std::begin(scratch);
     auto num_imm = prod_imm + 2 + 2 * src1_limbs + 2 * src2_limbs;
     auto den_imm = num_imm + div_limbs;
     auto qte_imm = den_imm + 2 * src2_limbs;
@@ -2227,8 +2160,6 @@ APyCFixedArray APyCFixedArray::rdiv(const APyCFixed& lhs) const
             dst_limbs,                                       // dst_limbs
             bits(),                                          // src2_bits
             div_limbs,                                       // div_limbs
-            op1_abs,                                         // op1_abs
-            op2_abs,                                         // op2_abs
             prod_imm,                                        // prod_imm
             den_imm,                                         // den_imm
             num_imm,                                         // num_imm
@@ -2725,7 +2656,7 @@ APyCFixedArray::prod(const std::optional<PyShapeParam_t>& py_axis) const
         std::size_t res_itemsize = 2 * bits_to_limbs(bits);
 
         // Multiplicative fold function
-        std::size_t scratch_size = 2 + (3 * res_itemsize + 3 * _itemsize) / 2;
+        std::size_t scratch_size = res_itemsize + _itemsize;
         ScratchVector<apy_limb_t, 64> scratch(scratch_size);
         auto fold = fold_complex_multiply<vector_type>(
             _itemsize / 2, res_itemsize / 2, scratch
@@ -2760,7 +2691,7 @@ APyCFixedArray APyCFixedArray::cumprod(std::optional<nb::int_> py_axis) const
     std::size_t res_itemsize = 2 * bits_to_limbs(bits);
 
     // Multiplicative fold function
-    std::size_t scratch_size = 2 + (3 * res_itemsize + 3 * _itemsize) / 2;
+    std::size_t scratch_size = res_itemsize + _itemsize;
     ScratchVector<apy_limb_t, 64> scratch(scratch_size);
     auto fold
         = fold_complex_multiply<vector_type>(_itemsize / 2, res_itemsize / 2, scratch);
@@ -3326,7 +3257,8 @@ APyCFixedArray APyCFixedArray::outer_product(const APyCFixedArray& rhs) const
                 _data[2 * y + 0],
                 _data[2 * y + 1],
                 std::begin(res._data) + 2 * y * rhs._shape[0],
-                2 * rhs._shape[0]
+                2 * rhs._shape[0],
+                std::max(bits(), rhs.bits())
             );
         }
         return res; // early exit
@@ -3383,15 +3315,6 @@ APyCFixedArray APyCFixedArray::outer_product(const APyCFixedArray& rhs) const
     //
     // General case: always works but is the slowest
     //
-    // Scratch data:
-    // * op1_abs:       _itemsize / 2
-    // * op2_abs:       rhs._itemsize / 2
-    // * prod_imm:      2 + _itemsize + rhs._itemsize
-    std::size_t scratch_size = 2 + (3 * _itemsize + 3 * rhs._itemsize) / 2;
-    ScratchVector<apy_limb_t, 64> scratch(scratch_size);
-    auto op1_abs_begin = std::begin(scratch);
-    auto op2_abs_begin = op1_abs_begin + _itemsize / 2;
-    auto prod_imm_begin = op2_abs_begin + rhs._itemsize / 2;
     auto size = res._itemsize * rhs._shape[0];
     for (std::size_t y = 0; y < _shape[0]; y++) {
         const apy_limb_t* a = _data.data() + _itemsize * y;
@@ -3400,15 +3323,7 @@ APyCFixedArray APyCFixedArray::outer_product(const APyCFixedArray& rhs) const
             const apy_limb_t* b = rhs._data.data() + rhs._itemsize * x;
             auto* dst = dst_tmp + res._itemsize * x;
             complex_fixed_point_product(
-                a,                 // src1
-                b,                 // src2
-                dst,               // dst
-                _itemsize / 2,     // src1_limbs
-                rhs._itemsize / 2, // src2_limbs
-                res._itemsize / 2, // dst_limbs
-                op1_abs_begin,     // op1_abs
-                op2_abs_begin,     // op2_abs
-                prod_imm_begin     // prod_imm
+                a, b, dst, _itemsize / 2, rhs._itemsize / 2, res._itemsize / 2
             );
         }
     }

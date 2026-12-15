@@ -165,6 +165,15 @@ private:
     //! Base addition/subtraction routine for two `APyCFixed`
     template <class base_op, class ripple_carry_op>
     inline APyCFixed _apycfixed_base_add_sub(const APyCFixed& rhs) const;
+    APyCFixed(APyFixedSpec spec, apy_limb_t real, apy_limb_t imag)
+        : _bits(spec.bits)
+        , _int_bits(spec.int_bits)
+        , _data { real, imag }
+    {
+        APY_ASSERT(bits_to_limbs(_bits) == 1);
+    }
+    APyCFixed multiply_wide(const APyCFixed& rhs, APyFixedSpec result_spec) const;
+    APyCFixed multiply_wide(const APyFixed& rhs, APyFixedSpec result_spec) const;
 
 public:
     APyCFixed operator+(const APyCFixed& rhs) const;

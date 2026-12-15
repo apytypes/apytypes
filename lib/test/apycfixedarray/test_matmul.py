@@ -7,6 +7,7 @@ from apytypes import (
     APyCFixedArray,
     APyFixedAccumulatorContext,
     APyFixedArray,
+    OverflowMode,
     QuantizationMode,
     fx,
     n_threads,
@@ -46,6 +47,20 @@ def test_inner_product():
             int_bits=258,
         )
     )
+
+
+def test_inner_product_wide_accumulator():
+    x = APyCFixedArray([(-3, 5), (1, -2)], bits=5, frac_bits=0)
+    y = APyCFixedArray([(2, -1), (-4, 3)], bits=5, frac_bits=0)
+    r = APyFixedArray([2, -4], bits=5, frac_bits=0)
+    # Both the target and the left shift exceed the native product width.
+    with APyFixedAccumulatorContext(bits=257, frac_bits=200, overflow=OverflowMode.SAT):
+        assert (x @ y).is_identical(
+            APyCFixed((1 << 200, 24 << 200), bits=257, frac_bits=200)
+        )
+        expected = APyCFixed((-10 << 200, 18 << 200), bits=257, frac_bits=200)
+        assert (x @ r).is_identical(expected)
+        assert (r @ x).is_identical(expected)
 
 
 def test_inner_product_accumulator_context():

@@ -708,6 +708,20 @@ def test_trailing_zeros_zero(bits: int):
     assert a.trailing_zeros == bits
 
 
+@pytest.mark.parametrize("word_bits", [32, 64])
+def test_division_reciprocal_needs_two_corrections(word_bits: int):
+    # In half-limb base b, the normalized divisor has digits [b/2, b-1]
+    # (high first). The high quotient estimate is two too large.
+    divisor = (1 << (word_bits - 1)) + (1 << (word_bits // 2)) - 1
+    numerator = divisor * ((1 << word_bits) - 1) - 1
+    x = APyFixed(numerator, int_bits=3 * word_bits, frac_bits=0)
+    y = APyFixed(divisor, int_bits=word_bits + 1, frac_bits=0)
+    expected = (numerator << y.bits) // divisor
+    assert (x / y).is_identical(
+        APyFixed(expected, int_bits=x.int_bits + 1, frac_bits=y.int_bits)
+    )
+
+
 def test_signed_division_two_limb_result64():
     # 64-bit
     a = APyFixed(1576259869579674, bits=53, int_bits=3)

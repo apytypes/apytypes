@@ -341,11 +341,40 @@ namespace HWY_NAMESPACE { // required: unique per target
         }
     }
 
+    // AVX2 has a signed 32x32 -> 64 lane multiply, but no 64x64 lane multiply.
+    // The low half of each sign-extended limb is an exact operand in this case.
+    template <class D, class V>
+    HWY_ATTR HWY_INLINE V mul_limb(D d, V a, V b, [[maybe_unused]] int operand_bits)
+    {
+#if HWY_TARGET == HWY_AVX2 && COMPILER_LIMB_SIZE == 64
+        if (operand_bits <= 32) {
+            const hn::Repartition<std::int32_t, D> d32;
+            return hn::BitCast(
+                d, hn::MulEven(hn::BitCast(d32, a), hn::BitCast(d32, b))
+            );
+        }
+#else
+        (void)d;
+#endif
+        return hn::Mul(a, b);
+    }
+
+    template <class D, class V>
+    HWY_ATTR HWY_INLINE V mul_complex_limb(D d, V a, V b, int operand_bits)
+    {
+        // Each pair holds [real, imag]. Form [ac, ad] and [bd, bc] with two
+        // vector multiplies instead of duplicating all four scalar products.
+        const auto direct = mul_limb(d, hn::DupEven(a), b, operand_bits);
+        const auto cross = mul_limb(d, hn::DupOdd(a), hn::Reverse2(d, b), operand_bits);
+        return hn::OddEven(hn::Add(direct, cross), hn::Sub(direct, cross));
+    }
+
     HWY_ATTR void _hwy_vector_mul(
         apy_limb_t* HWY_RESTRICT dst,
         const apy_limb_t* HWY_RESTRICT src1,
         const apy_limb_t* HWY_RESTRICT src2,
-        const std::size_t size
+        const std::size_t size,
+        int operand_bits
     )
     {
         constexpr const hn::ScalableTag<apy_limb_t> d;
@@ -355,7 +384,7 @@ namespace HWY_NAMESPACE { // required: unique per target
         for (; i < size_simd; i += hn::Lanes(d)) {
             const auto v1 = hn::LoadU(d, src1 + i);
             const auto v2 = hn::LoadU(d, src2 + i);
-            const auto res = hn::Mul(v1, v2);
+            const auto res = mul_limb(d, v1, v2, operand_bits);
             hn::StoreU(res, d, dst + i);
         }
         for (; i < size; i++) {
@@ -367,7 +396,8 @@ namespace HWY_NAMESPACE { // required: unique per target
         apy_limb_t* HWY_RESTRICT dst,
         const apy_limb_t* HWY_RESTRICT src1,
         const apy_limb_t* HWY_RESTRICT src2,
-        const std::size_t size
+        const std::size_t size,
+        int operand_bits
     )
     {
         constexpr const hn::ScalableTag<apy_limb_signed_t> d;
@@ -381,7 +411,7 @@ namespace HWY_NAMESPACE { // required: unique per target
         for (; i < size_simd; i += lanes) {
             const auto v1 = hn::LoadU(d, signed_src1 + i);
             const auto v2 = hn::LoadU(d, signed_src2 + i);
-            const auto res = hn::MulComplex(v1, v2);
+            const auto res = mul_complex_limb(d, v1, v2, operand_bits);
             hn::StoreU(res, d, signed_dst + i);
         }
         for (; i < size; i += 2) {
@@ -399,7 +429,8 @@ namespace HWY_NAMESPACE { // required: unique per target
         const apy_limb_t* HWY_RESTRICT src,
         apy_limb_t real_constant,
         apy_limb_t imag_constant,
-        const std::size_t size
+        const std::size_t size,
+        int operand_bits
     )
     {
         constexpr const hn::ScalableTag<apy_limb_signed_t> d;
@@ -415,7 +446,7 @@ namespace HWY_NAMESPACE { // required: unique per target
         std::size_t i = 0;
         for (; i < size_simd; i += lanes) {
             const auto v = hn::LoadU(d, signed_src + i);
-            const auto res = hn::MulComplex(v, constants);
+            const auto res = mul_complex_limb(d, v, constants, operand_bits);
             hn::StoreU(res, d, signed_dst + i);
         }
         for (; i < size; i += 2) {
@@ -432,7 +463,8 @@ namespace HWY_NAMESPACE { // required: unique per target
         apy_limb_t* HWY_RESTRICT dst,
         const apy_limb_t* HWY_RESTRICT src,
         const apy_limb_t* HWY_RESTRICT real_src,
-        const std::size_t size
+        const std::size_t size,
+        int operand_bits
     )
     {
         constexpr const hn::ScalableTag<apy_limb_signed_t> d;
@@ -451,7 +483,7 @@ namespace HWY_NAMESPACE { // required: unique per target
             const auto real_values = hn::LoadU(d, signed_real_src + i / 2);
             const auto duplicated_real_values
                 = hn::InterleaveWholeLower(d, real_values, real_values);
-            const auto res = hn::Mul(values, duplicated_real_values);
+            const auto res = mul_limb(d, values, duplicated_real_values, operand_bits);
             hn::StoreU(res, d, signed_dst + i);
         }
         for (; i < size; i += 2) {
@@ -665,7 +697,8 @@ namespace HWY_NAMESPACE { // required: unique per target
         apy_limb_t* HWY_RESTRICT dst,
         const apy_limb_t* HWY_RESTRICT src1,
         const apy_limb_t constant,
-        const std::size_t size
+        const std::size_t size,
+        int operand_bits
     )
     {
         constexpr const hn::ScalableTag<apy_limb_t> d;
@@ -675,7 +708,7 @@ namespace HWY_NAMESPACE { // required: unique per target
         std::size_t i = 0;
         for (; i < size_simd; i += hn::Lanes(d)) {
             const auto v1 = hn::LoadU(d, src1 + i);
-            const auto res = hn::Mul(v1, c1);
+            const auto res = mul_limb(d, v1, c1, operand_bits);
             hn::StoreU(res, d, dst + i);
         }
         for (; i < size; i++) {
@@ -1285,11 +1318,12 @@ void vector_mul(
     APyBuffer<apy_limb_t>::vector_type::const_iterator src1_begin,
     APyBuffer<apy_limb_t>::vector_type::const_iterator src2_begin,
     APyBuffer<apy_limb_t>::vector_type::iterator dst_begin,
-    std::size_t size
+    std::size_t size,
+    int operand_bits
 )
 {
     return HWY_DYNAMIC_DISPATCH(_hwy_vector_mul)(
-        &*dst_begin, &*src1_begin, &*src2_begin, size
+        &*dst_begin, &*src1_begin, &*src2_begin, size, operand_bits
     );
 }
 
@@ -1297,11 +1331,12 @@ void vector_mul_complex(
     APyBuffer<apy_limb_t>::vector_type::const_iterator src1_begin,
     APyBuffer<apy_limb_t>::vector_type::const_iterator src2_begin,
     APyBuffer<apy_limb_t>::vector_type::iterator dst_begin,
-    std::size_t size
+    std::size_t size,
+    int operand_bits
 )
 {
     return HWY_DYNAMIC_DISPATCH(_hwy_vector_mul_complex)(
-        &*dst_begin, &*src1_begin, &*src2_begin, size
+        &*dst_begin, &*src1_begin, &*src2_begin, size, operand_bits
     );
 }
 
@@ -1310,11 +1345,12 @@ void vector_mul_complex_const(
     apy_limb_t real_constant,
     apy_limb_t imag_constant,
     APyBuffer<apy_limb_t>::vector_type::iterator dst_begin,
-    std::size_t size
+    std::size_t size,
+    int operand_bits
 )
 {
     return HWY_DYNAMIC_DISPATCH(_hwy_vector_mul_complex_const)(
-        &*dst_begin, &*src_begin, real_constant, imag_constant, size
+        &*dst_begin, &*src_begin, real_constant, imag_constant, size, operand_bits
     );
 }
 
@@ -1322,11 +1358,12 @@ void vector_mul_complex_real(
     APyBuffer<apy_limb_t>::vector_type::const_iterator src_begin,
     APyBuffer<apy_limb_t>::vector_type::const_iterator real_src_begin,
     APyBuffer<apy_limb_t>::vector_type::iterator dst_begin,
-    std::size_t size
+    std::size_t size,
+    int operand_bits
 )
 {
     return HWY_DYNAMIC_DISPATCH(_hwy_vector_mul_complex_real)(
-        &*dst_begin, &*src_begin, &*real_src_begin, size
+        &*dst_begin, &*src_begin, &*real_src_begin, size, operand_bits
     );
 }
 
@@ -1395,11 +1432,12 @@ void vector_mul_const(
     APyBuffer<apy_limb_t>::vector_type::const_iterator src1_begin,
     apy_limb_t constant,
     APyBuffer<apy_limb_t>::vector_type::iterator dst_begin,
-    std::size_t size
+    std::size_t size,
+    int operand_bits
 )
 {
     return HWY_DYNAMIC_DISPATCH(_hwy_vector_mul_const)(
-        &*dst_begin, &*src1_begin, constant, size
+        &*dst_begin, &*src1_begin, constant, size, operand_bits
     );
 }
 
