@@ -132,7 +132,10 @@ apy_limb_t apy_submul_single_limb(
     return carry;
 }
 
-apy_limb_t apy_unsigned_multiplication(
+// A full-precision fixed-point result sometimes needs m+n-1 limbs rather
+// than m+n. In that case only the final carry falls outside the destination.
+template <bool store_high>
+static APY_INLINE apy_limb_t unsigned_product(
     apy_limb_t* dest,
     const apy_limb_t* src0,
     const std::size_t src0_limbs,
@@ -157,7 +160,9 @@ apy_limb_t apy_unsigned_multiplication(
         dest[j] = apy_limb_t(acc);
         carry = acc >> COMPILER_LIMB_SIZE;
     }
-    dest[src0_limbs] = apy_limb_t(carry);
+    if (store_high || src1_limbs > 1) {
+        dest[src0_limbs] = apy_limb_t(carry);
+    }
 
     for (std::size_t i = 1; i < src1_limbs; i++) {
         carry = 0;
@@ -167,7 +172,9 @@ apy_limb_t apy_unsigned_multiplication(
             dest[i + j] = apy_limb_t(acc);
             carry = acc >> COMPILER_LIMB_SIZE;
         }
-        dest[i + src0_limbs] = apy_limb_t(carry);
+        if (store_high || i + 1 < src1_limbs) {
+            dest[i + src0_limbs] = apy_limb_t(carry);
+        }
     }
 #else
     // Fallback for 64-bit limbs on compilers
@@ -177,7 +184,9 @@ apy_limb_t apy_unsigned_multiplication(
         carry = apy_mul_add_with_carry(src0[i], src1[0], carry, &dest[i]);
     }
 
-    dest[src0_limbs] = carry;
+    if (store_high || src1_limbs > 1) {
+        dest[src0_limbs] = carry;
+    }
 
     for (std::size_t i = 1; i < src1_limbs; i++) {
         carry = apy_mul_add_accumulate(&dest[i], src0[0], src1[i], 0);
@@ -185,11 +194,51 @@ apy_limb_t apy_unsigned_multiplication(
             carry = apy_mul_add_accumulate(&dest[i + j], src0[j], src1[i], carry);
         }
 
-        dest[src0_limbs + i] = carry;
+        if (store_high || i + 1 < src1_limbs) {
+            dest[i + src0_limbs] = carry;
+        }
     }
 #endif
 
-    return dest[src0_limbs + src1_limbs - 1];
+    return apy_limb_t(carry);
+}
+
+apy_limb_t apy_unsigned_multiplication(
+    apy_limb_t* dst,
+    const apy_limb_t* lhs,
+    std::size_t m,
+    const apy_limb_t* rhs,
+    std::size_t n
+)
+{
+    return unsigned_product<true>(dst, lhs, m, rhs, n);
+}
+
+void apy_signed_multiplication(
+    apy_limb_t* dst,
+    std::size_t limbs,
+    const apy_limb_t* lhs,
+    std::size_t m,
+    const apy_limb_t* rhs,
+    std::size_t n
+)
+{
+    APY_ASSERT(m >= n && n > 0);
+    APY_ASSERT(limbs == m + n || limbs == m + n - 1);
+    if (limbs == m + n) {
+        unsigned_product<true>(dst, lhs, m, rhs, n);
+    } else {
+        unsigned_product<false>(dst, lhs, m, rhs, n);
+    }
+
+    // Signed lhs = unsigned lhs - sign(lhs) * B^m, where B is the limb radix.
+    // The sign(lhs)*sign(rhs)*B^(m+n) term is outside the destination.
+    if (apy_limb_signed_t(lhs[m - 1]) < 0 && m < limbs) {
+        apy_inplace_subtraction_same_length(dst + m, dst + limbs, rhs);
+    }
+    if (apy_limb_signed_t(rhs[n - 1]) < 0 && n < limbs) {
+        apy_inplace_subtraction_same_length(dst + n, dst + limbs, lhs);
+    }
 }
 
 apy_limb_t apy_unsigned_square(

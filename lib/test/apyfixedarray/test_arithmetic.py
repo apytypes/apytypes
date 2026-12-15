@@ -335,6 +335,27 @@ def test_array_mul_wide_by_one_limb(wide_bits: int, short_bits: int):
     assert (b * a).is_identical(expected)
 
 
+@pytest.mark.parametrize(("a_bits", "b_bits"), [(65, 65), (127, 127), (191, 63)])
+def test_signed_products_at_limb_boundaries(a_bits: int, b_bits: int):
+    a_limit = 1 << (a_bits - 1)
+    b_limit = 1 << (b_bits - 1)
+    x = [-a_limit, -a_limit, a_limit - 1, -1]
+    y = [-b_limit, b_limit - 1, -b_limit, -1]
+    a = APyFixedArray(x, bits=a_bits, int_bits=7)
+    b = APyFixedArray(y, bits=b_bits, int_bits=3)
+    products = [i * j for i, j in zip(x, y)]
+    bits = a_bits + b_bits
+    expected = APyFixedArray(products, bits=bits, int_bits=10)
+    assert (a * b).is_identical(expected)
+    assert (b * a).is_identical(expected)
+    assert (a @ b).is_identical(APyFixed(sum(products), bits=bits + 2, int_bits=12))
+    for i, j in enumerate(y):
+        assert (a[i] * b[i]).is_identical(expected[i])
+        assert (a * b[i]).is_identical(
+            APyFixedArray([v * j for v in x], bits=bits, int_bits=10)
+        )
+
+
 @pytest.mark.parametrize("fixed_array", [APyFixedArray, APyCFixedArray])
 def test_array_mul(fixed_array: type[APyCFixedArray]):
     # Complex mult results in one additional bit compared to real mult
