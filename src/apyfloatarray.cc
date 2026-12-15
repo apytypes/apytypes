@@ -1764,7 +1764,6 @@ APyFloatArray APyFloatArray::_cast(
                 quantization_func,
                 SRC_MAX_EXP,
                 DST_MAX_EXP,
-                SRC_LEADING_ONE,
                 DST_LEADING_ONE,
                 SPEC_MAN_BITS_DELTA_REV,
                 SRC_HIDDEN_ONE,
