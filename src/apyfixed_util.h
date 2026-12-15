@@ -943,118 +943,6 @@ static APY_INLINE void _cast_no_quantize_no_overflow(
  * *     Fixed-point iterator based arithmetic functions with multi-limb support    * *
  * ********************************************************************************** */
 
-//! Magnitude borrows the source limbs unless negation needs scratch storage.
-struct FixedPointMagnitude {
-    const apy_limb_t* data;
-    std::size_t limbs;
-    bool negative;
-
-    FixedPointMagnitude(
-        const apy_limb_t* src, std::size_t limbs, bool negative, apy_limb_t* scratch
-    )
-        : data(src)
-        , limbs(limbs)
-        , negative(negative)
-    {
-        if (negative) {
-            limb_vector_negate(src, src + limbs, scratch);
-            data = scratch;
-        }
-    }
-
-    FixedPointMagnitude(const apy_limb_t* src, std::size_t limbs, apy_limb_t* scratch)
-        : FixedPointMagnitude(
-              src, limbs, limb_vector_is_negative(src, src + limbs), scratch
-          )
-    {
-    }
-};
-
-//! Write the low dst_limbs of the product; product has space for both limb counts.
-static APY_INLINE void fixed_point_product(
-    const FixedPointMagnitude& lhs,
-    const FixedPointMagnitude& rhs,
-    apy_limb_t* dst,
-    std::size_t dst_limbs,
-    apy_limb_t* product
-)
-{
-    APY_ASSERT(dst_limbs <= lhs.limbs + rhs.limbs);
-    if (lhs.limbs < rhs.limbs) {
-        apy_unsigned_multiplication(product, rhs.data, rhs.limbs, lhs.data, lhs.limbs);
-    } else {
-        apy_unsigned_multiplication(product, lhs.data, lhs.limbs, rhs.data, rhs.limbs);
-    }
-
-    if (lhs.negative != rhs.negative) {
-        limb_vector_negate(product, product + dst_limbs, dst);
-    } else if (product != dst) {
-        std::copy_n(product, dst_limbs, dst);
-    }
-}
-
-//! Iterator-based multi-limb two's complement fixed-point product. The scratch
-//! vector `prod_abs` needs `src1_limbs + src2_limbs` limbs. It must not overlap
-//! either source or its magnitude scratch. It may double as `dst` if `dst` is large
-//! enough. Only negative operands need their corresponding `op1_abs` or `op2_abs`
-//! scratch, each the same length as its source.
-template <
-    typename RANDOM_ACCESS_ITERATOR_IN1,
-    typename RANDOM_ACCESS_ITERATOR_IN2,
-    typename RANDOM_ACCESS_ITERATOR_OUT,
-    typename RANDOM_ACCESS_ITERATOR_INOUT>
-static APY_INLINE void fixed_point_product(
-    RANDOM_ACCESS_ITERATOR_IN1 src1,
-    RANDOM_ACCESS_ITERATOR_IN2 src2,
-    RANDOM_ACCESS_ITERATOR_OUT dst,
-    std::size_t src1_limbs,
-    std::size_t src2_limbs,
-    std::size_t dst_limbs,
-    RANDOM_ACCESS_ITERATOR_INOUT op1_abs,
-    RANDOM_ACCESS_ITERATOR_INOUT op2_abs,
-    RANDOM_ACCESS_ITERATOR_INOUT prod_abs
-)
-{
-    const FixedPointMagnitude lhs(&*src1, src1_limbs, op1_abs.data());
-    const FixedPointMagnitude rhs(&*src2, src2_limbs, op2_abs.data());
-    const std::size_t prod_limbs = src1_limbs + src2_limbs;
-    fixed_point_product(
-        lhs, rhs, &*dst, std::min(dst_limbs, prod_limbs), prod_abs.data()
-    );
-    if (dst_limbs > prod_limbs) {
-        const bool negative = limb_vector_is_negative(dst, dst + prod_limbs);
-        std::fill(dst + prod_limbs, dst + dst_limbs, negative ? ~apy_limb_t(0) : 0);
-    }
-}
-
-//! Iterator-based multi-limb two's complement fixed-point squaring. The scratch
-//! vector `prod_abs` must have space for at least `2 * src_limbs` limbs. The scratch
-//! vector `op_abs` must have space for at least `src_limbs` limbs. No overlap
-//! between `prod_abs` and `op_abs` allowed. Overlap between `prod_abs` and `dst` is
-//! allowed if `dst_limbs >= 2 * src_limbs`.
-template <
-    typename RANDOM_ACCESS_ITERATOR_IN,
-    typename RANDOM_ACCESS_ITERATOR_OUT,
-    typename RANDOM_ACCESS_ITERATOR_INOUT>
-static APY_INLINE void fixed_point_square(
-    RANDOM_ACCESS_ITERATOR_IN src,
-    RANDOM_ACCESS_ITERATOR_OUT dst,
-    std::size_t src_limbs,
-    std::size_t dst_limbs,
-    RANDOM_ACCESS_ITERATOR_INOUT op_abs,
-    RANDOM_ACCESS_ITERATOR_INOUT prod_abs
-)
-{
-    limb_vector_abs(src, src + src_limbs, op_abs);
-    apy_unsigned_square(&*prod_abs, &*op_abs, src_limbs);
-    if (dst_limbs <= 2 * src_limbs) {
-        std::copy_n(prod_abs, dst_limbs, dst);
-    } else {
-        std::copy_n(prod_abs, 2 * src_limbs, dst);
-        std::fill_n(prod_abs + 2 * src_limbs, dst_limbs - 2 * src_limbs, apy_limb_t(0));
-    }
-}
-
 //! Iterator-based multi-limb two's complement fixed-point division using a
 //! precomputed absolute denominator. The scratch vector must have space for at least
 //! `quotient_limbs` limbs, which are used for the absolute value of the shifted
@@ -1093,7 +981,8 @@ static APY_INLINE void fixed_point_division_precomputed_denominator(
         abs_num_begin,
         abs_num_end,
         abs_den_begin,
-        abs_den_begin + den_significant_limbs
+        abs_den_begin + den_significant_limbs,
+        DivisionRemainder::Discard
     );
 
     // Negate result if signs differ
@@ -1105,10 +994,9 @@ static APY_INLINE void fixed_point_division_precomputed_denominator(
 //! Iterator-based multi-limb two's complement fixed-point division. Computes the
 //! quotient of numerator by denominator using unsigned division after taking absolute
 //! values. The scratch vector must have space for at least `quotient_limbs +
-//! denominator_limbs` limbs. The arrangement is:
-//! - [0, quotient_limbs): absolute value of shifted numerator
-//! - [quotient_limbs, quotient_limbs + denominator_limbs): absolute value of
-//! denominator Result is negated in place if the operand signs differ.
+//! denominator_limbs` limbs. The first `quotient_limbs` hold the shifted absolute
+//! numerator and may be overwritten by division. The rest hold the absolute
+//! denominator, which can be normalized in place without modifying the input.
 template <
     typename RANDOM_ACCESS_ITERATOR_IN1,
     typename RANDOM_ACCESS_ITERATOR_IN2,
@@ -1130,28 +1018,36 @@ static APY_INLINE void fixed_point_division_generic(
     auto abs_num_end = abs_num_begin + quotient_limbs;
     auto abs_den_begin = abs_num_end;
     auto abs_den_end = abs_den_begin + denominator_limbs;
-    std::fill(abs_num_begin, abs_den_end, apy_limb_t(0));
 
     // Compute absolute value of denominator
     bool sign_den = limb_vector_abs(denominator_begin, denominator_end, abs_den_begin);
 
-    // Get significant limbs of denominator
+    // Prepare the divisor from its significant limbs, not its storage width.
     std::size_t den_significant_limbs = significant_limbs(abs_den_begin, abs_den_end);
+    const auto inv
+        = APyDivInverse::prepare_inplace(&*abs_den_begin, den_significant_limbs);
 
     // Compute absolute value of numerator
-    std::fill(abs_num_begin, abs_num_end, apy_limb_t(0));
     bool sign_num = limb_vector_abs(numerator_begin, numerator_end, abs_num_begin);
+    // The absolute-value copy overwrote the low limbs; only the padding needs clearing.
+    std::fill(
+        abs_num_begin + std::distance(numerator_begin, numerator_end),
+        abs_num_end,
+        apy_limb_t(0)
+    );
 
     // Left-shift numerator by denominator bits
     limb_vector_lsl(abs_num_begin, abs_num_end, denominator_bits);
 
     // Perform unsigned division using the precomputed absolute denominator
-    apy_unsigned_division(
+    apy_unsigned_division_preinverted(
         quotient,
         abs_num_begin,
         abs_num_end,
         abs_den_begin,
-        abs_den_begin + den_significant_limbs
+        abs_den_begin + den_significant_limbs,
+        &inv,
+        DivisionRemainder::Discard
     );
 
     // Negate result if signs differ
@@ -1231,30 +1127,29 @@ struct FixedPointInnerProduct {
                 f = &FixedPointInnerProduct::inner_product_one_limb_src_two_limb_dst;
                 return;
             }
+            if (dst_limbs == 2) {
+                // Two wide inputs already need more than two limbs for an exact
+                // product.
+                APY_ASSERT(src1_limbs + src2_limbs == 3);
+                f = src1_limbs == 2
+                    ? &FixedPointInnerProduct::inner_product_mixed_two_limbs<true>
+                    : &FixedPointInnerProduct::inner_product_mixed_two_limbs<false>;
+                return;
+            }
+            f = &FixedPointInnerProduct::inner_product_mac;
+            return;
         }
 
-        // Initialize scratch vectors
+        // Only a configured accumulator needs the product separately for casting.
         product_limbs = src1_limbs + src2_limbs;
         product = ScratchVector<apy_limb_t, 16>(std::max(product_limbs, dst_limbs));
-
-        if (acc_mode.has_value()) {
-            // Accumulator mode set, use the accumulator inner product
-            APY_ASSERT(acc_mode->bits == dst_spec.bits);
-            APY_ASSERT(acc_mode->int_bits == dst_spec.int_bits);
-            product_bits = src1_spec.bits + src2_spec.bits;
-            product_int_bits = src1_spec.int_bits + src2_spec.int_bits;
-            if (dst_limbs <= src1_limbs + src2_limbs) {
-                f = &FixedPointInnerProduct::inner_product<true, false>;
-            } else {
-                f = &FixedPointInnerProduct::inner_product<true, true>;
-            }
-        } else {
-            if (dst_limbs <= product_limbs) {
-                f = &FixedPointInnerProduct::inner_product<false, false>;
-            } else {
-                f = &FixedPointInnerProduct::inner_product<false, true>;
-            }
-        }
+        APY_ASSERT(acc_mode->bits == dst_spec.bits);
+        APY_ASSERT(acc_mode->int_bits == dst_spec.int_bits);
+        product_bits = src1_spec.bits + src2_spec.bits;
+        product_int_bits = src1_spec.int_bits + src2_spec.int_bits;
+        f = dst_limbs > product_limbs
+            ? &FixedPointInnerProduct::inner_product_quantized<true>
+            : &FixedPointInnerProduct::inner_product_quantized<false>;
     }
 
     using It = APyBuffer<apy_limb_t>::vector_type::iterator;
@@ -1272,6 +1167,11 @@ struct FixedPointInnerProduct {
         // Matrix-vector multiplication $`A \times b`$, where
         // * A (src1): [ `M` x `N` ]
         // * b (src2): [ `N` x `1` ]
+        if (M == 1 && dst_limbs == 1 && !acc_mode) {
+            // Convolution requests one dot product per output sample.
+            *dst = simd::vector_multiply_accumulate(src1, src2, N);
+            return;
+        }
         std::invoke(f, this, src1, src2, dst, N, M, DST_STEP);
     }
 
@@ -1336,8 +1236,51 @@ private:
         }
     }
 
-    template <bool is_acc_context = false, bool support_sign_ext = false>
-    void inner_product(
+    template <bool lhs_wide>
+    void inner_product_mixed_two_limbs(
+        CIt src1, CIt src2, It dst, std::size_t N, std::size_t M, std::size_t DST_STEP
+    ) const
+    {
+        for (std::size_t m = 0; m < M; ++m) {
+            const auto row = src1 + m * N * src1_limbs;
+            const auto wide = lhs_wide ? row : src2;
+            const auto narrow = lhs_wide ? src2 : row;
+            apy_limb_t hi = 0, lo = 0;
+            for (std::size_t i = 0; i < N; ++i) {
+                const auto [p_hi, p_lo]
+                    = apy_mixed_product_low_two(&wide[2 * i], narrow[i]);
+                lo += p_lo;
+                hi += p_hi + (lo < p_lo);
+            }
+            auto acc = dst + m * 2 * DST_STEP;
+            acc[0] = lo;
+            acc[1] = hi;
+        }
+    }
+
+    void inner_product_mac(
+        CIt src1, CIt src2, It dst, std::size_t N, std::size_t M, std::size_t DST_STEP
+    ) const
+    {
+        for (std::size_t m = 0; m < M; ++m) {
+            auto row = src1 + m * N * src1_limbs;
+            auto acc = dst + m * dst_limbs * DST_STEP;
+            std::fill_n(acc, dst_limbs, 0);
+            for (std::size_t i = 0; i < N; ++i) {
+                apy_signed_multiply_add(
+                    &*acc,
+                    dst_limbs,
+                    &row[i * src1_limbs],
+                    src1_limbs,
+                    &src2[i * src2_limbs],
+                    src2_limbs
+                );
+            }
+        }
+    }
+
+    template <bool support_sign_ext>
+    void inner_product_quantized(
         CIt src1, CIt src2, It dst, std::size_t N, std::size_t M, std::size_t DST_STEP
     ) const
     {
@@ -1349,7 +1292,7 @@ private:
                 // A configured accumulator quantizes the full product before addition.
                 signed_fixed_point_product(
                     product.data(),
-                    is_acc_context ? product_limbs : std::min(product_limbs, dst_limbs),
+                    product_limbs,
                     &A_it[n * src1_limbs],
                     src1_limbs,
                     &src2[n * src2_limbs],
@@ -1366,27 +1309,22 @@ private:
                     std::fill(start_it, std::end(product), limb_ext);
                 }
 
-                // *Constexpr*: conditionally quantize and overflow the product if this
-                // inner product takes place within an accumulator context.
-                if constexpr (is_acc_context) {
-                    quantize(
-                        std::begin(product),
-                        std::end(product),
-                        product_bits,
-                        product_int_bits,
-                        acc_mode->bits,
-                        acc_mode->int_bits,
-                        acc_mode->quantization
-                    );
-                    overflow(
-                        std::begin(product),
-                        std::end(product),
-                        acc_mode->bits,
-                        acc_mode->int_bits,
-                        acc_mode->overflow
-                    );
-                }
-
+                quantize(
+                    std::begin(product),
+                    std::end(product),
+                    product_bits,
+                    product_int_bits,
+                    acc_mode->bits,
+                    acc_mode->int_bits,
+                    acc_mode->quantization
+                );
+                overflow(
+                    std::begin(product),
+                    std::end(product),
+                    acc_mode->bits,
+                    acc_mode->int_bits,
+                    acc_mode->overflow
+                );
                 // Accumulate the data
                 apy_inplace_iterator_addition_same_length(
                     acc, acc + dst_limbs, std::begin(product)
@@ -1400,9 +1338,9 @@ private:
         CIt src1, CIt src2, It dst, std::size_t N, std::size_t M, std::size_t DST_STEP
     ) const;
 
-    std::size_t src1_limbs, src2_limbs, dst_limbs, product_limbs;
+    std::size_t src1_limbs, src2_limbs, dst_limbs, product_limbs = 0;
     std::optional<APyFixedAccumulatorOption> acc_mode;
-    int product_bits, product_int_bits;
+    int product_bits = 0, product_int_bits = 0;
     mutable ScratchVector<apy_limb_t, 16> product;
 };
 
@@ -1905,20 +1843,15 @@ fold_multiply(std::size_t src_limbs, std::size_t acc_limbs, SCRATCH_VEC& scratch
         return [](auto acc_it, auto src_it) { *acc_it *= *src_it; };
     } else {
         return [src_limbs, acc_limbs, &scratch](auto acc_it, auto src_it) {
-            auto op1_abs = std::begin(scratch);
-            auto op2_abs = op1_abs + acc_limbs;
-            auto prod_abs = op2_abs + src_limbs;
-            fixed_point_product(
-                acc_it,    // src1
-                src_it,    // src2
-                acc_it,    // dst
-                acc_limbs, // src1_limbs
-                src_limbs, // src2_limbs
-                acc_limbs, // dst_limbs
-                op1_abs,   // op1_abs
-                op2_abs,   // op2_abs
-                prod_abs   // prod_abs
+            signed_fixed_point_product(
+                scratch.data(),
+                acc_limbs + src_limbs,
+                &*acc_it,
+                acc_limbs,
+                &*src_it,
+                src_limbs
             );
+            std::copy_n(scratch.data(), acc_limbs, acc_it);
         };
     }
 }
@@ -1979,44 +1912,6 @@ fold_complex_accumulate(std::size_t src_limbs, std::size_t acc_limbs)
                     *(acc_it + acc_limbs + src_limbs + i) = tmp_res;
                 }
             }
-        };
-    }
-}
-
-//! Return a complex-valued multiplicative fold function
-template <typename VECTOR_TYPE, typename SCRATCH_VEC>
-static APY_INLINE std::function<
-    void(typename VECTOR_TYPE::iterator, typename VECTOR_TYPE::const_iterator)>
-fold_complex_multiply(
-    std::size_t src_limbs, std::size_t acc_limbs, SCRATCH_VEC& scratch
-)
-{
-    if (acc_limbs <= 1) {
-        /* single limb specialization */
-        return [](auto acc_it, auto src_it) {
-            apy_limb_signed_t acc_real = acc_it[0];
-            apy_limb_signed_t acc_imag = acc_it[1];
-            apy_limb_signed_t src_real = src_it[0];
-            apy_limb_signed_t src_imag = src_it[1];
-            acc_it[0] = acc_real * src_real - acc_imag * src_imag;
-            acc_it[1] = acc_imag * src_real + acc_real * src_imag;
-        };
-    } else {
-        return [src_limbs, acc_limbs, &scratch](auto acc_it, auto src_it) {
-            auto op1_abs = std::begin(scratch);
-            auto op2_abs = op1_abs + acc_limbs;
-            auto prod_imm = op2_abs + src_limbs;
-            complex_fixed_point_product(
-                acc_it,    // src1
-                src_it,    // src2
-                acc_it,    // dst
-                acc_limbs, // src1_limbs
-                src_limbs, // src2_limbs
-                acc_limbs, // dst_limbs
-                op1_abs,   // op1_abs
-                op2_abs,   // op2_abs
-                prod_imm   // prod_imm
-            );
         };
     }
 }

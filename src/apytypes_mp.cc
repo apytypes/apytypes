@@ -1,7 +1,6 @@
 /* For std::size_t */
 #include <cassert>
 #include <cstddef>
-#include <cstring>
 
 #include "apytypes_intrinsics.h"
 #include "apytypes_mp.h"
@@ -111,23 +110,40 @@ apy_limb_t apy_rshift(
 
 // Multiplication
 
+#if COMPILER_LIMB_SIZE == 32
+using wide_limb_t = std::uint64_t;
+#elif defined(__SIZEOF_INT128__)
+using wide_limb_t = unsigned __int128;
+#endif
+
 apy_limb_t apy_submul_single_limb(
     apy_limb_t* dest, const apy_limb_t* src0, std::size_t limbs, apy_limb_t src1
 )
 {
     APY_ASSERT(limbs > 0);
 
-    // TODO: Rewrite to use __int128 on supported architectures
+    // The first product has no incoming borrow.
     auto [carry, subtrahend] = long_unsigned_mult(src0[0], src1);
-    subtrahend = dest[0] - subtrahend;
-    carry += (subtrahend > dest[0]);
-    dest[0] = subtrahend;
+    carry += dest[0] < subtrahend;
+    dest[0] -= subtrahend;
+#if COMPILER_LIMB_SIZE == 32 || defined(__SIZEOF_INT128__)
+    // Complementing the destination turns subtraction into addition. Form the
+    // wide product independently of the incoming borrow, then add that borrow
+    // to the low limb. Its overflow increments the next borrow.
+    for (std::size_t i = 1; i < limbs; ++i) {
+        const wide_limb_t product = wide_limb_t(src0[i]) * src1 + ~dest[i];
+        const apy_limb_t sum = apy_limb_t(product) + carry;
+        carry = apy_limb_t(product >> COMPILER_LIMB_SIZE) + (sum < carry);
+        dest[i] = ~sum;
+    }
+#else
     for (std::size_t i = 1; i < limbs; i++) {
         carry = apy_mul_add_with_carry(src0[i], src1, carry, &subtrahend);
         subtrahend = dest[i] - subtrahend;
         carry += (subtrahend > dest[i]);
         dest[i] = subtrahend;
     }
+#endif
 
     return carry;
 }
@@ -135,7 +151,7 @@ apy_limb_t apy_submul_single_limb(
 // A full-precision fixed-point result sometimes needs m+n-1 limbs rather
 // than m+n. In that case only the final carry falls outside the destination.
 template <bool store_high>
-static APY_INLINE apy_limb_t unsigned_product(
+static APY_INLINE void unsigned_product(
     apy_limb_t* dest,
     const apy_limb_t* src0,
     const std::size_t src0_limbs,
@@ -147,16 +163,11 @@ static APY_INLINE apy_limb_t unsigned_product(
     APY_ASSERT(src1_limbs > 0);
 
 #if COMPILER_LIMB_SIZE == 32 || defined(__SIZEOF_INT128__)
-#if COMPILER_LIMB_SIZE == 32
-    using wide_t = std::uint64_t;
-#else
-    using wide_t = unsigned __int128;
-#endif
     // The first row initializes the destination; later rows add to it.
-    wide_t carry = 0;
-    const wide_t first_rhs = src1[0];
+    wide_limb_t carry = 0;
+    const wide_limb_t first_rhs = src1[0];
     for (std::size_t j = 0; j < src0_limbs; j++) {
-        const wide_t acc = src0[j] * first_rhs + carry;
+        const wide_limb_t acc = src0[j] * first_rhs + carry;
         dest[j] = apy_limb_t(acc);
         carry = acc >> COMPILER_LIMB_SIZE;
     }
@@ -166,9 +177,9 @@ static APY_INLINE apy_limb_t unsigned_product(
 
     for (std::size_t i = 1; i < src1_limbs; i++) {
         carry = 0;
-        const wide_t rhs = src1[i];
+        const wide_limb_t rhs = src1[i];
         for (std::size_t j = 0; j < src0_limbs; j++) {
-            const wide_t acc = src0[j] * rhs + dest[i + j] + carry;
+            const wide_limb_t acc = src0[j] * rhs + dest[i + j] + carry;
             dest[i + j] = apy_limb_t(acc);
             carry = acc >> COMPILER_LIMB_SIZE;
         }
@@ -199,19 +210,6 @@ static APY_INLINE apy_limb_t unsigned_product(
         }
     }
 #endif
-
-    return apy_limb_t(carry);
-}
-
-apy_limb_t apy_unsigned_multiplication(
-    apy_limb_t* dst,
-    const apy_limb_t* lhs,
-    std::size_t m,
-    const apy_limb_t* rhs,
-    std::size_t n
-)
-{
-    return unsigned_product<true>(dst, lhs, m, rhs, n);
 }
 
 void apy_signed_multiplication(
@@ -241,125 +239,245 @@ void apy_signed_multiplication(
     }
 }
 
-apy_limb_t apy_unsigned_square(
-    apy_limb_t* dest, const apy_limb_t* src, const std::size_t src_limbs
+template <bool subtract>
+static APY_INLINE void accumulate_product_rows(
+    apy_limb_t* acc,
+    std::size_t limbs,
+    const apy_limb_t* lhs,
+    std::size_t m,
+    const apy_limb_t* rhs,
+    std::size_t n
 )
 {
-    APY_ASSERT(src_limbs > 0);
-
-    // Zero the output buffer
-    std::memset(dest, 0, 2 * src_limbs * sizeof(*dest));
-
-#if COMPILER_LIMB_SIZE == 64 && defined(__SIZEOF_INT128__)
-
-    // Phase 1: accumulate upper-triangle products for i < j.
-    for (std::size_t i = 0; i < src_limbs - 1; i++) {
-        unsigned __int128 carry = 0;
-        const unsigned __int128 lhs = src[i];
-
-        for (std::size_t j = i + 1; j < src_limbs; j++) {
-            const unsigned __int128 acc
-                = lhs * (unsigned __int128)src[j] + dest[i + j] + carry;
-            dest[i + j] = (apy_limb_t)acc;
-            carry = acc >> COMPILER_LIMB_SIZE;
-        }
-        for (std::size_t k = i + src_limbs; carry && k < 2 * src_limbs; k++) {
-            const unsigned __int128 acc = (unsigned __int128)dest[k] + carry;
-            dest[k] = (apy_limb_t)acc;
-            carry = acc >> COMPILER_LIMB_SIZE;
-        }
-    }
-
-    // Phase 2: double the cross-term sum.
-    apy_inplace_left_shift(dest, 2 * src_limbs, 1);
-
-    // Phase 3: add diagonal terms src[i]^2 at dest[2i..2i+1].
-    unsigned __int128 add_carry = 0;
-    for (std::size_t i = 0; i < src_limbs; i++) {
-        const unsigned __int128 sq = (unsigned __int128)src[i] * src[i];
-        const unsigned __int128 acc0
-            = (unsigned __int128)dest[2 * i] + (apy_limb_t)sq + add_carry;
-        dest[2 * i] = (apy_limb_t)acc0;
-        const unsigned __int128 acc1 = (unsigned __int128)dest[2 * i + 1]
-            + (apy_limb_t)(sq >> COMPILER_LIMB_SIZE) + (acc0 >> COMPILER_LIMB_SIZE);
-        dest[2 * i + 1] = (apy_limb_t)acc1;
-        add_carry = acc1 >> COMPILER_LIMB_SIZE;
-    }
-
-#elif COMPILER_LIMB_SIZE == 32
-    // Phase 1: accumulate upper-triangle products for i < j.
-    for (std::size_t i = 0; i < src_limbs - 1; i++) {
-        std::uint64_t carry = 0;
-        const std::uint64_t lhs = src[i];
-
-        for (std::size_t j = i + 1; j < src_limbs; j++) {
-            const std::uint64_t acc = lhs * (std::uint64_t)src[j] + dest[i + j] + carry;
-            dest[i + j] = (apy_limb_t)acc;
-            carry = acc >> COMPILER_LIMB_SIZE;
-        }
-        for (std::size_t k = i + src_limbs; carry && k < 2 * src_limbs; k++) {
-            const std::uint64_t acc = (std::uint64_t)dest[k] + carry;
-            dest[k] = (apy_limb_t)acc;
-            carry = acc >> COMPILER_LIMB_SIZE;
-        }
-    }
-
-    // Phase 2: double the cross-term sum.
-    apy_inplace_left_shift(dest, 2 * src_limbs, 1);
-
-    // Phase 3: add diagonal terms src[i]^2 at dest[2i..2i+1].
-    std::uint64_t add_carry = 0;
-    for (std::size_t i = 0; i < src_limbs; i++) {
-        const std::uint64_t sq = (std::uint64_t)src[i] * src[i];
-        const std::uint64_t acc0
-            = (std::uint64_t)dest[2 * i] + (apy_limb_t)sq + add_carry;
-        dest[2 * i] = (apy_limb_t)acc0;
-        const std::uint64_t acc1 = (std::uint64_t)dest[2 * i + 1]
-            + (apy_limb_t)(sq >> COMPILER_LIMB_SIZE) + (acc0 >> COMPILER_LIMB_SIZE);
-        dest[2 * i + 1] = (apy_limb_t)acc1;
-        add_carry = acc1 >> COMPILER_LIMB_SIZE;
-    }
-
-#else
-
-    // Phase 1: Accumulate upper-triangle products src[i]*src[j] for i < j.
-    // Each cross term src[i]*src[j] == src[j]*src[i], so computing it once and
-    // doubling in Phase 2 halves the number of multiplications vs. naive squaring.
-    for (std::size_t i = 0; i < src_limbs - 1; i++) {
+    const auto extent = std::min(limbs, m + n);
+    apy_limb_t spill = 0;
+    for (std::size_t i = 0; i < std::min(n, limbs); ++i) {
+        const auto count = std::min(m, limbs - i);
+        const auto digit = rhs[i];
+        auto* row = acc + i;
         apy_limb_t carry = 0;
-        for (std::size_t j = i + 1; j < src_limbs; j++) {
-            carry = apy_mul_add_accumulate(&dest[i + j], src[i], src[j], carry);
-        }
-        // Propagate the carry left over from the j-loop
-        for (std::size_t k = i + src_limbs; carry && k < 2 * src_limbs; k++) {
-            dest[k] += carry;
-            carry = (dest[k] < carry);
-        }
-    }
-
-    // Phase 2: Double the cross-term sum (left-shift by 1 bit)
-    apy_inplace_left_shift(dest, 2 * src_limbs, 1);
-
-    // Phase 3: Add the diagonal terms src[i]^2 at positions dest[2i..2i+1]
-    apy_limb_t add_carry = 0;
-    for (std::size_t i = 0; i < src_limbs; i++) {
-        auto [ph, pl] = long_unsigned_mult(src[i], src[i]);
-
-        pl += add_carry;
-        apy_limb_t c = (pl < add_carry);
-        pl += dest[2 * i];
-        c += (pl < dest[2 * i]);
-        dest[2 * i] = pl;
-
-        ph += c;
-        add_carry = (ph < c);
-        ph += dest[2 * i + 1];
-        add_carry += (ph < dest[2 * i + 1]);
-        dest[2 * i + 1] = ph;
-    }
+        if constexpr (subtract) {
+            carry = apy_submul_single_limb(row, lhs, count, digit);
+        } else {
+            for (std::size_t j = 0; j < count; ++j) {
+#if COMPILER_LIMB_SIZE == 32
+                const wide_limb_t sum = wide_limb_t(lhs[j]) * digit + row[j] + carry;
+                row[j] = apy_limb_t(sum);
+                carry = apy_limb_t(sum >> COMPILER_LIMB_SIZE);
+#elif defined(__SIZEOF_INT128__)
+                // Keep the 128-bit product independent of the incoming carry.
+                const wide_limb_t product = wide_limb_t(lhs[j]) * digit + row[j];
+                row[j] = apy_limb_t(product) + carry;
+                carry = apy_limb_t(product >> COMPILER_LIMB_SIZE) + (row[j] < carry);
+#else
+                carry = apy_mul_add_accumulate(row + j, lhs[j], digit, carry);
 #endif
+            }
+        }
+        // The next row ends one limb higher: its final addition can consume
+        // this overflow instead of rippling it through the accumulator now.
+        if (count < limbs - i) {
+            if constexpr (subtract) {
+                sub_single_limbs_with_carry(
+                    row[count], carry, row + count, spill, &spill
+                );
+            } else {
+                add_single_limbs_with_carry(
+                    row[count], carry, row + count, spill, &spill
+                );
+            }
+        }
+    }
 
-    return dest[2 * src_limbs - 1];
+    // (U - sign_l*B^m)(V - sign_r*B^n). Unlike a standalone product,
+    // both the correction borrows and the B^(m+n) term can reach guard limbs.
+    const auto correct = [&](std::size_t offset, const apy_limb_t* x) {
+        auto* dst = acc + offset;
+        if constexpr (subtract) {
+            return apy_inplace_addition_same_length(dst, x, extent - offset);
+        } else {
+            return apy_inplace_subtraction_same_length(dst, acc + extent, x);
+        }
+    };
+    const bool neg_l = apy_limb_signed_t(lhs[m - 1]) < 0;
+    const bool neg_r = apy_limb_signed_t(rhs[n - 1]) < 0;
+    int guard = int(spill);
+    if (m < extent && neg_l) {
+        guard -= int(correct(m, rhs));
+    }
+    if (n < extent && neg_r) {
+        guard -= int(correct(n, lhs));
+    }
+    if (extent < limbs) {
+        guard += neg_l && neg_r;
+        const int adjustment = subtract ? -guard : guard;
+        apy_limb_t digit = apy_limb_t(adjustment);
+        const apy_limb_t extension = adjustment < 0 ? apy_limb_t(-1) : 0;
+        apy_limb_t carry = 0;
+        for (std::size_t i = extent; i < limbs; ++i) {
+            add_single_limbs_with_carry(acc[i], digit, &acc[i], carry, &carry);
+            digit = extension;
+        }
+    }
+}
+
+template <bool subtract>
+static APY_INLINE void signed_multiply_accumulate(
+    apy_limb_t* acc,
+    std::size_t limbs,
+    const apy_limb_t* lhs,
+    std::size_t m,
+    const apy_limb_t* rhs,
+    std::size_t n
+)
+{
+    APY_ASSERT(limbs && m && n);
+    if (m < n) {
+        std::swap(lhs, rhs);
+        std::swap(m, n);
+    }
+    if (limbs == 1) {
+        const auto low = lhs[0] * rhs[0];
+        acc[0] += subtract ? -low : low;
+    } else if (limbs == 2) {
+        apy_limb_t hi, lo;
+        if (m == 1) {
+            std::tie(hi, lo) = long_signed_mult(lhs[0], rhs[0]);
+        } else if (n == 1) {
+            std::tie(hi, lo) = apy_mixed_product_low_two(lhs, rhs[0]);
+        } else {
+            std::tie(hi, lo) = long_unsigned_mult(lhs[0], rhs[0]);
+            hi += lhs[0] * rhs[1] + lhs[1] * rhs[0];
+        }
+        if constexpr (subtract) {
+            acc[1] -= hi + (acc[0] < lo);
+            acc[0] -= lo;
+        } else {
+            acc[0] += lo;
+            acc[1] += hi + (acc[0] < lo);
+        }
+    } else if (m == 2 && n == 1 && limbs == 3) {
+        // Only the low digit of lhs is unsigned. Sign-extend its partial
+        // product into the top limb before adding the high partial product.
+        const auto [h0, l0]
+            = long_signed_unsigned_mult(apy_limb_signed_t(rhs[0]), lhs[0]);
+        const auto [h1, l1] = long_signed_mult(rhs[0], lhs[1]);
+        const auto mid = h0 + l1;
+        const apy_limb_t product[]
+            = { l0, mid, h1 - (h0 >> (APY_LIMB_SIZE_BITS - 1)) + (mid < h0) };
+        if constexpr (subtract) {
+            apy_inplace_subtraction_same_length(acc, acc + 3, product);
+        } else {
+            apy_inplace_addition_same_length(acc, product, 3);
+        }
+    } else if (m == 2 && n == 2 && limbs >= 4) {
+        accumulate_product_rows<subtract>(acc, limbs, lhs, 2, rhs, 2);
+    } else {
+        accumulate_product_rows<subtract>(acc, limbs, lhs, m, rhs, n);
+    }
+}
+
+void apy_signed_multiply_add(
+    apy_limb_t* acc,
+    std::size_t limbs,
+    const apy_limb_t* lhs,
+    std::size_t m,
+    const apy_limb_t* rhs,
+    std::size_t n
+)
+{
+    signed_multiply_accumulate<false>(acc, limbs, lhs, m, rhs, n);
+}
+
+void apy_signed_multiply_subtract(
+    apy_limb_t* acc,
+    std::size_t limbs,
+    const apy_limb_t* lhs,
+    std::size_t m,
+    const apy_limb_t* rhs,
+    std::size_t n
+)
+{
+    signed_multiply_accumulate<true>(acc, limbs, lhs, m, rhs, n);
+}
+
+// Accumulate the off-diagonal products once, then form 2*cross + diagonal.
+// The first row initializes the output. Each subsequent row ends at a fresh
+// limb, so its carry is a store, not an addition or a propagation loop.
+static APY_INLINE void
+square_triangle(apy_limb_t* dst, const apy_limb_t* src, std::size_t n)
+{
+    dst[0] = 0;
+    apy_limb_t carry = 0;
+    const apy_limb_t first = src[0];
+    for (std::size_t j = 1; j < n; ++j) {
+        carry = apy_mul_add_with_carry(first, src[j], carry, &dst[j]);
+    }
+    dst[n] = carry;
+    for (std::size_t i = 1; i < n - 1; ++i) {
+        const apy_limb_t factor = src[i];
+        std::uint64_t row_carry = 0;
+        for (std::size_t j = i + 1; j < n; ++j) {
+            if constexpr (APY_LIMB_SIZE_BITS == 32) {
+                // Product plus both addends still fits in 64 bits.
+                const auto acc
+                    = std::uint64_t(factor) * src[j] + dst[i + j] + row_carry;
+                dst[i + j] = apy_limb_t(acc);
+                row_carry = acc >> 32;
+            } else {
+                row_carry
+                    = apy_mul_add_accumulate(&dst[i + j], factor, src[j], row_carry);
+            }
+        }
+        dst[i + n] = apy_limb_t(row_carry);
+    }
+    dst[2 * n - 1] = 0;
+
+    // For negative x = U - B^n, x^2 = U^2 - 2*U*B^n (mod B^(2n)).
+    // Subtract U from the upper half before doubling the cross terms.
+    if (apy_limb_signed_t(src[n - 1]) < 0) {
+        apy_inplace_subtraction_same_length(dst + n, dst + 2 * n, src);
+    }
+
+    apy_limb_t shift_carry = 0, add_carry = 0;
+    for (std::size_t i = 0; i < n; ++i) {
+        const auto lo = dst[2 * i];
+        const auto hi = dst[2 * i + 1];
+        const auto [sq_hi, sq_lo] = long_unsigned_mult(src[i], src[i]);
+        add_single_limbs_with_carry(
+            (lo << 1) | shift_carry, sq_lo, &dst[2 * i], add_carry, &add_carry
+        );
+        add_single_limbs_with_carry(
+            (hi << 1) | (lo >> (APY_LIMB_SIZE_BITS - 1)),
+            sq_hi,
+            &dst[2 * i + 1],
+            add_carry,
+            &add_carry
+        );
+        shift_carry = hi >> (APY_LIMB_SIZE_BITS - 1);
+    }
+}
+
+void apy_signed_square(apy_limb_t* dst, const apy_limb_t* src, std::size_t n)
+{
+    APY_ASSERT(n > 0);
+    if (n == 1) {
+        const auto [hi, lo] = long_signed_mult(*src, *src);
+        dst[0] = lo;
+        dst[1] = hi;
+        return;
+    }
+    // Constant lengths let the compiler unroll the triangular rows.
+    switch (n) {
+    case 2:
+        return square_triangle(dst, src, 2);
+    case 3:
+        return square_triangle(dst, src, 3);
+    case 4:
+        return square_triangle(dst, src, 4);
+    default:
+        return square_triangle(dst, src, n);
+    }
 }
 
 //! Utility function to avoid automatic promotion to signed int in case apy_limb_t
@@ -390,52 +508,33 @@ void APyDivInverse::compute_3by2_inverse()
         "https://github.com/apytypes/apytypes/issues with information about the "
         "platform and we will be happy to add support for it."
     );
-    /* For notation, let b denote the half-limb base, so that B = b^2.
-        Split norm_denominator_1 = b norm_denominator_1_high + norm_denominator_1_low.
-     */
+    // Let b be the half-limb radix and B = b*b. Split the normalized high
+    // limb u = b*h + l. First invert u alone; the low divisor limb enters later.
     unsigned norm_denominator_1_low = norm_denominator_1 & APY_LOWER_LIMB_MASK;
     unsigned norm_denominator_1_high = norm_denominator_1 >> APY_HALF_LIMB_SIZE_BITS;
 
-    /* Approximation of the high half of quotient. Differs from the 2/1
-        inverse of the half limb norm_denominator_1_high, since we have already
-       subtracted norm_denominator_0. */
-    unsigned quotient_high_approx
-        = (norm_denominator_1 ^ APY_NUMBER_MASK) / norm_denominator_1_high;
+    // Estimate the high half of the reciprocal using one divmod: ~u = q*h + r.
+    const apy_limb_t dividend = ~norm_denominator_1;
+    unsigned quotient_high_approx = dividend / norm_denominator_1_high;
+    const apy_limb_t high_remainder = dividend % norm_denominator_1_high;
 
-    /* Adjust to get a half-limb 3/2 inverse, i.e., we want
-
-        quotient_high_approx' = floor( (b^3 - 1) / u) - b
-                              = floor ((b^3 - b u - 1) / u
-                              = floor( (b (~u) + b-1) / u),
-
-        and the remainder
-
-        remainder = b (~u) + b-1 - quotient_high_approx (b norm_denominator_1_high +
-       norm_denominator_1_low) = b (~u - quotient_high_approx norm_denominator_1_high) +
-                    b-1 - quotient_high_approx norm_denominator_1_low
-
-        Subtraction of quotient_high_approx norm_denominator_1_low may underflow, which
-       implies adjustments. But by normalization, 2 u >= B > quotient_high_approx
-       norm_denominator_1_low, so we need to adjust by at most 2.
-    */
+    // We need floor((b*~u + b-1) / u). After subtracting q*u the remainder
+    // is b*r + b-1 - q*l. If negative, decrement q and add back u until it
+    // is nonnegative. At most two corrections are needed since q*l < B <= 2*u.
 
     apy_limb_t remainder
-        = ((~norm_denominator_1
-            - (apy_limb_t)quotient_high_approx * norm_denominator_1_high)
-           << APY_HALF_LIMB_SIZE_BITS)
-        | APY_LOWER_LIMB_MASK;
+        = (high_remainder << APY_HALF_LIMB_SIZE_BITS) | APY_LOWER_LIMB_MASK;
 
     apy_limb_t p = (apy_limb_t)quotient_high_approx * norm_denominator_1_low;
-    /* Adjustment steps taken from udiv_qrnnd_c */
     if (remainder < p) {
+        // One correction suffices unless the deficit exceeds a whole divisor.
+        const bool needs_second_correction = p - remainder > norm_denominator_1;
         quotient_high_approx--;
         remainder += norm_denominator_1;
-        if (remainder >= norm_denominator_1) /* i.e. we didn't get carry when adding to
-                                                remainder */
-            if (remainder < p) {
-                quotient_high_approx--;
-                remainder += norm_denominator_1;
-            }
+        if (needs_second_correction) {
+            quotient_high_approx--;
+            remainder += norm_denominator_1;
+        }
     }
     remainder -= p;
 
@@ -466,8 +565,8 @@ void APyDivInverse::compute_3by2_inverse()
         remainder -= norm_denominator_1;
     }
 
-    /* Now m is the 2/1 inverse of norm_denominator_1. If norm_denominator_0 > 0, adjust
-       it to become a 3/2 inverse. */
+    // tmp_inverse now inverts the high limb alone. Account for the low limb
+    // to obtain the 3/2 inverse; a zero low limb needs no adjustment.
     if (norm_denominator_0 > 0) {
         remainder = ~remainder;
         remainder += norm_denominator_0;
@@ -542,47 +641,53 @@ apy_limb_t apy_division_single_limb_preinverted(
 {
     APY_ASSERT(quotient != NULL);
 
-    apy_limb_t remainder;
+    APY_ASSERT(numerator_limbs > 0);
+    const apy_limb_t inverse = inv->inverse;
+    const apy_limb_t divisor = inv->norm_denominator_1;
+    apy_limb_t remainder = 0;
+    const auto divide_digit = [&](apy_limb_t digit) {
+        auto [quotient_high, quotient_low] = long_unsigned_mult(remainder, inverse);
+        // Add [remainder + 1, digit] to the estimated product.
+        quotient_low += digit;
+        quotient_high += remainder + 1 + (quotient_low < digit);
 
-    // Normalize numerator
-    if (inv->norm_shift > 0) {
-        /* Shift, reusing quotient area. */
-        remainder
-            = apy_left_shift(quotient, numerator, numerator_limbs, inv->norm_shift);
-        numerator = quotient;
-    } else {
-        remainder = 0;
-    }
-
-    for (apy_size_t limbs = numerator_limbs - 1; limbs >= 0; limbs--) {
-        auto [quotient_high, quotient_low]
-            = long_unsigned_mult(remainder, inv->inverse);
-        /* Compute [quotient_high, quotient_low] += [remainder + 1, numerator[limbs] */
-        apy_limb_t carry;
-        add_single_limbs_with_carry(
-            quotient_low, numerator[limbs], &quotient_low, 0, &carry
-        );
-        add_single_limbs_with_carry(
-            quotient_high, remainder, &quotient_high, carry, &carry
-        );
-        quotient_high++;
-
-        remainder = numerator[limbs]
-            - apy_limb_multiplication(quotient_high, inv->norm_denominator_1);
-        apy_limb_t mask
-            = -(apy_limb_t)(remainder > quotient_low); /* both > and >= are OK */
-        quotient_high += mask;
-        remainder += mask & inv->norm_denominator_1;
-        if (remainder >= inv->norm_denominator_1) {
-            remainder -= inv->norm_denominator_1;
+        remainder = digit - apy_limb_multiplication(quotient_high, divisor);
+        const bool overestimated = remainder > quotient_low;
+        quotient_high -= overestimated;
+        remainder = overestimated ? remainder + divisor : remainder;
+        if (remainder >= divisor) {
+            remainder -= divisor;
             quotient_high++;
         }
 
-        quotient[limbs] = quotient_high;
+        return quotient_high;
+    };
+
+    const unsigned shift = inv->norm_shift;
+    if (shift == 0) {
+        // A normalized divisor fits at most once in the leading limb.
+        const auto top = numerator[numerator_limbs - 1];
+        const apy_limb_t top_quotient = top >= divisor;
+        quotient[numerator_limbs - 1] = top_quotient;
+        remainder = top_quotient ? top - divisor : top;
+        for (std::size_t i = numerator_limbs - 1; i-- > 0;) {
+            quotient[i] = divide_digit(numerator[i]);
+        }
+        return remainder;
     }
 
-    // Denormalize numerator back and return
-    return remainder >> inv->norm_shift;
+    // Load the next limb before storing the quotient, including when dividing
+    // in place. The low limb has no incoming bits from below.
+    const unsigned overlap = APY_LIMB_SIZE_BITS - shift;
+    auto current = numerator[numerator_limbs - 1];
+    remainder = current >> overlap;
+    for (std::size_t i = numerator_limbs - 1; i > 0; --i) {
+        const auto next = numerator[i - 1];
+        quotient[i] = divide_digit((current << shift) | (next >> overlap));
+        current = next;
+    }
+    quotient[0] = divide_digit(current << shift);
+    return remainder >> shift;
 }
 
 apy_limb_t apy_division_3by2(
@@ -592,62 +697,44 @@ apy_limb_t apy_division_3by2(
     const APyDivInverse* inv
 )
 {
-    auto [quotient_high, quotient_low] = long_unsigned_mult(*remainder_1, inv->inverse);
-    /* Compute [quotient_high, quotient_low] += [remainder_1, remainder_0] */
-    apy_limb_t carry;
-    add_single_limbs_with_carry(quotient_low, *remainder_0, &quotient_low, 0, &carry);
-    add_single_limbs_with_carry(
-        quotient_high, *remainder_1, &quotient_high, carry, &carry
-    );
+    apy_limb_t hi = *remainder_1;
+    apy_limb_t lo = *remainder_0;
+    const apy_limb_t d1 = inv->norm_denominator_1;
+    const apy_limb_t d0 = inv->norm_denominator_0;
 
-    /* Compute the two most significant limbs of limbs - quotient_high'd */
-    *remainder_1 = *remainder_0
-        - apy_limb_multiplication((inv->norm_denominator_1), quotient_high);
+    // Append numerator_tmp to the previous two-limb remainder. Estimate its
+    // quotient digit from hi*inverse + [hi, lo] (limb pairs are high first).
+    auto [quotient_high, quotient_low] = long_unsigned_mult(hi, inv->inverse);
+    quotient_low += lo;
+    quotient_high += hi + (quotient_low < lo);
 
-    /* Compute [remainder_1, remainder_0] = [remainder_1, numerator_tmp] -
-     * [inv->norm_denominator_1, inv->norm_denominator_0] */
-    sub_single_limbs_with_carry(
-        numerator_tmp, inv->norm_denominator_0, remainder_0, 0, &carry
-    );
-    sub_single_limbs_with_carry(
-        *remainder_1, inv->norm_denominator_1, remainder_1, carry, &carry
-    );
+    // Form the low two limbs of numerator - (quotient_high + 1)*[d1, d0].
+    // The high-limb product contributes only to hi; the low-limb product spans both.
+    hi = lo - apy_limb_multiplication(d1, quotient_high);
+    lo = numerator_tmp - d0;
+    hi -= d1 + (numerator_tmp < d0);
 
-    auto [t_high, t_low] = long_unsigned_mult(inv->norm_denominator_0, quotient_high);
+    auto [t_high, t_low] = long_unsigned_mult(d0, quotient_high);
+    hi -= t_high + (lo < t_low);
+    lo -= t_low;
+    quotient_high++;
 
-    /* Compute [remainder_1, remainder_0] -= [t_high, t_low] */
-    sub_single_limbs_with_carry(*remainder_0, t_low, remainder_0, 0, &carry);
-    sub_single_limbs_with_carry(*remainder_1, t_high, remainder_1, carry, &carry);
-
-    (quotient_high)++;
-
-    /* Conditionally adjust quotient_tmp and the remainders */
-    apy_limb_t mask = -(apy_limb_t)(*remainder_1 >= quotient_low);
+    // The low half of the estimate tells us when to subtract one from the
+    // candidate digit and add the divisor back to the wrapped remainder.
+    const apy_limb_t mask = -(apy_limb_t)(hi >= quotient_low);
     quotient_high += mask;
+    const apy_limb_t add_lo = mask & d0;
+    lo += add_lo;
+    hi += (mask & d1) + (lo < add_lo);
 
-    /* Compute [remainder_1, remainder_0] += [inv->norm_denominator_1,
-     * inv->norm_denominator_0], if mask */
-    add_single_limbs_with_carry(
-        *remainder_0, mask & inv->norm_denominator_0, remainder_0, 0, &carry
-    );
-    add_single_limbs_with_carry(
-        *remainder_1, mask & inv->norm_denominator_1, remainder_1, carry, &carry
-    );
-
-    if (*remainder_1 >= inv->norm_denominator_1) {
-        if (*remainder_1 > inv->norm_denominator_1
-            || *remainder_0 >= inv->norm_denominator_0) {
-            // TODO: This can be rewritten to avoid carry if we know *remainder_0 >=
-            // inv->norm_denominator_0 But better to get code coverage first...
-            /* Compute [remainder_1, remainder_0] -= [inv->norm_denominator_1,
-             * inv->norm_denominator_0] */
-            apy_limb_t carry = (apy_limb_t)(*remainder_0 < inv->norm_denominator_0);
-            *remainder_0 -= inv->norm_denominator_0;
-            *remainder_1 -= inv->norm_denominator_1 + carry;
-
-            (quotient_high)++;
-        }
+    // One final subtraction, if needed, leaves [hi, lo] below the divisor.
+    if (hi > d1 || (hi == d1 && lo >= d0)) {
+        hi -= d1 + (lo < d0);
+        lo -= d0;
+        quotient_high++;
     }
+    *remainder_1 = hi;
+    *remainder_0 = lo;
     return quotient_high;
 }
 
@@ -657,7 +744,8 @@ void apy_division_multiple_limbs_preinverted(
     const std::size_t numerator_limbs,
     const apy_limb_t* denominator,
     const std::size_t denominator_limbs,
-    const APyDivInverse* inv
+    const APyDivInverse* inv,
+    DivisionRemainder remainder
 )
 {
     APY_ASSERT(denominator_limbs > 2);
@@ -672,15 +760,8 @@ void apy_division_multiple_limbs_preinverted(
         = (needs_norm
                ? apy_inplace_left_shift(numerator, numerator_limbs, inv->norm_shift)
                : 0);
-    /* Iteration variable is the index of the quotient_tmp limb.
-     *
-     * We divide <numerator_1, numerator[denominator_limbs-1+i],
-     * numerator[denominator_limbs-2+i], numerator[denominator_limbs-3+i],...,
-     * numerator[i]> by <inv->norm_denominator_1, inv->norm_denominator_0,
-     * denominator[denominator_limbs-3],
-     * ..., denominator[0] >
-     */
-
+    // Produce quotient limbs from high to low. numerator_1 holds the extra
+    // high limb above the current numerator window starting at i.
     apy_limb_t quotient_tmp;
     for (apy_size_t i = numerator_limbs - denominator_limbs; i >= 0; i--) {
         apy_limb_t numerator_0 = numerator[denominator_limbs - 1 + i];
@@ -691,14 +772,14 @@ void apy_division_multiple_limbs_preinverted(
             apy_submul_single_limb(
                 &numerator[i], denominator, denominator_limbs, quotient_tmp
             );
-            numerator_1
-                = numerator[denominator_limbs - 1 + i]; /* update numerator_1, last
-                                                  loop's value will now be invalid */
+            numerator_1 = numerator[denominator_limbs - 1 + i];
         } else {
             quotient_tmp = apy_division_3by2(
                 &numerator_1, &numerator_0, numerator[denominator_limbs - 2 + i], inv
             );
 
+            // The 3/2 step handled the top two divisor limbs. Subtract the
+            // estimated digit times the remaining limbs, then propagate its borrow.
             apy_limb_t carry = apy_submul_single_limb(
                 &numerator[i], denominator, denominator_limbs - 2, quotient_tmp
             );
@@ -723,9 +804,12 @@ void apy_division_multiple_limbs_preinverted(
         quotient[i] = quotient_tmp;
     };
 
+    if (remainder == DivisionRemainder::Discard) {
+        return;
+    }
     numerator[denominator_limbs - 1] = numerator_1;
 
-    // Denormalize numerator back
+    // Undo normalization only on the remainder limbs, not the entire workspace.
     if (needs_norm) {
         apy_limb_t carry
             = apy_inplace_right_shift(numerator, denominator_limbs, inv->norm_shift);

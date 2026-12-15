@@ -5,6 +5,33 @@ import pytest
 from apytypes import APyCFixed, APyCFixedArray, APyFixed, APyFixedArray, fx
 
 
+@pytest.mark.parametrize("bits", [64, 65, 128, 193, 512])
+def test_division_signed_denominator_squares(bits: int):
+    limit = 1 << (bits - 1)
+    a, b = limit - 1, -limit
+    divisors = [(-limit, -limit), (-1, 0), (0, -limit), (a, -a), (-a, 1)]
+    x = APyCFixedArray([(a, b)] * len(divisors), bits=bits, int_bits=bits)
+    y = APyCFixedArray(divisors, bits=bits, int_bits=bits)
+
+    def quotient(p, den):
+        magnitude = (abs(p) << bits) // den
+        return -magnitude if p < 0 else magnitude
+
+    expected = []
+    for c, d in divisors:
+        den = c * c + d * d
+        expected.append((quotient(a * c + b * d, den), quotient(b * c - a * d, den)))
+    result = APyCFixedArray(expected, bits=2 * bits + 1, int_bits=bits + 1)
+    assert (x / y).is_identical(result)
+    assert (x[0] / y[0]).is_identical(result[0])
+    for i, value in enumerate(expected):
+        assert (x / y[i]).is_identical(
+            APyCFixedArray(
+                [value] * len(divisors), bits=result.bits, int_bits=result.int_bits
+            )
+        )
+
+
 def test_wide_add_sub_partial_block():
     # Cross multiple scratch blocks and finish with a partial one.
     n = 2051
@@ -13,6 +40,67 @@ def test_wide_add_sub_partial_block():
     for sign, result in [(1, a + b), (-1, a - b)]:
         expected = [(i - sign * (i << 4), -i + sign * ((i + 1) << 4)) for i in range(n)]
         assert result.is_identical(APyCFixedArray(expected, int_bits=97, frac_bits=4))
+
+
+@pytest.mark.parametrize(
+    ("m", "n"),
+    [
+        (32, 31),
+        (33, 7),
+        (33, 30),
+        (65, 8),
+        (65, 65),
+        (127, 127),
+        (128, 128),
+        (191, 63),
+    ],
+)
+def test_signed_complex_product_limb_boundaries(m: int, n: int):
+    a, b = 1 << (m - 1), 1 << (n - 1)
+    lhs = [(-a, -a), (-a, a - 1), (a - 1, -a), (0, -1)]
+    rhs = [(-b, -b), (b - 1, -b), (-b, b - 1), (-1, 0)]
+    x = APyCFixedArray(lhs, bits=m, int_bits=7)
+    y = APyCFixedArray(rhs, bits=n, int_bits=3)
+    products = [(u * s - v * t, u * t + v * s) for (u, v), (s, t) in zip(lhs, rhs)]
+    expected = APyCFixedArray(products, bits=m + n + 1, int_bits=11)
+    assert (x * y).is_identical(expected)
+    assert (x[0] * y[0]).is_identical(expected[0])
+    dot = APyCFixed(tuple(map(sum, zip(*products))), bits=m + n + 3, int_bits=13)
+    assert (x @ y).is_identical(dot)
+    assert (y @ x).is_identical(dot)
+
+    # A fold overwrites its accumulator. Both components must use the old value.
+    acc_re, acc_im = 1, 0
+    partials = []
+    for u, v in lhs:
+        acc_re, acc_im = acc_re * u - acc_im * v, acc_re * v + acc_im * u
+        partials.append((acc_re, acc_im))
+    integers = APyCFixedArray(lhs, bits=m, int_bits=m)
+    width = 4 * (m - 1) + 4
+    assert integers.prod().is_identical(
+        APyCFixed(partials[-1], bits=width, int_bits=width)
+    )
+    assert integers.cumprod().is_identical(
+        APyCFixedArray(partials, bits=width, int_bits=width)
+    )
+
+
+@pytest.mark.parametrize(
+    ("m", "n"), [(31, 32), (33, 30), (30, 33), (65, 8), (8, 65), (128, 128)]
+)
+def test_complex_real_products(m: int, n: int):
+    a, b = 1 << (m - 1), 1 << (n - 1)
+    lhs = [(-a, a - 1), (a - 1, -a), (-1, 0), (0, 1), (1, -1)]
+    rhs = [b - 1, -b, 1, -1, 0]
+    x = APyCFixedArray(lhs, bits=m, int_bits=7)
+    y = APyFixedArray(rhs, bits=n, int_bits=3)
+    products = [(u * k, v * k) for (u, v), k in zip(lhs, rhs)]
+    assert (x * y).is_identical(APyCFixedArray(products, bits=m + n, int_bits=10))
+    dot = APyCFixed(tuple(map(sum, zip(*products))), bits=m + n + 3, int_bits=13)
+    assert (x @ y).is_identical(dot)
+    assert (y @ x).is_identical(dot)
+    products = [(u * rhs[0], v * rhs[0]) for u, v in lhs]
+    assert (x * y[0]).is_identical(APyCFixedArray(products, bits=m + n, int_bits=10))
 
 
 def test_prod():

@@ -12,6 +12,24 @@ from apytypes import (
 )
 
 
+@pytest.mark.parametrize(
+    ("bits_a", "bits_b"), [(7, 33), (9, 65), (64, 64), (128, 128), (193, 65)]
+)
+def test_real_signed_mac(bits_a: int, bits_b: int):
+    a, b = 1 << (bits_a - 1), 1 << (bits_b - 1)
+    rows = [[-a, a - 1, -a, -1], [1, -a, a - 1, 0]]
+    cols = [[-b, -b, b - 1, 1], [-b, b - 1, -b, -1]]
+    lhs = APyFixedArray(rows, int_bits=bits_a, frac_bits=0)
+    rhs = APyFixedArray(cols, int_bits=bits_b, frac_bits=0)
+    expected = APyFixedArray(
+        [[sum(x * y for x, y in zip(row, col)) for col in cols] for row in rows],
+        int_bits=bits_a + bits_b + 2,
+        frac_bits=0,
+    )
+    assert (lhs @ rhs.T).is_identical(expected)
+    assert (rhs @ lhs.T).is_identical(expected.T)
+
+
 @pytest.mark.parametrize("fixed_array", [APyFixedArray, APyCFixedArray])
 def test_dimension_mismatch_raises(fixed_array: type[APyCFixedArray]):
     ##

@@ -186,7 +186,14 @@ APyFixed APyFixed::operator*(const APyFixed& rhs) const
         return APyFixed({ res_bits, res_int_bits }, { low, high });
     }
 
-    APyFixed result(res_bits, res_int_bits);
+    return multiply_wide(rhs, { res_bits, res_int_bits });
+}
+
+// Keep the generic result allocation and its register saves off the inline-limb path.
+NB_NOINLINE APyFixed
+APyFixed::multiply_wide(const APyFixed& rhs, APyFixedSpec result_spec) const
+{
+    APyFixed result(result_spec.bits, result_spec.int_bits);
     signed_fixed_point_product(
         result._data.data(),
         result._data.size(),
