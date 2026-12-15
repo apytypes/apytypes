@@ -623,6 +623,23 @@ def test_cast_to_half_subnormal_rounds_to_normal(
 
 
 @pytest.mark.float_array
+@pytest.mark.parametrize("float_array", [APyFloatArray, APyCFloatArray])
+@pytest.mark.parametrize("sign", [0, 1])
+def test_cast_wider_mantissa_subnormal_rounding(
+    float_array: type[APyCFloatArray], sign: int
+):
+    # 1.75 * 2**-9 is the tie 3.5 * 2**-10 between two E4M4 subnormals; it rounds to
+    # the even 4 * 2**-10, not to the smallest normal (16 * 2**-10).
+    a = float_array([sign], [6], [3], 5, 2)
+    result = a.cast(4, 4, quantization=QuantizationMode.RND_CONV)
+    assert result.is_identical(float_array([sign], [0], [4], 4, 4))
+    assert result.to_numpy().tolist() == [(-1) ** sign * 4 * 2**-10]
+    assert a.cast(4, 4, quantization=QuantizationMode.TRN_AWAY).is_identical(
+        float_array([sign], [0], [4], 4, 4)
+    )
+
+
+@pytest.mark.float_array
 def test_python_sum():
     fx_array = APyFloatArray.from_float([1, 2, 3, 4, 5, 6], exp_bits=10, man_bits=10)
     assert sum(fx_array) == 21

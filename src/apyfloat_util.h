@@ -639,7 +639,7 @@ template <typename QNTZ_FUNC_SIGNATURE>
                 DST_MAX_EXP,
                 MAN_BITS_DELTA,
                 res.sign,
-                SRC_LEADING_ONE,
+                DST_LEADING_ONE,
                 STICKY
             );
             return res;
