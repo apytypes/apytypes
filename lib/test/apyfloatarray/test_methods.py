@@ -612,7 +612,7 @@ def test_cast_to_half_subnormal_rounds_to_normal(
     result = a.cast_to_half(quantization=QuantizationMode.RND_CONV)
     expected = float_array([sign] * 3, [0, 1, 1], [1023, 0, 0], 5, 10)
     assert result.is_identical(expected)
-    assert result.to_numpy().tolist() == [
+    assert list(result) == [
         (-1) ** sign * 1023 * 2**-24,
         (-1) ** sign * 2**-14,
         (-1) ** sign * 2**-14,
@@ -633,7 +633,7 @@ def test_cast_wider_mantissa_subnormal_rounding(
     a = float_array([sign], [6], [3], 5, 2)
     result = a.cast(4, 4, quantization=QuantizationMode.RND_CONV)
     assert result.is_identical(float_array([sign], [0], [4], 4, 4))
-    assert result.to_numpy().tolist() == [(-1) ** sign * 4 * 2**-10]
+    assert list(result) == [(-1) ** sign * 4 * 2**-10]
     assert a.cast(4, 4, quantization=QuantizationMode.TRN_AWAY).is_identical(
         float_array([sign], [0], [4], 4, 4)
     )
