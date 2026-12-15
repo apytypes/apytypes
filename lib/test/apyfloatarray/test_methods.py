@@ -600,6 +600,29 @@ def test_cast_array_parametrized(
 
 
 @pytest.mark.float_array
+@pytest.mark.parametrize("float_array", [APyFloatArray, APyCFloatArray])
+@pytest.mark.parametrize("sign", [0, 1])
+def test_cast_to_half_subnormal_rounds_to_normal(
+    float_array: type[APyCFloatArray], sign: int
+):
+    # The midpoint ties to the smallest normal, whose significand is even.
+    midpoint = 2047 * 2**-25
+    values = [(-1) ** sign * (midpoint + offset * 2**-35) for offset in [-1, 0, 1]]
+    a = float_array.from_float(values, exp_bits=8, man_bits=23)
+    result = a.cast_to_half(quantization=QuantizationMode.RND_CONV)
+    expected = float_array([sign] * 3, [0, 1, 1], [1023, 0, 0], 5, 10)
+    assert result.is_identical(expected)
+    assert result.to_numpy().tolist() == [
+        (-1) ** sign * 1023 * 2**-24,
+        (-1) ** sign * 2**-14,
+        (-1) ** sign * 2**-14,
+    ]
+    assert a.cast_to_half(quantization=QuantizationMode.TRN_ZERO).is_identical(
+        float_array([sign] * 3, [0] * 3, [1023] * 3, 5, 10)
+    )
+
+
+@pytest.mark.float_array
 def test_python_sum():
     fx_array = APyFloatArray.from_float([1, 2, 3, 4, 5, 6], exp_bits=10, man_bits=10)
     assert sum(fx_array) == 21
