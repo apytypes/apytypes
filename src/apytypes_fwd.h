@@ -98,6 +98,12 @@ using apy_limb_signed_t = std::int64_t;
 #endif
 #endif
 
+#if COMPILER_LIMB_SIZE == 32
+using apy_wide_limb_t = std::uint64_t;
+#elif defined(__SIZEOF_INT128__)
+using apy_wide_limb_t = unsigned __int128;
+#endif
+
 //! Number of bits in a byte, as defined by POSIX
 #define POSIX_CHAR_BITS 8
 

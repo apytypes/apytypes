@@ -589,7 +589,6 @@ template <typename QNTZ_FUNC_SIGNATURE>
     QNTZ_FUNC_SIGNATURE qntz_func,
     const exp_t SRC_MAX_EXP,
     const exp_t DST_MAX_EXP,
-    const man_t SRC_LEADING_ONE,
     const man_t DST_LEADING_ONE,
     const int SPEC_MAN_BITS_DELTA,
     const man_t SRC_HIDDEN_ONE,
