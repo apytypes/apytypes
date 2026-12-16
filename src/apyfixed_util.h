@@ -1016,8 +1016,7 @@ static APY_INLINE void fixed_point_division_precomputed_denominator(
         abs_num_begin,
         abs_num_end,
         abs_den_begin,
-        abs_den_begin + den_significant_limbs,
-        DivisionRemainder::Discard
+        abs_den_begin + den_significant_limbs
     );
 
     // Negate result if signs differ
@@ -1081,8 +1080,7 @@ static APY_INLINE void fixed_point_division_generic(
         abs_num_end,
         abs_den_begin,
         abs_den_begin + den_significant_limbs,
-        &inv,
-        DivisionRemainder::Discard
+        &inv
     );
 
     // Negate result if signs differ

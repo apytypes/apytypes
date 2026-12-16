@@ -844,8 +844,7 @@ APyFixedArray APyFixedArray::operator/(const APyFixed& rhs) const
             abs_num.begin() + result._itemsize,      // Numerator end
             abs_den.begin(),                         // Denominator
             abs_den.begin() + den_significant_limbs, // Denominator end
-            &inv,                                    // Inverse
-            DivisionRemainder::Discard
+            &inv                                     // Inverse
         );
 
         // Negate result if negative
@@ -956,8 +955,7 @@ APyFixedArray APyFixedArray::rdiv(const APyFixed& lhs) const
             abs_num.begin() + result._itemsize,          // Numerator end
             abs_den.begin(),                             // Denominator
             abs_den.begin() + den_significant_limbs,     // Denominator end
-            &inv,
-            DivisionRemainder::Discard
+            &inv
         );
 
         // Negate result if negative

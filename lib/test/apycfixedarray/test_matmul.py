@@ -49,6 +49,60 @@ def test_inner_product():
     )
 
 
+@pytest.mark.parametrize("bits", [30, 36, 62, 68])
+@pytest.mark.parametrize("c", [-3, 3])
+def test_inner_product_two_limb_accumulator(bits, c):
+    # Straddle each limb boundary with a one- or two-limb left operand.
+    # Only c = -3 causes a borrow in the real part and a carry in the imaginary.
+    k = (1 << (bits - 2)) + 1
+    x = APyCFixedArray([(-k, k)], bits=bits, frac_bits=0)
+    y = APyCFixedArray([(c, -5)], bits=4, frac_bits=0)
+    with APyFixedAccumulatorContext(bits=bits + 5, frac_bits=0):
+        expected = APyCFixed(((5 - c) * k, (5 + c) * k), bits=bits + 5, frac_bits=0)
+        assert (x @ y).is_identical(expected)
+        assert (y @ x).is_identical(expected)
+
+
+@pytest.mark.parametrize(
+    ("lhs_bits", "rhs_bits"),
+    [(4, 4), (30, 4), (36, 4), (4, 36), (62, 4), (68, 4), (4, 68)],
+)
+def test_inner_product_quantized_narrow_destination(lhs_bits, rhs_bits):
+    # The product can need two limbs even though the accumulator needs only one.
+    x = APyCFixedArray.from_complex(
+        [1.5 - 0.5j, 0.5 + 0.5j], bits=lhs_bits, frac_bits=1
+    )
+    y = APyCFixedArray.from_complex([-4 - 1j, 1 + 1j], bits=rhs_bits, frac_bits=0)
+    r = y.real
+    with APyFixedAccumulatorContext(
+        bits=3,
+        frac_bits=0,
+        quantization=QuantizationMode.RND,
+        overflow=OverflowMode.SAT,
+    ):
+        # Round and saturate each product before summing the two terms.
+        assert (x @ y).is_identical(APyCFixed((-4, 2), bits=3, frac_bits=0))
+        assert (y @ x).is_identical(APyCFixed((-4, 2), bits=3, frac_bits=0))
+        assert (x @ r).is_identical(APyCFixed((-3, 3), bits=3, frac_bits=0))
+        assert (r @ x).is_identical(APyCFixed((-3, 3), bits=3, frac_bits=0))
+
+
+@pytest.mark.parametrize("bits", [32, 64])
+def test_inner_product_single_limb_guard_bits(bits):
+    # Four products of the most negative value carry into the third limb.
+    k = 1 << (bits - 1)
+    x = APyCFixedArray([(-k, -k), (-k, -k)], bits=bits, frac_bits=0)
+    assert (x @ x).is_identical(
+        APyCFixed((0, 4 * k * k), bits=2 * bits + 2, frac_bits=0)
+    )
+
+    # A negative partial product must sign-extend into the guard limb.
+    y = APyCFixedArray([(k - 1, -k)] * 2, bits=bits, frac_bits=0)
+    assert (x @ y).is_identical(
+        APyCFixed((2 * k - 4 * k * k, 2 * k), bits=2 * bits + 2, frac_bits=0)
+    )
+
+
 def test_inner_product_wide_accumulator():
     x = APyCFixedArray([(-3, 5), (1, -2)], bits=5, frac_bits=0)
     y = APyCFixedArray([(2, -1), (-4, 3)], bits=5, frac_bits=0)

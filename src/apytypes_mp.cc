@@ -29,28 +29,6 @@ apy_limb_t apy_inplace_left_shift(
     return retval;
 }
 
-apy_limb_t apy_inplace_right_shift(
-    apy_limb_t* dest, const std::size_t limbs, const unsigned int shift_amount
-)
-{
-    APY_ASSERT(limbs > 0);
-    APY_ASSERT(shift_amount > 0);
-    APY_ASSERT(shift_amount < APY_LIMB_SIZE_BITS);
-
-    const unsigned int overlap = APY_LIMB_SIZE_BITS - shift_amount;
-    apy_limb_t low_limb = dest[0];
-    const apy_limb_t retval = (low_limb << overlap);
-    apy_limb_t high_limb = low_limb >> shift_amount;
-    for (std::size_t n = 1; n < limbs; n++) {
-        low_limb = dest[n];
-        dest[n - 1] = high_limb | (low_limb << overlap);
-        high_limb = low_limb >> shift_amount;
-    }
-    dest[limbs - 1] = high_limb;
-
-    return retval;
-}
-
 apy_limb_t apy_left_shift(
     apy_limb_t* dest,
     const apy_limb_t* src,
@@ -305,7 +283,7 @@ APyDivInverse::APyDivInverse(
     compute_3by2_inverse();
 }
 
-apy_limb_t apy_division_single_limb_preinverted(
+void apy_division_single_limb_preinverted(
     apy_limb_t* quotient,
     const apy_limb_t* numerator,
     const std::size_t numerator_limbs,
@@ -346,7 +324,7 @@ apy_limb_t apy_division_single_limb_preinverted(
         for (std::size_t i = numerator_limbs - 1; i-- > 0;) {
             quotient[i] = divide_digit(numerator[i]);
         }
-        return remainder;
+        return;
     }
 
     // Load the next limb before storing the quotient, including when dividing
@@ -360,7 +338,6 @@ apy_limb_t apy_division_single_limb_preinverted(
         current = next;
     }
     quotient[0] = divide_digit(current << shift);
-    return remainder >> shift;
 }
 
 apy_limb_t apy_division_3by2(
@@ -417,8 +394,7 @@ void apy_division_multiple_limbs_preinverted(
     const std::size_t numerator_limbs,
     const apy_limb_t* denominator,
     const std::size_t denominator_limbs,
-    const APyDivInverse* inv,
-    DivisionRemainder remainder
+    const APyDivInverse* inv
 )
 {
     APY_ASSERT(denominator_limbs > 2);
@@ -426,11 +402,9 @@ void apy_division_multiple_limbs_preinverted(
     APY_ASSERT(quotient != NULL);
     APY_ASSERT((inv->norm_denominator_1 & APY_LIMB_MSBWEIGHT) != 0);
 
-    const bool needs_norm = inv->norm_shift > 0;
-
     // Normalize numerator
     apy_limb_t numerator_1
-        = (needs_norm
+        = (inv->norm_shift > 0
                ? apy_inplace_left_shift(numerator, numerator_limbs, inv->norm_shift)
                : 0);
     // Produce quotient limbs from high to low. numerator_1 holds the extra
@@ -475,18 +449,5 @@ void apy_division_multiple_limbs_preinverted(
         }
 
         quotient[i] = quotient_tmp;
-    };
-
-    if (remainder == DivisionRemainder::Discard) {
-        return;
-    }
-    numerator[denominator_limbs - 1] = numerator_1;
-
-    // Undo normalization only on the remainder limbs, not the entire workspace.
-    if (needs_norm) {
-        apy_limb_t carry
-            = apy_inplace_right_shift(numerator, denominator_limbs, inv->norm_shift);
-        APY_ASSERT(carry == 0);
-        (void)carry; // Avoid unused-warning
     }
 }

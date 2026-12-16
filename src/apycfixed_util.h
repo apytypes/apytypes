@@ -166,6 +166,7 @@ static APY_INLINE void complex_fixed_point_product(
     std::size_t dst_limbs
 )
 {
+    APY_ASSERT(dst_limbs >= 3);
     const auto* b = lhs + lhs_limbs;
     const auto* d = rhs + rhs_limbs;
     auto* imag = dst + dst_limbs;
@@ -251,19 +252,25 @@ template <bool complex_rhs> struct ComplexInnerProduct {
             product_limbs = bits_to_limbs(fixed_point_cast_bits(
                 product_bits, product_int_bits, dst_spec.bits, dst_spec.int_bits
             ));
-            product = ScratchVector<apy_limb_t, 16>(2 * product_limbs);
-            f = &ComplexInnerProduct::inner_product_quantized;
-        } else if (dst_limbs == 1) {
-            f = &ComplexInnerProduct::inner_product_one_limb;
-        } else if (dst_limbs == 2) {
+        }
+
+        // Quantization may need more limbs than the destination can hold.
+        const auto width = acc_mode ? product_limbs : dst_limbs;
+        if (width == 1) {
+            f = acc_mode ? &ComplexInnerProduct::inner_product_one_limb_quantized
+                         : &ComplexInnerProduct::inner_product_one_limb;
+        } else if (width == 2) {
             // Two wide operands cannot have an exact two-limb result.
             if (src1_limbs == 2) {
-                f = &ComplexInnerProduct::inner_product_two_limbs<2, 1>;
+                select_two_limb_kernel<2, 1>();
             } else if (src2_limbs == 2) {
-                f = &ComplexInnerProduct::inner_product_two_limbs<1, 2>;
+                select_two_limb_kernel<1, 2>();
             } else {
-                f = &ComplexInnerProduct::inner_product_two_limbs<1, 1>;
+                select_two_limb_kernel<1, 1>();
             }
+        } else if (acc_mode) {
+            product = ScratchVector<apy_limb_t, 16>(2 * product_limbs);
+            f = &ComplexInnerProduct::inner_product_quantized;
         } else {
             f = &ComplexInnerProduct::inner_product_mac;
         }
@@ -282,6 +289,12 @@ template <bool complex_rhs> struct ComplexInnerProduct {
     }
 
 private:
+    template <std::size_t m, std::size_t n> void select_two_limb_kernel()
+    {
+        f = acc_mode ? &ComplexInnerProduct::inner_product_two_limb_quantized<m, n>
+                     : &ComplexInnerProduct::inner_product_two_limbs<m, n>;
+    }
+
     void inner_product_one_limb(
         CIt src1, CIt src2, It dst, std::size_t N, std::size_t M, std::size_t DST_STEP
     ) const
@@ -356,6 +369,77 @@ private:
         }
     }
 
+    // Round and overflow each combined component, not the partial products.
+    APY_INLINE void accumulate_quantized(
+        It acc, It term, std::size_t term_width, std::size_t acc_width
+    ) const
+    {
+        for (std::size_t j = 0; j < 2; ++j) {
+            auto* component = term + j * term_width;
+            quantize(
+                component,
+                component + term_width,
+                product_bits,
+                product_int_bits,
+                acc_mode->bits,
+                acc_mode->int_bits,
+                acc_mode->quantization
+            );
+            overflow(
+                component,
+                component + term_width,
+                acc_mode->bits,
+                acc_mode->int_bits,
+                acc_mode->overflow
+            );
+            apy_inplace_addition_same_length(acc + j * acc_width, component, acc_width);
+        }
+    }
+
+    void inner_product_one_limb_quantized(
+        CIt src1, CIt src2, It dst, std::size_t N, std::size_t M, std::size_t DST_STEP
+    ) const
+    {
+        for (std::size_t m = 0; m < M; ++m) {
+            const auto row = src1 + 2 * N * m;
+            apy_limb_t acc[2] {};
+            for (std::size_t i = 0; i < N; ++i) {
+                const auto* x = &row[2 * i];
+                const auto* y = &src2[rhs_components * i];
+                apy_limb_t term[] = { x[0] * y[0], x[1] * y[0] };
+                if constexpr (complex_rhs) {
+                    term[0] -= x[1] * y[1];
+                    term[1] += x[0] * y[1];
+                }
+                accumulate_quantized(acc, term, 1, 1);
+            }
+            std::copy_n(acc, 2, dst + m * 2 * DST_STEP);
+        }
+    }
+
+    template <std::size_t lhs_width, std::size_t rhs_width>
+    void inner_product_two_limb_quantized(
+        CIt src1, CIt src2, It dst, std::size_t N, std::size_t M, std::size_t DST_STEP
+    ) const
+    {
+        for (std::size_t m = 0; m < M; ++m) {
+            const auto row = src1 + 2 * lhs_width * N * m;
+            apy_limb_t acc[4] {};
+            for (std::size_t i = 0; i < N; ++i) {
+                apy_limb_t term[4];
+                complex_product_two_limbs<lhs_width, rhs_width, complex_rhs>(
+                    &row[2 * lhs_width * i], &src2[rhs_components * rhs_width * i]
+                )
+                    .store(term);
+                accumulate_quantized(acc, term, 2, 2);
+            }
+            // A narrow destination needs only the low limb of each sum.
+            auto* out = dst + m * 2 * dst_limbs * DST_STEP;
+            std::copy_n(acc, dst_limbs, out);
+            std::copy_n(acc + 2, dst_limbs, out + dst_limbs);
+        }
+    }
+
     void inner_product_quantized(
         CIt src1, CIt src2, It dst, std::size_t N, std::size_t M, std::size_t DST_STEP
     ) const
@@ -367,7 +451,6 @@ private:
             for (std::size_t i = 0; i < N; ++i) {
                 const auto* a = &row[i * 2 * src1_limbs];
                 const auto* c = &src2[i * rhs_components * src2_limbs];
-                // Round and overflow the combined components, not the partial products.
                 if constexpr (complex_rhs) {
                     complex_fixed_point_product(
                         a, c, product.data(), src1_limbs, src2_limbs, product_limbs
@@ -377,28 +460,7 @@ private:
                         a, c, product.data(), src1_limbs, src2_limbs, product_limbs
                     );
                 }
-                for (std::size_t j = 0; j < 2; ++j) {
-                    auto* component = product.data() + j * product_limbs;
-                    quantize(
-                        component,
-                        component + product_limbs,
-                        product_bits,
-                        product_int_bits,
-                        acc_mode->bits,
-                        acc_mode->int_bits,
-                        acc_mode->quantization
-                    );
-                    overflow(
-                        component,
-                        component + product_limbs,
-                        acc_mode->bits,
-                        acc_mode->int_bits,
-                        acc_mode->overflow
-                    );
-                    apy_inplace_addition_same_length(
-                        acc + j * dst_limbs, component, dst_limbs
-                    );
-                }
+                accumulate_quantized(acc, product.data(), product_limbs, dst_limbs);
             }
         }
     }
@@ -540,8 +602,7 @@ static APY_INLINE void complex_fixed_point_division(
         num_imm + div_limbs,         // Numerator end
         den_imm,                     // Denominator
         den_imm + denominator.limbs, // Denominator end
-        &denominator.inverse,
-        DivisionRemainder::Discard
+        &denominator.inverse
     );
 
     if (real_negative) {
@@ -578,8 +639,7 @@ static APY_INLINE void complex_fixed_point_division(
         num_imm + div_limbs,         // Numerator end
         den_imm,                     // Denominator
         den_imm + denominator.limbs, // Denominator end
-        &denominator.inverse,
-        DivisionRemainder::Discard
+        &denominator.inverse
     );
 
     if (imag_negative) {
