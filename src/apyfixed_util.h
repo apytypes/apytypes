@@ -943,6 +943,41 @@ static APY_INLINE void _cast_no_quantize_no_overflow(
  * *     Fixed-point iterator based arithmetic functions with multi-limb support    * *
  * ********************************************************************************** */
 
+#ifdef APY_HAVE_WIDE_LIMB
+//! Sign-extend a one- or two-limb fixed-point value.
+static APY_INLINE apy_wide_limb_signed_t
+fixed_load_wide(const apy_limb_t* src, std::size_t limbs)
+{
+    APY_ASSERT(limbs == 1 || limbs == 2);
+    return limbs == 1 ? apy_limb_signed_t(src[0])
+                      : apy_wide_limb_signed_t(apy_load_two(src));
+}
+
+//! Shift unsigned bits, then divide as signed integers to truncate toward zero.
+static APY_INLINE apy_wide_limb_signed_t
+fixed_divide_wide(apy_wide_limb_signed_t num, apy_wide_limb_signed_t den, int shift)
+{
+    return apy_wide_limb_signed_t(apy_wide_limb_t(num) << shift) / den;
+}
+
+//! Divide consecutive real components by a common nonzero denominator.
+static APY_INLINE void fixed_divide_wide_by_scalar(
+    apy_limb_t* dst,
+    const apy_limb_t* src,
+    std::size_t src_limbs,
+    std::size_t count,
+    apy_wide_limb_signed_t den,
+    int shift
+)
+{
+    VECTORIZE_LOOP
+    for (std::size_t i = 0; i < count; ++i) {
+        const auto num = fixed_load_wide(src + i * src_limbs, src_limbs);
+        apy_store_two(dst + 2 * i, fixed_divide_wide(num, den, shift));
+    }
+}
+#endif
+
 //! Iterator-based multi-limb two's complement fixed-point division using a
 //! precomputed absolute denominator. The scratch vector must have space for at least
 //! `quotient_limbs` limbs, which are used for the absolute value of the shifted
@@ -1197,20 +1232,14 @@ private:
         APY_ASSERT(dst_limbs == 2);
         for (std::size_t m = 0; m < M; m++) {
             auto A_it = src1 + src1_limbs * N * m;
-#if (COMPILER_LIMB_SIZE == 64)
-#if defined(__SIZEOF_INT128__)
-            /*
-             * GNU C-compatible compiler, including Clang, MacOS Xcode, and Intel C++
-             * compiler (ICC).
-             */
-            __int128 acc = 0;
+#ifdef APY_HAVE_WIDE_LIMB
+            apy_wide_limb_t acc = 0;
             for (std::size_t n = 0; n < N; n++) {
-                __int128 a = apy_limb_signed_t(A_it[n]);
-                __int128 b = apy_limb_signed_t(src2[n]);
+                const apy_wide_limb_signed_t a = apy_limb_signed_t(A_it[n]);
+                const apy_wide_limb_signed_t b = apy_limb_signed_t(src2[n]);
                 acc += a * b;
             }
-            dst[2 * m * DST_STEP + 0] = apy_limb_t(acc >> 0);
-            dst[2 * m * DST_STEP + 1] = apy_limb_t(acc >> 64);
+            apy_store_two(&dst[2 * m * DST_STEP], acc);
 #else
             /*
              * Microsoft Visual C/C++ compiler (or other unknown compiler)
@@ -1222,16 +1251,6 @@ private:
                 acc[0] += prod_lo;
                 acc[1] += prod_hi + (acc[0] < prod_lo);
             }
-#endif
-#elif (COMPILER_LIMB_SIZE == 32)
-            std::int64_t acc = 0;
-            for (std::size_t n = 0; n < N; n++) {
-                std::int64_t a = apy_limb_signed_t(A_it[n]);
-                std::int64_t b = apy_limb_signed_t(src2[n]);
-                acc += a * b;
-            }
-            dst[2 * m * DST_STEP + 0] = apy_limb_t(acc >> 0);
-            dst[2 * m * DST_STEP + 1] = apy_limb_t(acc >> 32);
 #endif
         }
     }

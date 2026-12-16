@@ -822,166 +822,27 @@ APyCFixedArray APyCFixedArray::operator/(const APyFixedArray& rhs) const
         return result; // early exit
     }
 
-    // Result fits in two limbs.
-#if (COMPILER_LIMB_SIZE == 64)
-#if defined(__SIZEOF_INT128__)
-    // Specialization when __int128 is available
+#ifdef APY_HAVE_WIDE_LIMB
     if (unsigned(res_bits) <= 2 * APY_LIMB_SIZE_BITS) {
-        __int128 denominator;
-        if (unsigned(rhs.bits()) <= APY_LIMB_SIZE_BITS) {
-            if (unsigned(bits()) <= APY_LIMB_SIZE_BITS) {
-                VECTORIZE_LOOP
-                for (std::size_t i = 0; i < _nitems; i++) {
-                    denominator = (__int128)(apy_limb_signed_t)rhs._data[i];
-                    // No need to check if denominator is zero, as this is already
-                    // checked by SIMD specialization above
-                    __int128 numerator_real = (__int128)(apy_limb_signed_t)_data[2 * i];
-                    __int128 numerator_imag
-                        = (__int128)(apy_limb_signed_t)_data[2 * i + 1];
-                    numerator_real <<= rhs.bits();
-                    numerator_imag <<= rhs.bits();
-                    auto tmp_res_real = numerator_real / denominator;
-                    auto tmp_res_imag = numerator_imag / denominator;
-                    result._data[4 * i + 0] = apy_limb_t(tmp_res_real);
-                    result._data[4 * i + 1]
-                        = apy_limb_t(tmp_res_real >> APY_LIMB_SIZE_BITS);
-                    result._data[4 * i + 2] = apy_limb_t(tmp_res_imag);
-                    result._data[4 * i + 3]
-                        = apy_limb_t(tmp_res_imag >> APY_LIMB_SIZE_BITS);
-                }
-            } else {
-                VECTORIZE_LOOP
-                for (std::size_t i = 0; i < _nitems; i++) {
-                    denominator = (__int128)(apy_limb_signed_t)rhs._data[i];
-                    // No need to check if denominator is zero, as this is already
-                    // checked by SIMD specialization above
-                    __int128 numerator_real = (__int128)_data[4 * i];
-                    numerator_real |= ((__int128)(apy_limb_signed_t)_data[4 * i + 1])
-                        << APY_LIMB_SIZE_BITS;
-                    __int128 numerator_imag = (__int128)_data[4 * i + 2];
-                    numerator_imag |= ((__int128)(apy_limb_signed_t)_data[4 * i + 3])
-                        << APY_LIMB_SIZE_BITS;
-                    numerator_real <<= rhs.bits();
-                    numerator_imag <<= rhs.bits();
-                    auto tmp_res_real = numerator_real / denominator;
-                    auto tmp_res_imag = numerator_imag / denominator;
-                    result._data[4 * i + 0] = apy_limb_t(tmp_res_real);
-                    result._data[4 * i + 1]
-                        = apy_limb_t(tmp_res_real >> APY_LIMB_SIZE_BITS);
-                    result._data[4 * i + 2] = apy_limb_t(tmp_res_imag);
-                    result._data[4 * i + 3]
-                        = apy_limb_t(tmp_res_imag >> APY_LIMB_SIZE_BITS);
-                }
+        VECTORIZE_LOOP
+        for (std::size_t i = 0; i < _nitems; ++i) {
+            const auto den
+                = fixed_load_wide(rhs._data.data() + i * rhs._itemsize, rhs._itemsize);
+            // Single-limb denominators were checked by SIMD above.
+            if (rhs._itemsize == 2 && den == 0) {
+                PyErr_SetString(
+                    PyExc_ZeroDivisionError, "fixed-point division by zero"
+                );
+                throw nb::python_error();
             }
-        } else {
-            APY_ASSERT(unsigned(bits()) <= APY_LIMB_SIZE_BITS);
-            for (std::size_t i = 0; i < _nitems; i++) {
-                denominator = (__int128)rhs._data[2 * i];
-                denominator |= (__int128)(apy_limb_signed_t)rhs._data[2 * i + 1]
-                    << APY_LIMB_SIZE_BITS;
-                if (denominator == 0) {
-                    PyErr_SetString(
-                        PyExc_ZeroDivisionError, "fixed-point division by zero"
-                    );
-                    throw nb::python_error();
-                }
-                __int128 numerator_real = (__int128)(apy_limb_signed_t)_data[2 * i];
-                __int128 numerator_imag = (__int128)(apy_limb_signed_t)_data[2 * i + 1];
-                numerator_real <<= rhs.bits();
-                numerator_imag <<= rhs.bits();
-                auto tmp_res_real = numerator_real / denominator;
-                auto tmp_res_imag = numerator_imag / denominator;
-                result._data[4 * i + 0] = apy_limb_t(tmp_res_real);
-                result._data[4 * i + 1]
-                    = apy_limb_t(tmp_res_real >> APY_LIMB_SIZE_BITS);
-                result._data[4 * i + 2] = apy_limb_t(tmp_res_imag);
-                result._data[4 * i + 3]
-                    = apy_limb_t(tmp_res_imag >> APY_LIMB_SIZE_BITS);
-            }
-        }
-        return result;
-    }
-#endif
-#endif
-#if (COMPILER_LIMB_SIZE == 32)
-    // Specialization using 64-bit division
-    if (unsigned(res_bits) <= 2 * APY_LIMB_SIZE_BITS) {
-        std::int64_t denominator;
-        if (unsigned(rhs.bits()) <= APY_LIMB_SIZE_BITS) {
-            if (unsigned(bits()) <= APY_LIMB_SIZE_BITS) {
-                VECTORIZE_LOOP
-                for (std::size_t i = 0; i < _nitems; i++) {
-                    denominator = (std::int64_t)(apy_limb_signed_t)rhs._data[i];
-                    // No need to check if denominator is zero, as this is already
-                    // checked by SIMD specialization above
-                    std::int64_t numerator_real
-                        = (std::int64_t)(apy_limb_signed_t)_data[2 * i];
-                    std::int64_t numerator_imag
-                        = (std::int64_t)(apy_limb_signed_t)_data[2 * i + 1];
-                    numerator_real <<= rhs.bits();
-                    numerator_imag <<= rhs.bits();
-                    auto tmp_res_real = numerator_real / denominator;
-                    auto tmp_res_imag = numerator_imag / denominator;
-                    result._data[4 * i + 0] = apy_limb_t(tmp_res_real);
-                    result._data[4 * i + 1]
-                        = apy_limb_t(tmp_res_real >> APY_LIMB_SIZE_BITS);
-                    result._data[4 * i + 2] = apy_limb_t(tmp_res_imag);
-                    result._data[4 * i + 3]
-                        = apy_limb_t(tmp_res_imag >> APY_LIMB_SIZE_BITS);
-                }
-            } else {
-                VECTORIZE_LOOP
-                for (std::size_t i = 0; i < _nitems; i++) {
-                    denominator = (std::int64_t)(apy_limb_signed_t)rhs._data[i];
-                    // No need to check if denominator is zero, as this is already
-                    // checked by SIMD specialization above
-                    std::int64_t numerator_real = (std::int64_t)_data[4 * i];
-                    numerator_real
-                        |= ((std::int64_t)(apy_limb_signed_t)_data[4 * i + 1])
-                        << APY_LIMB_SIZE_BITS;
-                    std::int64_t numerator_imag = (std::int64_t)_data[4 * i + 2];
-                    numerator_imag
-                        |= ((std::int64_t)(apy_limb_signed_t)_data[4 * i + 3])
-                        << APY_LIMB_SIZE_BITS;
-                    numerator_real <<= rhs.bits();
-                    numerator_imag <<= rhs.bits();
-                    auto tmp_res_real = numerator_real / denominator;
-                    auto tmp_res_imag = numerator_imag / denominator;
-                    result._data[4 * i + 0] = apy_limb_t(tmp_res_real);
-                    result._data[4 * i + 1]
-                        = apy_limb_t(tmp_res_real >> APY_LIMB_SIZE_BITS);
-                    result._data[4 * i + 2] = apy_limb_t(tmp_res_imag);
-                    result._data[4 * i + 3]
-                        = apy_limb_t(tmp_res_imag >> APY_LIMB_SIZE_BITS);
-                }
-            }
-        } else {
-            APY_ASSERT(unsigned(bits()) <= APY_LIMB_SIZE_BITS);
-            for (std::size_t i = 0; i < _nitems; i++) {
-                denominator = (std::int64_t)rhs._data[2 * i];
-                denominator |= (std::int64_t)(apy_limb_signed_t)rhs._data[2 * i + 1]
-                    << APY_LIMB_SIZE_BITS;
-                if (denominator == 0) {
-                    PyErr_SetString(
-                        PyExc_ZeroDivisionError, "fixed-point division by zero"
-                    );
-                    throw nb::python_error();
-                }
-                std::int64_t numerator_real
-                    = (std::int64_t)(apy_limb_signed_t)_data[2 * i];
-                std::int64_t numerator_imag
-                    = (std::int64_t)(apy_limb_signed_t)_data[2 * i + 1];
-                numerator_real <<= rhs.bits();
-                numerator_imag <<= rhs.bits();
-                auto tmp_res_real = numerator_real / denominator;
-                auto tmp_res_imag = numerator_imag / denominator;
-                result._data[4 * i + 0] = apy_limb_t(tmp_res_real);
-                result._data[4 * i + 1]
-                    = apy_limb_t(tmp_res_real >> APY_LIMB_SIZE_BITS);
-                result._data[4 * i + 2] = apy_limb_t(tmp_res_imag);
-                result._data[4 * i + 3]
-                    = apy_limb_t(tmp_res_imag >> APY_LIMB_SIZE_BITS);
-            }
+            fixed_divide_wide_by_scalar(
+                result._data.data() + 4 * i,
+                _data.data() + i * _itemsize,
+                _itemsize / 2,
+                2,
+                den,
+                rhs.bits()
+            );
         }
         return result;
     }
@@ -1045,91 +906,21 @@ APyCFixedArray APyCFixedArray::operator/(const APyFixed& rhs) const
         return result; // early exit
     }
 
-    // Double limb result specialization
+#ifdef APY_HAVE_WIDE_LIMB
     if (unsigned(res_bits) <= 2 * APY_LIMB_SIZE_BITS) {
-#if COMPILER_LIMB_SIZE == 64
-#if defined(__SIZEOF_INT128__)
-        __int128 den;
-        if (unsigned(rhs.bits()) <= COMPILER_LIMB_SIZE) {
-            den = (__int128)apy_limb_signed_t(rhs._data[0]);
-        } else {
-            den = ((__int128)apy_limb_signed_t(rhs._data[1]) << COMPILER_LIMB_SIZE)
-                | (__int128)rhs._data[0];
-        }
-        int rhs_bits = rhs.bits();
-        if (unsigned(bits()) <= COMPILER_LIMB_SIZE) {
-            VECTORIZE_LOOP
-            for (std::size_t i = 0; i < 2 * result._nitems; i += 2) {
-                __int128 real
-                    = ((__int128)apy_limb_signed_t(_data[i + 0]) << rhs_bits) / den;
-                result._data[2 * i + 0] = apy_limb_t(real);
-                result._data[2 * i + 1] = apy_limb_t(real >> COMPILER_LIMB_SIZE);
-                __int128 imag
-                    = ((__int128)apy_limb_signed_t(_data[i + 1]) << rhs_bits) / den;
-                result._data[2 * i + 2] = apy_limb_t(imag);
-                result._data[2 * i + 3] = apy_limb_t(imag >> COMPILER_LIMB_SIZE);
-            }
-        } else {
-            VECTORIZE_LOOP
-            for (std::size_t i = 0; i < 4 * result._nitems; i += 4) {
-                __int128 real = (__int128)apy_limb_signed_t(_data[i + 1])
-                        << COMPILER_LIMB_SIZE
-                    | (__int128)_data[i + 0];
-                real = (real << rhs_bits) / den;
-                result._data[i + 0] = apy_limb_t(real);
-                result._data[i + 1] = apy_limb_t(real >> COMPILER_LIMB_SIZE);
-                __int128 imag = (__int128)apy_limb_signed_t(_data[i + 3])
-                        << COMPILER_LIMB_SIZE
-                    | (__int128)_data[i + 2];
-                imag = (imag << rhs_bits) / den;
-                result._data[i + 2] = apy_limb_t(imag);
-                result._data[i + 3] = apy_limb_t(imag >> COMPILER_LIMB_SIZE);
-            }
-        }
-        return result; // early exit
-#endif
-#endif
-#if COMPILER_LIMB_SIZE == 32
-        std::int64_t den;
-        if (unsigned(rhs.bits()) <= COMPILER_LIMB_SIZE) {
-            den = (std::int64_t)apy_limb_signed_t(rhs._data[0]);
-        } else {
-            den = ((std::int64_t)apy_limb_signed_t(rhs._data[1]) << COMPILER_LIMB_SIZE)
-                | (std::int64_t)rhs._data[0];
-        }
-        int rhs_bits = rhs.bits();
-        if (unsigned(bits()) <= COMPILER_LIMB_SIZE) {
-            VECTORIZE_LOOP
-            for (std::size_t i = 0; i < 2 * result._nitems; i += 2) {
-                std::int64_t real
-                    = ((std::int64_t)apy_limb_signed_t(_data[i + 0]) << rhs_bits) / den;
-                result._data[2 * i + 0] = apy_limb_t(real);
-                result._data[2 * i + 1] = apy_limb_t(real >> COMPILER_LIMB_SIZE);
-                std::int64_t imag
-                    = ((std::int64_t)apy_limb_signed_t(_data[i + 1]) << rhs_bits) / den;
-                result._data[2 * i + 2] = apy_limb_t(imag);
-                result._data[2 * i + 3] = apy_limb_t(imag >> COMPILER_LIMB_SIZE);
-            }
-        } else {
-            VECTORIZE_LOOP
-            for (std::size_t i = 0; i < 4 * result._nitems; i += 4) {
-                std::int64_t real = (std::int64_t)apy_limb_signed_t(_data[i + 1])
-                        << COMPILER_LIMB_SIZE
-                    | (std::int64_t)_data[i + 0];
-                real = (real << rhs_bits) / den;
-                result._data[i + 0] = apy_limb_t(real);
-                result._data[i + 1] = apy_limb_t(real >> COMPILER_LIMB_SIZE);
-                std::int64_t imag = (std::int64_t)apy_limb_signed_t(_data[i + 3])
-                        << COMPILER_LIMB_SIZE
-                    | (std::int64_t)_data[i + 2];
-                imag = (imag << rhs_bits) / den;
-                result._data[i + 2] = apy_limb_t(imag);
-                result._data[i + 3] = apy_limb_t(imag >> COMPILER_LIMB_SIZE);
-            }
-        }
-        return result; // early exit
-#endif
+        const auto den = fixed_load_wide(rhs._data.data(), rhs._data.size());
+        fixed_divide_wide_by_scalar(
+            result._data.data(),
+            _data.data(),
+            _itemsize / 2,
+            2 * _nitems,
+            den,
+            rhs.bits()
+        );
+        return result;
     }
+#endif
+
     std::size_t res_real_limbs = bits_to_limbs(res_bits);
     ScratchVector<apy_limb_t, 16> scratch(res_real_limbs);
     ScratchVector<apy_limb_t, 16> abs_den(rhs._data.size());
@@ -1213,169 +1004,23 @@ APyCFixedArray APyCFixedArray::operator/(const APyCFixedArray& rhs) const
         return result; // early exit
     }
 
-#if (COMPILER_LIMB_SIZE == 64)
-#if defined(__SIZEOF_INT128__)
-    // Double limb result specialization
+#ifdef APY_HAVE_WIDE_LIMB
     if (unsigned(div_bits) <= 2 * APY_LIMB_SIZE_BITS) {
-        // div_bits = num_int_bits + num_frac_bits + rhs.bits()
-        //          = (1 + int_bits() + rhs.int_bits()) + (frac_bits() +
-        //          rhs.frac_bits()) + rhs.bits() = 1 + (int_bits() + frac_bits()) +
-        //          2 * rhs.bits()
-        // Denominator is always single limb, so we can use 128-bit integer for
-        // intermediate result without overflow
-        APY_ASSERT(unsigned(rhs.bits()) <= APY_LIMB_SIZE_BITS);
-        auto rhs_bits = unsigned(rhs.bits());
-        if (unsigned(bits()) <= APY_LIMB_SIZE_BITS) {
-            if (unsigned(res_bits) <= APY_LIMB_SIZE_BITS) {
-                // Left-hand side and result fit in single limb, but right-hand side
-                // does not.
-
-                for (std::size_t i = 0; i < result._nitems * 2; i += 2) {
-                    __int128 den_real = (__int128)apy_limb_signed_t(rhs._data[i + 0]);
-                    __int128 den_imag = (__int128)apy_limb_signed_t(rhs._data[i + 1]);
-                    __int128 den = den_real * den_real + den_imag * den_imag;
-                    __int128 num_real = (__int128)apy_limb_signed_t(_data[i + 0]);
-                    __int128 num_imag = (__int128)apy_limb_signed_t(_data[i + 1]);
-                    __int128 real = num_real * den_real + num_imag * den_imag;
-                    __int128 imag = num_imag * den_real - num_real * den_imag;
-                    result._data[i + 0] = apy_limb_signed_t((real << rhs_bits) / den);
-                    result._data[i + 1] = apy_limb_signed_t((imag << rhs_bits) / den);
-                }
-            } else {
-                for (std::size_t i = 0; i < result._nitems * 4; i += 4) {
-                    __int128 den_real
-                        = (__int128)apy_limb_signed_t(rhs._data[(i >> 1) + 0]);
-                    __int128 den_imag
-                        = (__int128)apy_limb_signed_t(rhs._data[(i >> 1) + 1]);
-                    __int128 den = den_real * den_real + den_imag * den_imag;
-                    __int128 num_real
-                        = (__int128)apy_limb_signed_t(_data[(i >> 1) + 0]);
-                    __int128 num_imag
-                        = (__int128)apy_limb_signed_t(_data[(i >> 1) + 1]);
-                    __int128 real = num_real * den_real + num_imag * den_imag;
-                    __int128 imag = num_imag * den_real - num_real * den_imag;
-                    __int128 res_real = (real << rhs_bits) / den;
-                    __int128 res_imag = (imag << rhs_bits) / den;
-                    result._data[i + 0] = apy_limb_signed_t(res_real);
-                    result._data[i + 1]
-                        = apy_limb_signed_t(res_real >> APY_LIMB_SIZE_BITS);
-                    result._data[i + 2] = apy_limb_signed_t(res_imag);
-                    result._data[i + 3]
-                        = apy_limb_signed_t(res_imag >> APY_LIMB_SIZE_BITS);
-                }
-            }
-        } else {
-            // If left-hand side does not fit in single limb, then result also
-            // cannot fit in single limb.
-            APY_ASSERT(unsigned(res_bits) > APY_LIMB_SIZE_BITS);
-            for (std::size_t i = 0; i < result._nitems * 4; i += 4) {
-                __int128 den_real
-                    = (__int128)apy_limb_signed_t(rhs._data[(i >> 1) + 0]);
-                __int128 den_imag
-                    = (__int128)apy_limb_signed_t(rhs._data[(i >> 1) + 1]);
-                std::int64_t den = den_real * den_real + den_imag * den_imag;
-                __int128 num_real = (__int128)(_data[i + 0])
-                    | (__int128)apy_limb_signed_t(_data[i + 1]) << APY_LIMB_SIZE_BITS;
-                __int128 num_imag = (__int128)(_data[i + 2])
-                    | (__int128)apy_limb_signed_t(_data[i + 3]) << APY_LIMB_SIZE_BITS;
-                __int128 real = num_real * den_real + num_imag * den_imag;
-                __int128 imag = num_imag * den_real - num_real * den_imag;
-                __int128 res_real = (real << rhs_bits) / den;
-                __int128 res_imag = (imag << rhs_bits) / den;
-                result._data[i + 0] = apy_limb_signed_t(res_real);
-                result._data[i + 1] = apy_limb_signed_t(res_real >> APY_LIMB_SIZE_BITS);
-                result._data[i + 2] = apy_limb_signed_t(res_imag);
-                result._data[i + 3] = apy_limb_signed_t(res_imag >> APY_LIMB_SIZE_BITS);
-            }
+        const auto limbs = _itemsize / 2;
+        VECTORIZE_LOOP
+        for (std::size_t i = 0; i < _nitems; ++i) {
+            const auto* num = _data.data() + i * _itemsize;
+            complex_divide_wide(
+                result._data.data() + i * result._itemsize,
+                result._itemsize / 2,
+                fixed_load_wide(num, limbs),
+                fixed_load_wide(num + limbs, limbs),
+                rhs._data.data() + 2 * i,
+                rhs.bits()
+            );
         }
-        // Early exit for double limb result specialization
         return result;
     }
-
-#endif
-#elif (COMPILER_LIMB_SIZE == 32)
-    // Double limb result specialization
-    if (unsigned(div_bits) <= 2 * APY_LIMB_SIZE_BITS) {
-        // div_bits = num_int_bits + num_frac_bits + rhs.bits()
-        //          = (1 + int_bits() + rhs.int_bits()) + (frac_bits() +
-        //          rhs.frac_bits()) + rhs.bits() = 1 + (int_bits() + frac_bits()) +
-        //          2 * rhs.bits()
-        // Denominator is always single limb, so we can use 128-bit integer for
-        // intermediate result without overflow
-        APY_ASSERT(unsigned(rhs.bits()) <= APY_LIMB_SIZE_BITS);
-        auto rhs_bits = unsigned(rhs.bits());
-        if (unsigned(bits()) <= APY_LIMB_SIZE_BITS) {
-            if (unsigned(res_bits) <= APY_LIMB_SIZE_BITS) {
-                // Left-hand side and result fit in single limb, but right-hand side
-                // does not.
-                for (std::size_t i = 0; i < result._nitems * 2; i += 2) {
-                    std::int64_t den_real
-                        = (std::int64_t)apy_limb_signed_t(rhs._data[i + 0]);
-                    std::int64_t den_imag
-                        = (std::int64_t)apy_limb_signed_t(rhs._data[i + 1]);
-                    std::int64_t den = den_real * den_real + den_imag * den_imag;
-                    std::int64_t num_real
-                        = (std::int64_t)apy_limb_signed_t(_data[i + 0]);
-                    std::int64_t num_imag
-                        = (std::int64_t)apy_limb_signed_t(_data[i + 1]);
-                    std::int64_t real = num_real * den_real + num_imag * den_imag;
-                    std::int64_t imag = num_imag * den_real - num_real * den_imag;
-                    result._data[i + 0] = apy_limb_signed_t((real << rhs_bits) / den);
-                    result._data[i + 1] = apy_limb_signed_t((imag << rhs_bits) / den);
-                }
-            } else {
-                for (std::size_t i = 0; i < result._nitems * 2; i += 2) {
-                    std::int64_t den_real
-                        = (std::int64_t)apy_limb_signed_t(rhs._data[i + 0]);
-                    std::int64_t den_imag
-                        = (std::int64_t)apy_limb_signed_t(rhs._data[i + 1]);
-                    std::int64_t den = den_real * den_real + den_imag * den_imag;
-                    std::int64_t num_real
-                        = (std::int64_t)apy_limb_signed_t(_data[i + 0]);
-                    std::int64_t num_imag
-                        = (std::int64_t)apy_limb_signed_t(_data[i + 1]);
-                    std::int64_t real = num_real * den_real + num_imag * den_imag;
-                    std::int64_t imag = num_imag * den_real - num_real * den_imag;
-                    std::int64_t res_real = (real << rhs_bits) / den;
-                    std::int64_t res_imag = (imag << rhs_bits) / den;
-                    result._data[2 * i + 0] = apy_limb_signed_t(res_real);
-                    result._data[2 * i + 1]
-                        = apy_limb_signed_t(res_real >> APY_LIMB_SIZE_BITS);
-                    result._data[2 * i + 2] = apy_limb_signed_t(res_imag);
-                    result._data[2 * i + 3]
-                        = apy_limb_signed_t(res_imag >> APY_LIMB_SIZE_BITS);
-                }
-            }
-        } else {
-            // If left-hand side does not fit in single limb, then result also
-            // cannot fit in single limb.
-            APY_ASSERT(unsigned(res_bits) > APY_LIMB_SIZE_BITS);
-            for (std::size_t i = 0; i < result._nitems * 4; i += 4) {
-                std::int64_t den_real
-                    = (std::int64_t)apy_limb_signed_t(rhs._data[(i >> 1) + 0]);
-                std::int64_t den_imag
-                    = (std::int64_t)apy_limb_signed_t(rhs._data[(i >> 1) + 1]);
-                std::int64_t den = den_real * den_real + den_imag * den_imag;
-                std::int64_t num_real = (std::int64_t)(_data[i + 0])
-                    | (std::int64_t)apy_limb_signed_t(_data[i + 1])
-                        << APY_LIMB_SIZE_BITS;
-                std::int64_t num_imag = (std::int64_t)(_data[i + 2])
-                    | (std::int64_t)apy_limb_signed_t(_data[i + 3])
-                        << APY_LIMB_SIZE_BITS;
-                std::int64_t real = num_real * den_real + num_imag * den_imag;
-                std::int64_t imag = num_imag * den_real - num_real * den_imag;
-                std::int64_t res_real = (real << rhs_bits) / den;
-                std::int64_t res_imag = (imag << rhs_bits) / den;
-                result._data[i + 0] = apy_limb_signed_t(res_real);
-                result._data[i + 1] = apy_limb_signed_t(res_real >> APY_LIMB_SIZE_BITS);
-                result._data[i + 2] = apy_limb_signed_t(res_imag);
-                result._data[i + 3] = apy_limb_signed_t(res_imag >> APY_LIMB_SIZE_BITS);
-            }
-        }
-        // Early exit for double limb result specialization
-        return result;
-    }
-
 #endif
 
     // General case: This always works but is slower than the special cases.
@@ -1457,152 +1102,23 @@ APyCFixedArray APyCFixedArray::operator/(const APyCFixed& rhs) const
         return result; // early exit
     }
 
-#if (COMPILER_LIMB_SIZE == 64)
-#if defined(__SIZEOF_INT128__)
-    // Double limb result specialization
+#ifdef APY_HAVE_WIDE_LIMB
     if (unsigned(div_bits) <= 2 * APY_LIMB_SIZE_BITS) {
-        // div_bits = num_int_bits + num_frac_bits + rhs.bits()
-        //          = (1 + int_bits() + rhs.int_bits()) + (frac_bits() +
-        //          rhs.frac_bits()) + rhs.bits() = 1 + (int_bits() + frac_bits()) +
-        //          2 * rhs.bits()
-        // Denominator is always single limb, so we can use 128-bit integer for
-        // intermediate result without overflow
-        APY_ASSERT(unsigned(rhs.bits()) <= APY_LIMB_SIZE_BITS);
-        __int128 den_real = (__int128)apy_limb_signed_t(rhs._data[0]);
-        __int128 den_imag = (__int128)apy_limb_signed_t(rhs._data[1]);
-        __int128 den = den_real * den_real + den_imag * den_imag;
-        auto rhs_bits = unsigned(rhs.bits());
-        if (unsigned(bits()) <= APY_LIMB_SIZE_BITS) {
-            if (unsigned(res_bits) <= APY_LIMB_SIZE_BITS) {
-                // Left-hand side and result fit in single limb, but right-hand side
-                // does not.
-                VECTORIZE_LOOP
-                for (std::size_t i = 0; i < result._nitems * 2; i += 2) {
-                    __int128 num_real = (__int128)apy_limb_signed_t(_data[i + 0]);
-                    __int128 num_imag = (__int128)apy_limb_signed_t(_data[i + 1]);
-                    __int128 real = num_real * den_real + num_imag * den_imag;
-                    __int128 imag = num_imag * den_real - num_real * den_imag;
-                    result._data[i + 0] = apy_limb_signed_t((real << rhs_bits) / den);
-                    result._data[i + 1] = apy_limb_signed_t((imag << rhs_bits) / den);
-                }
-            } else {
-                VECTORIZE_LOOP
-                for (std::size_t i = 0; i < result._nitems * 4; i += 4) {
-                    __int128 num_real
-                        = (__int128)apy_limb_signed_t(_data[(i >> 1) + 0]);
-                    __int128 num_imag
-                        = (__int128)apy_limb_signed_t(_data[(i >> 1) + 1]);
-                    __int128 real = num_real * den_real + num_imag * den_imag;
-                    __int128 imag = num_imag * den_real - num_real * den_imag;
-                    __int128 res_real = (real << rhs_bits) / den;
-                    __int128 res_imag = (imag << rhs_bits) / den;
-                    result._data[i + 0] = apy_limb_signed_t(res_real);
-                    result._data[i + 1]
-                        = apy_limb_signed_t(res_real >> APY_LIMB_SIZE_BITS);
-                    result._data[i + 2] = apy_limb_signed_t(res_imag);
-                    result._data[i + 3]
-                        = apy_limb_signed_t(res_imag >> APY_LIMB_SIZE_BITS);
-                }
-            }
-        } else {
-            // If left-hand side does not fit in single limb, then result also
-            // cannot fit in single limb.
-            APY_ASSERT(unsigned(res_bits) > APY_LIMB_SIZE_BITS);
-            VECTORIZE_LOOP
-            for (std::size_t i = 0; i < result._nitems * 4; i += 4) {
-                __int128 num_real = (__int128)(_data[i + 0])
-                    | (__int128)apy_limb_signed_t(_data[i + 1]) << APY_LIMB_SIZE_BITS;
-                __int128 num_imag = (__int128)(_data[i + 2])
-                    | (__int128)apy_limb_signed_t(_data[i + 3]) << APY_LIMB_SIZE_BITS;
-                __int128 real = num_real * den_real + num_imag * den_imag;
-                __int128 imag = num_imag * den_real - num_real * den_imag;
-                __int128 res_real = (real << rhs_bits) / den;
-                __int128 res_imag = (imag << rhs_bits) / den;
-                result._data[i + 0] = apy_limb_signed_t(res_real);
-                result._data[i + 1] = apy_limb_signed_t(res_real >> APY_LIMB_SIZE_BITS);
-                result._data[i + 2] = apy_limb_signed_t(res_imag);
-                result._data[i + 3] = apy_limb_signed_t(res_imag >> APY_LIMB_SIZE_BITS);
-            }
+        const auto limbs = _itemsize / 2;
+        VECTORIZE_LOOP
+        for (std::size_t i = 0; i < _nitems; ++i) {
+            const auto* num = _data.data() + i * _itemsize;
+            complex_divide_wide(
+                result._data.data() + i * result._itemsize,
+                result._itemsize / 2,
+                fixed_load_wide(num, limbs),
+                fixed_load_wide(num + limbs, limbs),
+                rhs._data.data(),
+                rhs.bits()
+            );
         }
-        // Early exit for double limb result specialization
         return result;
     }
-
-#endif
-#elif (COMPILER_LIMB_SIZE == 32)
-    // Double limb result specialization
-    if (unsigned(div_bits) <= 2 * APY_LIMB_SIZE_BITS) {
-        // div_bits = num_int_bits + num_frac_bits + rhs.bits()
-        //          = (1 + int_bits() + rhs.int_bits()) + (frac_bits() +
-        //          rhs.frac_bits()) + rhs.bits() = 1 + (int_bits() + frac_bits()) +
-        //          2 * rhs.bits()
-        // Denominator is always single limb, so we can use 128-bit integer for
-        // intermediate result without overflow
-        APY_ASSERT(unsigned(rhs.bits()) <= APY_LIMB_SIZE_BITS);
-        std::int64_t den_real = (std::int64_t)apy_limb_signed_t(rhs._data[0]);
-        std::int64_t den_imag = (std::int64_t)apy_limb_signed_t(rhs._data[1]);
-        std::int64_t den = den_real * den_real + den_imag * den_imag;
-        auto rhs_bits = unsigned(rhs.bits());
-        if (unsigned(bits()) <= APY_LIMB_SIZE_BITS) {
-            if (unsigned(res_bits) <= APY_LIMB_SIZE_BITS) {
-                // Left-hand side and result fit in single limb, but right-hand side
-                // does not.
-                VECTORIZE_LOOP
-                for (std::size_t i = 0; i < result._nitems * 2; i += 2) {
-                    std::int64_t num_real
-                        = (std::int64_t)apy_limb_signed_t(_data[i + 0]);
-                    std::int64_t num_imag
-                        = (std::int64_t)apy_limb_signed_t(_data[i + 1]);
-                    std::int64_t real = num_real * den_real + num_imag * den_imag;
-                    std::int64_t imag = num_imag * den_real - num_real * den_imag;
-                    result._data[i + 0] = apy_limb_signed_t((real << rhs_bits) / den);
-                    result._data[i + 1] = apy_limb_signed_t((imag << rhs_bits) / den);
-                }
-            } else {
-                VECTORIZE_LOOP
-                for (std::size_t i = 0; i < result._nitems * 2; i += 2) {
-                    std::int64_t num_real
-                        = (std::int64_t)apy_limb_signed_t(_data[i + 0]);
-                    std::int64_t num_imag
-                        = (std::int64_t)apy_limb_signed_t(_data[i + 1]);
-                    std::int64_t real = num_real * den_real + num_imag * den_imag;
-                    std::int64_t imag = num_imag * den_real - num_real * den_imag;
-                    std::int64_t res_real = (real << rhs_bits) / den;
-                    std::int64_t res_imag = (imag << rhs_bits) / den;
-                    result._data[2 * i + 0] = apy_limb_signed_t(res_real);
-                    result._data[2 * i + 1]
-                        = apy_limb_signed_t(res_real >> APY_LIMB_SIZE_BITS);
-                    result._data[2 * i + 2] = apy_limb_signed_t(res_imag);
-                    result._data[2 * i + 3]
-                        = apy_limb_signed_t(res_imag >> APY_LIMB_SIZE_BITS);
-                }
-            }
-        } else {
-            // If left-hand side does not fit in single limb, then result also
-            // cannot fit in single limb.
-            APY_ASSERT(unsigned(res_bits) > APY_LIMB_SIZE_BITS);
-            VECTORIZE_LOOP
-            for (std::size_t i = 0; i < result._nitems * 4; i += 4) {
-                std::int64_t num_real = (std::int64_t)(_data[i + 0])
-                    | (std::int64_t)apy_limb_signed_t(_data[i + 1])
-                        << APY_LIMB_SIZE_BITS;
-                std::int64_t num_imag = (std::int64_t)(_data[i + 2])
-                    | (std::int64_t)apy_limb_signed_t(_data[i + 3])
-                        << APY_LIMB_SIZE_BITS;
-                std::int64_t real = num_real * den_real + num_imag * den_imag;
-                std::int64_t imag = num_imag * den_real - num_real * den_imag;
-                std::int64_t res_real = (real << rhs_bits) / den;
-                std::int64_t res_imag = (imag << rhs_bits) / den;
-                result._data[i + 0] = apy_limb_signed_t(res_real);
-                result._data[i + 1] = apy_limb_signed_t(res_real >> APY_LIMB_SIZE_BITS);
-                result._data[i + 2] = apy_limb_signed_t(res_imag);
-                result._data[i + 3] = apy_limb_signed_t(res_imag >> APY_LIMB_SIZE_BITS);
-            }
-        }
-        // Early exit for double limb result specialization
-        return result;
-    }
-
 #endif
     // General case: This always works but is slower than the special cases.
     if (_nitems == 0) {
@@ -1715,160 +1231,22 @@ APyCFixedArray APyCFixedArray::rdiv_real(const APyFixed& lhs) const
         return result; // early exit
     }
 
-#if (COMPILER_LIMB_SIZE == 64)
-#if defined(__SIZEOF_INT128__)
-    // Double limb result specialization
+#ifdef APY_HAVE_WIDE_LIMB
     if (unsigned(div_bits) <= 2 * APY_LIMB_SIZE_BITS) {
-        APY_ASSERT(unsigned(bits()) <= APY_LIMB_SIZE_BITS);
-        if (unsigned(lhs.bits()) <= APY_LIMB_SIZE_BITS) {
-            __int128 num = (__int128)apy_limb_signed_t(lhs._data[0]);
-            if (unsigned(res_bits) <= APY_LIMB_SIZE_BITS) {
-                for (std::size_t i = 0; i < result._nitems * 2; i += 2) {
-                    __int128 den_real = (__int128)apy_limb_signed_t(_data[i + 0]);
-                    __int128 den_imag = (__int128)apy_limb_signed_t(_data[i + 1]);
-                    __int128 den = den_real * den_real + den_imag * den_imag;
-                    if (den == 0) {
-                        PyErr_SetString(
-                            PyExc_ZeroDivisionError, "fixed-point division by zero"
-                        );
-                        throw nb::python_error();
-                    }
-                    __int128 real = num * den_real;
-                    __int128 imag = -num * den_imag;
-                    result._data[i + 0] = apy_limb_signed_t((real << bits()) / den);
-                    result._data[i + 1] = apy_limb_signed_t((imag << bits()) / den);
-                }
-            } else {
-                for (std::size_t i = 0; i < result._nitems * 2; i += 2) {
-                    __int128 den_real = (__int128)apy_limb_signed_t(_data[i + 0]);
-                    __int128 den_imag = (__int128)apy_limb_signed_t(_data[i + 1]);
-                    __int128 den = den_real * den_real + den_imag * den_imag;
-                    if (den == 0) {
-                        PyErr_SetString(
-                            PyExc_ZeroDivisionError, "fixed-point division by zero"
-                        );
-                        throw nb::python_error();
-                    }
-
-                    __int128 real = num * den_real;
-                    __int128 imag = -num * den_imag;
-                    __int128 res_real = (real << bits()) / den;
-                    __int128 res_imag = (imag << bits()) / den;
-                    result._data[2 * i + 0] = apy_limb_signed_t(res_real);
-                    result._data[2 * i + 1]
-                        = apy_limb_signed_t(res_real >> APY_LIMB_SIZE_BITS);
-                    result._data[2 * i + 2] = apy_limb_signed_t(res_imag);
-                    result._data[2 * i + 3]
-                        = apy_limb_signed_t(res_imag >> APY_LIMB_SIZE_BITS);
-                }
-            }
-        } else {
-            APY_ASSERT(unsigned(res_bits) > APY_LIMB_SIZE_BITS);
-            __int128 num = (__int128)(lhs._data[0])
-                | (__int128)apy_limb_signed_t(lhs._data[1]) << APY_LIMB_SIZE_BITS;
-
-            for (std::size_t i = 0; i < result._nitems * 2; i += 2) {
-                __int128 den_real = (__int128)apy_limb_signed_t(_data[i + 0]);
-                __int128 den_imag = (__int128)apy_limb_signed_t(_data[i + 1]);
-                __int128 den = den_real * den_real + den_imag * den_imag;
-                if (den == 0) {
-                    PyErr_SetString(
-                        PyExc_ZeroDivisionError, "fixed-point division by zero"
-                    );
-                    throw nb::python_error();
-                }
-                __int128 real = num * den_real;
-                __int128 imag = -num * den_imag;
-                __int128 res_real = (real << bits()) / den;
-                __int128 res_imag = (imag << bits()) / den;
-                result._data[2 * i + 0] = apy_limb_signed_t(res_real);
-                result._data[2 * i + 1]
-                    = apy_limb_signed_t(res_real >> APY_LIMB_SIZE_BITS);
-                result._data[2 * i + 2] = apy_limb_signed_t(res_imag);
-                result._data[2 * i + 3]
-                    = apy_limb_signed_t(res_imag >> APY_LIMB_SIZE_BITS);
-            }
+        if (simd::vector_any_zero_pairwise(_data.begin(), _data.size())) {
+            PyErr_SetString(PyExc_ZeroDivisionError, "fixed-point division by zero");
+            throw nb::python_error();
         }
-        return result;
-    }
-
-#endif
-#elif (COMPILER_LIMB_SIZE == 32)
-    // Double limb result specialization
-    if (unsigned(div_bits) <= 2 * APY_LIMB_SIZE_BITS) {
-        APY_ASSERT(unsigned(bits()) <= APY_LIMB_SIZE_BITS);
-        if (unsigned(lhs.bits()) <= APY_LIMB_SIZE_BITS) {
-            std::int64_t num = (std::int64_t)apy_limb_signed_t(lhs._data[0]);
-            if (unsigned(res_bits) <= APY_LIMB_SIZE_BITS) {
-                for (std::size_t i = 0; i < result._nitems * 2; i += 2) {
-                    std::int64_t den_real
-                        = (std::int64_t)apy_limb_signed_t(_data[i + 0]);
-                    std::int64_t den_imag
-                        = (std::int64_t)apy_limb_signed_t(_data[i + 1]);
-                    std::int64_t den = den_real * den_real + den_imag * den_imag;
-                    if (den == 0) {
-                        PyErr_SetString(
-                            PyExc_ZeroDivisionError, "fixed-point division by zero"
-                        );
-                        throw nb::python_error();
-                    }
-                    std::int64_t real = num * den_real;
-                    std::int64_t imag = -num * den_imag;
-                    result._data[i + 0] = apy_limb_signed_t((real << bits()) / den);
-                    result._data[i + 1] = apy_limb_signed_t((imag << bits()) / den);
-                }
-            } else {
-                for (std::size_t i = 0; i < result._nitems * 2; i += 2) {
-                    std::int64_t den_real
-                        = (std::int64_t)apy_limb_signed_t(_data[i + 0]);
-                    std::int64_t den_imag
-                        = (std::int64_t)apy_limb_signed_t(_data[i + 1]);
-                    std::int64_t den = den_real * den_real + den_imag * den_imag;
-                    if (den == 0) {
-                        PyErr_SetString(
-                            PyExc_ZeroDivisionError, "fixed-point division by zero"
-                        );
-                        throw nb::python_error();
-                    }
-
-                    std::int64_t real = num * den_real;
-                    std::int64_t imag = -num * den_imag;
-                    std::int64_t res_real = (real << bits()) / den;
-                    std::int64_t res_imag = (imag << bits()) / den;
-                    result._data[2 * i + 0] = apy_limb_signed_t(res_real);
-                    result._data[2 * i + 1]
-                        = apy_limb_signed_t(res_real >> APY_LIMB_SIZE_BITS);
-                    result._data[2 * i + 2] = apy_limb_signed_t(res_imag);
-                    result._data[2 * i + 3]
-                        = apy_limb_signed_t(res_imag >> APY_LIMB_SIZE_BITS);
-                }
-            }
-        } else {
-            APY_ASSERT(unsigned(res_bits) > APY_LIMB_SIZE_BITS);
-            std::int64_t num = (std::int64_t)(lhs._data[0])
-                | (std::int64_t)apy_limb_signed_t(lhs._data[1]) << APY_LIMB_SIZE_BITS;
-
-            for (std::size_t i = 0; i < result._nitems * 2; i += 2) {
-                std::int64_t den_real = (std::int64_t)apy_limb_signed_t(_data[i + 0]);
-                std::int64_t den_imag = (std::int64_t)apy_limb_signed_t(_data[i + 1]);
-                std::int64_t den = den_real * den_real + den_imag * den_imag;
-                if (den == 0) {
-                    PyErr_SetString(
-                        PyExc_ZeroDivisionError, "fixed-point division by zero"
-                    );
-                    throw nb::python_error();
-                }
-                std::int64_t real = num * den_real;
-                std::int64_t imag = -num * den_imag;
-                std::int64_t res_real = (real << bits()) / den;
-                std::int64_t res_imag = (imag << bits()) / den;
-                result._data[2 * i + 0] = apy_limb_signed_t(res_real);
-                result._data[2 * i + 1]
-                    = apy_limb_signed_t(res_real >> APY_LIMB_SIZE_BITS);
-                result._data[2 * i + 2] = apy_limb_signed_t(res_imag);
-                result._data[2 * i + 3]
-                    = apy_limb_signed_t(res_imag >> APY_LIMB_SIZE_BITS);
-            }
+        const auto num = fixed_load_wide(lhs._data.data(), lhs._data.size());
+        for (std::size_t i = 0; i < _nitems; ++i) {
+            complex_divide_wide(
+                result._data.data() + i * result._itemsize,
+                result._itemsize / 2,
+                num,
+                0,
+                _data.data() + 2 * i,
+                bits()
+            );
         }
         return result;
     }
@@ -1957,167 +1335,25 @@ APyCFixedArray APyCFixedArray::rdiv(const APyCFixed& lhs) const
         return result; // early exit
     }
 
-#if (COMPILER_LIMB_SIZE == 64)
-#if defined(__SIZEOF_INT128__)
-    // Double limb result specialization
+#ifdef APY_HAVE_WIDE_LIMB
     if (unsigned(div_bits) <= 2 * APY_LIMB_SIZE_BITS) {
-        // div_bits = num_int_bits + num_frac_bits + rhs.bits()
-        //          = (1 + int_bits() + rhs.int_bits()) + (frac_bits() +
-        //          rhs.frac_bits()) + rhs.bits() = 1 + (int_bits() + frac_bits()) +
-        //          2 * rhs.bits()
-        // Denominator is always single limb, so we can use 128-bit integer for
-        // intermediate result without overflow
-        APY_ASSERT(unsigned(bits()) <= APY_LIMB_SIZE_BITS);
-        // Check for pairwise-zero complex denominators
         if (simd::vector_any_zero_pairwise(_data.begin(), _data.size())) {
             PyErr_SetString(PyExc_ZeroDivisionError, "fixed-point division by zero");
             throw nb::python_error();
         }
-        if (unsigned(lhs.bits()) <= APY_LIMB_SIZE_BITS) {
-            __int128 num_real = (__int128)apy_limb_signed_t(lhs._data[0]);
-            __int128 num_imag = (__int128)apy_limb_signed_t(lhs._data[1]);
-            if (unsigned(res_bits) <= APY_LIMB_SIZE_BITS) {
-                // Left-hand side and result fit in single limb, but right-hand side
-                // does not.
-                for (std::size_t i = 0; i < result._nitems * 2; i += 2) {
-                    __int128 den_real = (__int128)apy_limb_signed_t(_data[i + 0]);
-                    __int128 den_imag = (__int128)apy_limb_signed_t(_data[i + 1]);
-                    __int128 den = den_real * den_real + den_imag * den_imag;
-                    __int128 real = num_real * den_real + num_imag * den_imag;
-                    __int128 imag = num_imag * den_real - num_real * den_imag;
-                    result._data[i + 0] = apy_limb_signed_t((real << bits()) / den);
-                    result._data[i + 1] = apy_limb_signed_t((imag << bits()) / den);
-                }
-            } else {
-                for (std::size_t i = 0; i < result._nitems * 2; i += 2) {
-                    __int128 den_real = (__int128)apy_limb_signed_t(_data[i + 0]);
-                    __int128 den_imag = (__int128)apy_limb_signed_t(_data[i + 1]);
-                    __int128 den = den_real * den_real + den_imag * den_imag;
-                    __int128 real = num_real * den_real + num_imag * den_imag;
-                    __int128 imag = num_imag * den_real - num_real * den_imag;
-                    __int128 res_real = (real << bits()) / den;
-                    __int128 res_imag = (imag << bits()) / den;
-                    result._data[2 * i + 0] = apy_limb_signed_t(res_real);
-                    result._data[2 * i + 1]
-                        = apy_limb_signed_t(res_real >> APY_LIMB_SIZE_BITS);
-                    result._data[2 * i + 2] = apy_limb_signed_t(res_imag);
-                    result._data[2 * i + 3]
-                        = apy_limb_signed_t(res_imag >> APY_LIMB_SIZE_BITS);
-                }
-            }
-        } else {
-            // If left-hand side does not fit in single limb, then result also
-            // cannot fit in single limb.
-            APY_ASSERT(unsigned(res_bits) > APY_LIMB_SIZE_BITS);
-            __int128 num_real = (__int128)(lhs._data[0])
-                | (__int128)apy_limb_signed_t(lhs._data[1]) << APY_LIMB_SIZE_BITS;
-            __int128 num_imag = (__int128)(lhs._data[2])
-                | (__int128)apy_limb_signed_t(lhs._data[3]) << APY_LIMB_SIZE_BITS;
-
-            for (std::size_t i = 0; i < result._nitems * 2; i += 2) {
-                __int128 den_real = (__int128)apy_limb_signed_t(_data[i + 0]);
-                __int128 den_imag = (__int128)apy_limb_signed_t(_data[i + 1]);
-                __int128 den = den_real * den_real + den_imag * den_imag;
-                if (den == 0) {
-                    PyErr_SetString(
-                        PyExc_ZeroDivisionError, "fixed-point division by zero"
-                    );
-                    throw nb::python_error();
-                }
-                __int128 real = num_real * den_real + num_imag * den_imag;
-                __int128 imag = num_imag * den_real - num_real * den_imag;
-                __int128 res_real = (real << bits()) / den;
-                __int128 res_imag = (imag << bits()) / den;
-                result._data[2 * i + 0] = apy_limb_signed_t(res_real);
-                result._data[2 * i + 1]
-                    = apy_limb_signed_t(res_real >> APY_LIMB_SIZE_BITS);
-                result._data[2 * i + 2] = apy_limb_signed_t(res_imag);
-                result._data[2 * i + 3]
-                    = apy_limb_signed_t(res_imag >> APY_LIMB_SIZE_BITS);
-            }
+        const auto limbs = lhs._data.size() / 2;
+        const auto real = fixed_load_wide(lhs._data.data(), limbs);
+        const auto imag = fixed_load_wide(lhs._data.data() + limbs, limbs);
+        for (std::size_t i = 0; i < _nitems; ++i) {
+            complex_divide_wide(
+                result._data.data() + i * result._itemsize,
+                result._itemsize / 2,
+                real,
+                imag,
+                _data.data() + 2 * i,
+                bits()
+            );
         }
-        // Early exit for double limb result specialization
-        return result;
-    }
-
-#endif
-#elif (COMPILER_LIMB_SIZE == 32)
-    // Double limb result specialization
-    if (unsigned(div_bits) <= 2 * APY_LIMB_SIZE_BITS) {
-        // div_bits = num_int_bits + num_frac_bits + rhs.bits()
-        //          = (1 + int_bits() + rhs.int_bits()) + (frac_bits() +
-        //          rhs.frac_bits()) + rhs.bits() = 1 + (int_bits() + frac_bits()) +
-        //          2 * rhs.bits()
-        // Denominator is always single limb, so we can use 128-bit integer for
-        // intermediate result without overflow
-        APY_ASSERT(unsigned(bits()) <= APY_LIMB_SIZE_BITS);
-        // Check for pairwise-zero complex denominators
-        if (simd::vector_any_zero_pairwise(_data.begin(), _data.size())) {
-            PyErr_SetString(PyExc_ZeroDivisionError, "fixed-point division by zero");
-            throw nb::python_error();
-        }
-        if (unsigned(lhs.bits()) <= APY_LIMB_SIZE_BITS) {
-            std::int64_t num_real = (std::int64_t)apy_limb_signed_t(lhs._data[0]);
-            std::int64_t num_imag = (std::int64_t)apy_limb_signed_t(lhs._data[1]);
-            if (unsigned(res_bits) <= APY_LIMB_SIZE_BITS) {
-                // Left-hand side and result fit in single limb, but right-hand side
-                // does not.
-                for (std::size_t i = 0; i < result._nitems * 2; i += 2) {
-                    std::int64_t den_real
-                        = (std::int64_t)apy_limb_signed_t(_data[i + 0]);
-                    std::int64_t den_imag
-                        = (std::int64_t)apy_limb_signed_t(_data[i + 1]);
-                    std::int64_t den = den_real * den_real + den_imag * den_imag;
-                    std::int64_t real = num_real * den_real + num_imag * den_imag;
-                    std::int64_t imag = num_imag * den_real - num_real * den_imag;
-                    result._data[i + 0] = apy_limb_signed_t((real << bits()) / den);
-                    result._data[i + 1] = apy_limb_signed_t((imag << bits()) / den);
-                }
-            } else {
-                for (std::size_t i = 0; i < result._nitems * 2; i += 2) {
-                    std::int64_t den_real
-                        = (std::int64_t)apy_limb_signed_t(_data[i + 0]);
-                    std::int64_t den_imag
-                        = (std::int64_t)apy_limb_signed_t(_data[i + 1]);
-                    std::int64_t den = den_real * den_real + den_imag * den_imag;
-                    std::int64_t real = num_real * den_real + num_imag * den_imag;
-                    std::int64_t imag = num_imag * den_real - num_real * den_imag;
-                    std::int64_t res_real = (real << bits()) / den;
-                    std::int64_t res_imag = (imag << bits()) / den;
-                    result._data[2 * i + 0] = apy_limb_signed_t(res_real);
-                    result._data[2 * i + 1]
-                        = apy_limb_signed_t(res_real >> APY_LIMB_SIZE_BITS);
-                    result._data[2 * i + 2] = apy_limb_signed_t(res_imag);
-                    result._data[2 * i + 3]
-                        = apy_limb_signed_t(res_imag >> APY_LIMB_SIZE_BITS);
-                }
-            }
-        } else {
-            // If left-hand side does not fit in single limb, then result also
-            // cannot fit in single limb.
-            APY_ASSERT(unsigned(res_bits) > APY_LIMB_SIZE_BITS);
-            std::int64_t num_real = (std::int64_t)(lhs._data[0])
-                | (std::int64_t)apy_limb_signed_t(lhs._data[1]) << APY_LIMB_SIZE_BITS;
-            std::int64_t num_imag = (std::int64_t)(lhs._data[2])
-                | (std::int64_t)apy_limb_signed_t(lhs._data[3]) << APY_LIMB_SIZE_BITS;
-
-            for (std::size_t i = 0; i < result._nitems * 2; i += 2) {
-                std::int64_t den_real = (std::int64_t)apy_limb_signed_t(_data[i + 0]);
-                std::int64_t den_imag = (std::int64_t)apy_limb_signed_t(_data[i + 1]);
-                std::int64_t den = den_real * den_real + den_imag * den_imag;
-                std::int64_t real = num_real * den_real + num_imag * den_imag;
-                std::int64_t imag = num_imag * den_real - num_real * den_imag;
-                std::int64_t res_real = (real << bits()) / den;
-                std::int64_t res_imag = (imag << bits()) / den;
-                result._data[2 * i + 0] = apy_limb_signed_t(res_real);
-                result._data[2 * i + 1]
-                    = apy_limb_signed_t(res_real >> APY_LIMB_SIZE_BITS);
-                result._data[2 * i + 2] = apy_limb_signed_t(res_imag);
-                result._data[2 * i + 3]
-                    = apy_limb_signed_t(res_imag >> APY_LIMB_SIZE_BITS);
-            }
-        }
-        // Early exit for double limb result specialization
         return result;
     }
 #endif

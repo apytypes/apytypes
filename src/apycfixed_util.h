@@ -8,34 +8,19 @@
 
 // Two-limb results use the native double-width integer when available. With
 // 64-bit limbs on MSVC, keep the same modular operations on a high/low pair.
-#if COMPILER_LIMB_SIZE == 32 || defined(__SIZEOF_INT128__)
-#if COMPILER_LIMB_SIZE == 32
-using ComplexDoubleLimb = std::uint64_t;
-using ComplexSignedDoubleLimb = std::int64_t;
-#else
-using ComplexDoubleLimb = unsigned __int128;
-using ComplexSignedDoubleLimb = __int128;
-#endif
-
-template <std::size_t width>
-static APY_INLINE ComplexDoubleLimb complex_widen(const apy_limb_t* x)
-{
-    if constexpr (width == 1) {
-        return ComplexDoubleLimb(apy_limb_signed_t(x[0]));
-    } else {
-        return x[0] | (ComplexDoubleLimb(x[1]) << APY_LIMB_SIZE_BITS);
-    }
-}
+#ifdef APY_HAVE_WIDE_LIMB
+using ComplexDoubleLimb = apy_wide_limb_t;
 
 template <std::size_t m, std::size_t n>
 static APY_INLINE ComplexDoubleLimb
 complex_mul_low_two(const apy_limb_t* x, const apy_limb_t* y)
 {
     if constexpr (m == 1 && n == 1) {
-        return ComplexSignedDoubleLimb(apy_limb_signed_t(x[0]))
+        return apy_wide_limb_signed_t(apy_limb_signed_t(x[0]))
             * apy_limb_signed_t(y[0]);
     } else {
-        return complex_widen<m>(x) * complex_widen<n>(y);
+        return apy_wide_limb_t(fixed_load_wide(x, m))
+            * apy_wide_limb_t(fixed_load_wide(y, n));
     }
 }
 
@@ -44,7 +29,7 @@ static APY_INLINE void complex_store_two(apy_limb_t* dst, ComplexDoubleLimb x)
     dst[0] = apy_limb_t(x);
     // Both shifts give the same high limb after narrowing. The signed shift
     // avoids a costly emulated vector multiply in GCC's 32-bit-limb array loop.
-    dst[1] = apy_limb_t(ComplexSignedDoubleLimb(x) >> APY_LIMB_SIZE_BITS);
+    dst[1] = apy_limb_t(apy_wide_limb_signed_t(x) >> APY_LIMB_SIZE_BITS);
 }
 #else
 struct ComplexDoubleLimb {
@@ -429,6 +414,36 @@ private:
 
 using ComplexFixedPointInnerProduct = ComplexInnerProduct<true>;
 using ComplexRealFixedPointInnerProduct = ComplexInnerProduct<false>;
+
+#ifdef APY_HAVE_WIDE_LIMB
+// div_bits = lhs.bits() + 2 * rhs.bits() + 1 fits in two limbs, so each
+// denominator component fits in one limb. The quotient may need one or two.
+static APY_INLINE void complex_divide_wide(
+    apy_limb_t* dst,
+    std::size_t dst_limbs,
+    apy_wide_limb_signed_t lhs_real,
+    apy_wide_limb_signed_t lhs_imag,
+    const apy_limb_t* rhs,
+    int rhs_bits
+)
+{
+    APY_ASSERT(unsigned(rhs_bits) <= APY_LIMB_SIZE_BITS);
+    const apy_wide_limb_signed_t rhs_real = apy_limb_signed_t(rhs[0]);
+    const apy_wide_limb_signed_t rhs_imag = apy_limb_signed_t(rhs[1]);
+    const auto den = rhs_real * rhs_real + rhs_imag * rhs_imag;
+    const auto real
+        = fixed_divide_wide(lhs_real * rhs_real + lhs_imag * rhs_imag, den, rhs_bits);
+    const auto imag
+        = fixed_divide_wide(lhs_imag * rhs_real - lhs_real * rhs_imag, den, rhs_bits);
+    if (dst_limbs == 1) {
+        dst[0] = apy_limb_t(real);
+        dst[1] = apy_limb_t(imag);
+    } else {
+        apy_store_two(dst, real);
+        apy_store_two(dst + 2, imag);
+    }
+}
+#endif
 
 struct PreparedComplexDenominator {
     std::size_t limbs;
