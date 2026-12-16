@@ -9,7 +9,9 @@ from apytypes import (
     OverflowMode,
     QuantizationMode,
     fx,
+    get_fixed_quantization_seed,
     outer,
+    set_fixed_quantization_seed,
 )
 
 
@@ -49,6 +51,30 @@ def test_weighted_accumulator_exact_products(
         bits=8, frac_bits=3, quantization=QuantizationMode.STOCH_WEIGHTED
     ):
         assert (lhs @ rhs).to_bits() == expected
+
+
+@pytest.mark.parametrize(
+    ("complex_lhs", "complex_rhs"), [(False, False), (True, False), (True, True)]
+)
+@pytest.mark.parametrize(
+    "mode", [QuantizationMode.STOCH_EQUAL, QuantizationMode.STOCH_WEIGHTED]
+)
+def test_single_limb_accumulator_draw_order(complex_lhs, complex_rhs, mode):
+    a = APyCFixedArray([(3, -5), (-7, 1), (5, 6), (9, -3)], bits=6, frac_bits=3)
+    b = APyCFixedArray([(5, 2), (3, -5), (-3, 7), (1, 3)], bits=6, frac_bits=3)
+    lhs = a if complex_lhs else a.real
+    rhs = b if complex_rhs else b.real
+    # Round each combined product in order, real component before imaginary.
+    previous_seed = get_fixed_quantization_seed()
+    try:
+        set_fixed_quantization_seed(17)
+        products = (lhs * rhs).cast(bits=12, frac_bits=3, quantization=mode)
+        expected = products.sum().cast(bits=12, frac_bits=3)
+        set_fixed_quantization_seed(17)
+        with APyFixedAccumulatorContext(bits=12, frac_bits=3, quantization=mode):
+            assert (lhs @ rhs).is_identical(expected)
+    finally:
+        set_fixed_quantization_seed(previous_seed)
 
 
 @pytest.mark.parametrize("bits", [8, 32, 64, 65, 128, 129])
