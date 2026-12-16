@@ -15,6 +15,19 @@
 
 // TODO: document the functions
 
+#ifdef APY_HAVE_WIDE_LIMB
+static APY_INLINE apy_wide_limb_t apy_load_two(const apy_limb_t* src)
+{
+    return src[0] | (apy_wide_limb_t(src[1]) << APY_LIMB_SIZE_BITS);
+}
+
+static APY_INLINE void apy_store_two(apy_limb_t* dst, apy_wide_limb_t value)
+{
+    dst[0] = apy_limb_t(value);
+    dst[1] = apy_limb_t(value >> APY_LIMB_SIZE_BITS);
+}
+#endif
+
 // Addition
 
 //! Add two limb vectors in place: dest += src, where len(dest) >= len(src)
@@ -107,16 +120,12 @@ template <
     apy_limb_t* dest, const apy_limb_t* src0, const apy_limb_t* src1
 )
 {
-#if COMPILER_LIMB_SIZE == 64
-#if defined(__SIZEOF_INT128__)
-    const unsigned __int128 src0_128
-        = (static_cast<unsigned __int128>(src0[1]) << 64) | src0[0];
-    const unsigned __int128 src1_128
-        = (static_cast<unsigned __int128>(src1[1]) << 64) | src1[0];
-    const unsigned __int128 dest_128 = src0_128 + src1_128;
-    dest[0] = apy_limb_t(dest_128);
-    dest[1] = apy_limb_t(dest_128 >> 64);
-    return (dest_128 < src1_128) ? 1 : 0;
+#ifdef APY_HAVE_WIDE_LIMB
+    const auto a = apy_load_two(src0);
+    const auto b = apy_load_two(src1);
+    const auto sum = a + b;
+    apy_store_two(dest, sum);
+    return sum < b;
 #else
     apy_limb_t src1_0 = src1[0];
     dest[0] = src0[0] + src1_0;
@@ -124,15 +133,6 @@ template <
 
     add_single_limbs_with_carry(src0[1], src1[1], &dest[1], carry, &carry);
     return carry;
-#endif
-#elif COMPILER_LIMB_SIZE == 32
-    // Specialized implementation using 64-bit addition with carry
-    const uint64_t src0_64 = (uint64_t(src0[1]) << 32) | src0[0];
-    const uint64_t src1_64 = (uint64_t(src1[1]) << 32) | src1[0];
-    const uint64_t dest_64 = src0_64 + src1_64;
-    dest[0] = apy_limb_t(dest_64);
-    dest[1] = apy_limb_t(dest_64 >> 32);
-    return (dest_64 < src1_64) ? 1 : 0;
 #endif
 }
 
@@ -400,31 +400,17 @@ apy_inplace_reversed_subtraction_same_length(
     apy_limb_t* dest, const apy_limb_t* src0, const apy_limb_t* src1
 )
 {
-#if COMPILER_LIMB_SIZE == 64
-#if defined(__SIZEOF_INT128__)
-    const unsigned __int128 src0_128
-        = (static_cast<unsigned __int128>(src0[1]) << 64) | src0[0];
-    const unsigned __int128 src1_128
-        = (static_cast<unsigned __int128>(src1[1]) << 64) | src1[0];
-    const unsigned __int128 dest_128 = src0_128 - src1_128;
-    dest[0] = apy_limb_t(dest_128);
-    dest[1] = apy_limb_t(dest_128 >> 64);
-    return (src0_128 < src1_128) ? 1 : 0;
+#ifdef APY_HAVE_WIDE_LIMB
+    const auto a = apy_load_two(src0);
+    const auto b = apy_load_two(src1);
+    apy_store_two(dest, a - b);
+    return a < b;
 #else
     apy_limb_t carry = (src0[0] < src1[0]);
     dest[0] = src0[0] - src1[0];
 
     sub_single_limbs_with_carry(src0[1], src1[1], &dest[1], carry, &carry);
     return carry;
-#endif
-#elif COMPILER_LIMB_SIZE == 32
-    // Specialized implementation using 64-bit subtraction with borrow
-    const uint64_t src0_64 = (uint64_t(src0[1]) << 32) | src0[0];
-    const uint64_t src1_64 = (uint64_t(src1[1]) << 32) | src1[0];
-    const uint64_t dest_64 = src0_64 - src1_64;
-    dest[0] = apy_limb_t(dest_64);
-    dest[1] = apy_limb_t(dest_64 >> 32);
-    return (src0_64 < src1_64) ? 1 : 0;
 #endif
 }
 
@@ -531,7 +517,7 @@ static APY_INLINE apy_limb_t apy_submul_single_limb(
     auto [carry, subtrahend] = long_unsigned_mult(src0[0], src1);
     carry += dest[0] < subtrahend;
     dest[0] -= subtrahend;
-#if COMPILER_LIMB_SIZE == 32 || defined(__SIZEOF_INT128__)
+#ifdef APY_HAVE_WIDE_LIMB
     // Complementing the destination turns subtraction into addition. Form the
     // wide product independently of the incoming borrow, then add that borrow
     // to the low limb. Its overflow increments the next borrow.
@@ -567,7 +553,7 @@ static APY_INLINE void unsigned_product(
     APY_ASSERT(src0_limbs >= src1_limbs);
     APY_ASSERT(src1_limbs > 0);
 
-#if COMPILER_LIMB_SIZE == 32 || defined(__SIZEOF_INT128__)
+#ifdef APY_HAVE_WIDE_LIMB
     // The first row initializes the destination; later rows add to it.
     apy_wide_limb_t carry = 0;
     const apy_wide_limb_t first_rhs = src1[0];

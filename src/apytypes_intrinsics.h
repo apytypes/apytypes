@@ -47,19 +47,9 @@ static_assert(
 [[maybe_unused, nodiscard]] static APY_INLINE std::tuple<apy_limb_t, apy_limb_t>
 long_unsigned_mult(apy_limb_t src0, apy_limb_t src1)
 {
-#if (COMPILER_LIMB_SIZE == 32)
-    std::uint64_t res = (std::uint64_t)src0 * (std::uint64_t)src1;
-    apy_limb_t high_limb = apy_limb_t(res >> 32);
-    return { high_limb, apy_limb_t(res) };
-#elif (COMPILER_LIMB_SIZE == 64)
-#if defined(__SIZEOF_INT128__)
-    /*
-     * GNU C-compatible compiler, including Clang, MacOS Xcode, and Intel C++ compiler
-     * (ICC).
-     */
-    unsigned __int128 res = (unsigned __int128)src0 * (unsigned __int128)src1;
-    apy_limb_t high_limb = apy_limb_t(res >> 64);
-    return { high_limb, apy_limb_t(res) };
+#ifdef APY_HAVE_WIDE_LIMB
+    const auto res = apy_wide_limb_t(src0) * src1;
+    return { apy_limb_t(res >> APY_LIMB_SIZE_BITS), apy_limb_t(res) };
 #elif defined(_MSC_VER)
     // Microsoft Visual C/C++ compiler
     apy_limb_t high_limb;
@@ -77,31 +67,16 @@ long_unsigned_mult(apy_limb_t src0, apy_limb_t src1)
         "support for it."
     );
 #endif
-#else
-    static_assert(false, "COMPILER_LIMB_SIZE must be 32 or 64");
-    return 0;
-#endif
 }
 
 //! Compute signed product of two `apy_limb_t`, obtaining two-limb product
 [[maybe_unused, nodiscard]] static APY_INLINE std::tuple<apy_limb_t, apy_limb_t>
 long_signed_mult(apy_limb_t src0, apy_limb_t src1)
 {
-#if (COMPILER_LIMB_SIZE == 32)
-    std::int64_t res
-        = (std::int64_t)apy_limb_signed_t(src0) * (std::int64_t)apy_limb_signed_t(src1);
-    apy_limb_t high_limb = apy_limb_t(res >> 32);
-    return { high_limb, apy_limb_t(res) };
-#elif (COMPILER_LIMB_SIZE == 64)
-#if defined(__GNUC__)
-    /*
-     * GNU C-compatible compiler, including Clang, MacOS Xcode, and Intel C++ compiler
-     * (ICC).
-     */
-    __int128 res
-        = (__int128)apy_limb_signed_t(src0) * (__int128)apy_limb_signed_t(src1);
-    apy_limb_signed_t high_limb = apy_limb_signed_t(res >> 64);
-    return { apy_limb_t(high_limb), apy_limb_t(res) };
+#ifdef APY_HAVE_WIDE_LIMB
+    const auto res
+        = apy_wide_limb_signed_t(apy_limb_signed_t(src0)) * apy_limb_signed_t(src1);
+    return { apy_limb_t(res >> APY_LIMB_SIZE_BITS), apy_limb_t(res) };
 #elif defined(_MSC_VER)
     // Microsoft Visual C/C++ compiler
     apy_limb_signed_t high_limb;
@@ -121,10 +96,6 @@ long_signed_mult(apy_limb_t src0, apy_limb_t src1)
         "support for it."
     );
 #endif
-#else
-    static_assert(false, "COMPILER_LIMB_SIZE must be 32 or 64");
-    return 0;
-#endif
 }
 
 //! Compute signed product of one signed and one unsigned `apy_limb_t`, obtaining
@@ -132,19 +103,9 @@ long_signed_mult(apy_limb_t src0, apy_limb_t src1)
 [[maybe_unused, nodiscard]] static APY_INLINE std::tuple<apy_limb_t, apy_limb_t>
 long_signed_unsigned_mult(apy_limb_signed_t src0, apy_limb_t src1)
 {
-#if (COMPILER_LIMB_SIZE == 32)
-    std::int64_t res = (std::int64_t)(src0) * (std::int64_t)(src1);
-    apy_limb_t high_limb = apy_limb_t(res >> COMPILER_LIMB_SIZE);
-    return { high_limb, apy_limb_t(res) };
-#elif (COMPILER_LIMB_SIZE == 64)
-#if defined(__SIZEOF_INT128__)
-    /*
-     * GNU C-compatible compiler, including Clang, MacOS Xcode, and Intel C++ compiler
-     * (ICC).
-     */
-    __int128 res = (__int128)(src0) * (__int128)(src1);
-    apy_limb_signed_t high_limb = apy_limb_signed_t(res >> COMPILER_LIMB_SIZE);
-    return { apy_limb_t(high_limb), apy_limb_t(res) };
+#ifdef APY_HAVE_WIDE_LIMB
+    const auto res = apy_wide_limb_signed_t(src0) * src1;
+    return { apy_limb_t(res >> APY_LIMB_SIZE_BITS), apy_limb_t(res) };
 #elif defined(_MSC_VER)
     // Microsoft Visual C/C++ compiler
     apy_limb_signed_t high_limb_signed;
@@ -168,10 +129,6 @@ long_signed_unsigned_mult(apy_limb_signed_t src0, apy_limb_t src1)
         "information about the compiler and platform and we will be happy to add "
         "support for it."
     );
-#endif
-#else
-    static_assert(false, "COMPILER_LIMB_SIZE must be 32 or 64");
-    return 0;
 #endif
 }
 

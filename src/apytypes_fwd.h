@@ -99,9 +99,13 @@ using apy_limb_signed_t = std::int64_t;
 #endif
 
 #if COMPILER_LIMB_SIZE == 32
+#define APY_HAVE_WIDE_LIMB
 using apy_wide_limb_t = std::uint64_t;
+using apy_wide_limb_signed_t = std::int64_t;
 #elif defined(__SIZEOF_INT128__)
+#define APY_HAVE_WIDE_LIMB
 using apy_wide_limb_t = unsigned __int128;
+using apy_wide_limb_signed_t = __int128;
 #endif
 
 //! Number of bits in a byte, as defined by POSIX

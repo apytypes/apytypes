@@ -225,60 +225,14 @@ APyFixed APyFixed::operator/(const APyFixed& rhs) const
         );
     }
 
-#if (COMPILER_LIMB_SIZE == 64)
-#if defined(__SIZEOF_INT128__)
-    // Specialization when __int128 is available
+#ifdef APY_HAVE_WIDE_LIMB
     if (unsigned(res_bits) <= 2 * APY_LIMB_SIZE_BITS) {
-        __int128 denominator;
-        if (unsigned(rhs.bits()) <= APY_LIMB_SIZE_BITS) {
-            denominator = (__int128)(apy_limb_signed_t)rhs._data[0];
-        } else {
-            denominator = (__int128)rhs._data[0];
-            denominator |= (__int128)(apy_limb_signed_t)rhs._data[1]
-                << APY_LIMB_SIZE_BITS;
-        }
-        __int128 numerator;
-        if (unsigned(bits()) <= APY_LIMB_SIZE_BITS) {
-            numerator = (__int128)(apy_limb_signed_t)_data[0];
-        } else {
-            numerator = (__int128)_data[0];
-            numerator |= (__int128)(apy_limb_signed_t)_data[1] << APY_LIMB_SIZE_BITS;
-        }
-
-        numerator <<= rhs.bits();
-        auto tmp_res = numerator / denominator;
+        const auto num = fixed_load_wide(_data.data(), _data.size());
+        const auto den = fixed_load_wide(rhs._data.data(), rhs._data.size());
+        const auto quotient = fixed_divide_wide(num, den, rhs.bits());
         return APyFixed(
             { res_bits, res_int_bits },
-            { apy_limb_t(tmp_res), apy_limb_t(tmp_res >> APY_LIMB_SIZE_BITS) }
-        );
-    }
-#endif
-#endif
-#if (COMPILER_LIMB_SIZE == 32)
-    // Specialization using 64-bit division
-    if (unsigned(res_bits) <= 2 * APY_LIMB_SIZE_BITS) {
-        std::int64_t denominator;
-        if (unsigned(rhs.bits()) <= APY_LIMB_SIZE_BITS) {
-            denominator = (std::int64_t)(apy_limb_signed_t)rhs._data[0];
-        } else {
-            denominator = (std::int64_t)rhs._data[0];
-            denominator |= (std::int64_t)(apy_limb_signed_t)rhs._data[1]
-                << APY_LIMB_SIZE_BITS;
-        }
-        std::int64_t numerator;
-        if (unsigned(bits()) <= APY_LIMB_SIZE_BITS) {
-            numerator = (std::int64_t)(apy_limb_signed_t)_data[0];
-        } else {
-            numerator = (std::int64_t)_data[0];
-            numerator |= (std::int64_t)(apy_limb_signed_t)_data[1]
-                << APY_LIMB_SIZE_BITS;
-        }
-
-        numerator <<= rhs.bits();
-        auto tmp_res = numerator / denominator;
-        return APyFixed(
-            { res_bits, res_int_bits },
-            { apy_limb_t(tmp_res), apy_limb_t(tmp_res >> APY_LIMB_SIZE_BITS) }
+            { apy_limb_t(quotient), apy_limb_t(quotient >> APY_LIMB_SIZE_BITS) }
         );
     }
 #endif
