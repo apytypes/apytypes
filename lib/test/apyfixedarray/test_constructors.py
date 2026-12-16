@@ -34,10 +34,14 @@ def test_from_large_integers_wraps_to_single_limb(fixed_array):
 def test_from_numpy_integer_scales_and_wraps(fixed_array, frac_bits, dtype):
     np = pytest.importorskip("numpy")
     values = np.array([0, 3, 2**64 - 17, 2**63 + 1], dtype="uint64").view(dtype)
-    scaled = [
-        (int(x) << frac_bits if frac_bits >= 0 else int(x) >> -frac_bits) % 2**20
-        for x in values
-    ]
+
+    def scale(x):
+        if frac_bits >= 0:
+            return x << frac_bits
+        half = 1 << (-frac_bits - 1)  # round to nearest, ties away from zero
+        return (x + half) >> -frac_bits if x >= 0 else -((half - x) >> -frac_bits)
+
+    scaled = [scale(int(x)) % 2**20 for x in values]
     expected = [(x, 0) for x in scaled] if fixed_array is APyCFixedArray else scaled
     assert (
         fixed_array.from_array(values, bits=20, frac_bits=frac_bits).to_bits()
@@ -187,6 +191,54 @@ def test_array_floating_point_construction(fixed_array: type[APyCFixedArray]):
     assert fixed_array.from_float(
         [APyFixed(13, int_bits=2, frac_bits=3)], int_bits=2, frac_bits=2
     ).is_identical(fixed_array([7], int_bits=2, frac_bits=2))  # Rounds to 1.75
+
+
+@pytest.mark.parametrize("fixed_array", [APyFixedArray, APyCFixedArray])
+@pytest.mark.parametrize("bits", [8, 32, 64, 65])
+@pytest.mark.parametrize("frac_bits", [1, 0, -1, -2, -32, -64, -65, -130])
+@pytest.mark.parametrize(
+    "dt",
+    [None, "int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "uint64"],
+)
+def test_integer_creation_rounds_ties_away(fixed_array, bits, frac_bits, dt):
+    np = pytest.importorskip("numpy")
+    step = 1 << max(0, -frac_bits)
+    values = [0, 1, 2, 3, 5, 6, 7]
+    values += [step // 2 + offset for offset in (-1, 0, 1)]
+    values += [3 * step // 2 + offset for offset in (-1, 0, 1)]
+    values += [2**width - 1 for width in (31, 32, 63, 64, 129, 257)]
+    values += [-value for value in values]
+    if dt is not None:
+        limits = np.iinfo(dt)
+        values += [int(limits.min), int(limits.max)]
+        values = [value for value in values if limits.min <= value <= limits.max]
+    values = sorted(set(values))
+
+    # Compute the expected bit patterns with exact integer arithmetic.
+    if frac_bits < 0:
+        rounded = [
+            (-1 if value < 0 else 1) * ((abs(value) + step // 2) // step)
+            for value in values
+        ]
+    else:
+        rounded = [value << frac_bits for value in values]
+    expected = fixed_array(rounded, bits=bits, frac_bits=frac_bits)
+
+    if dt is None:
+        fixed_scalar = APyFixed if fixed_array is APyFixedArray else APyCFixed
+        for value, raw in zip(values, rounded):
+            assert fixed_scalar.from_float(
+                value, bits=bits, frac_bits=frac_bits
+            ).is_identical(fixed_scalar(raw, bits=bits, frac_bits=frac_bits))
+        data = values
+    else:
+        data = np.array(values, dtype=dt)
+        assert fixed_array.from_array(
+            data, bits=bits, frac_bits=frac_bits
+        ).is_identical(expected)
+    assert fixed_array.from_float(data, bits=bits, frac_bits=frac_bits).is_identical(
+        expected
+    )
 
 
 def test_from_float_sequence_of_apyfixed_scalars():

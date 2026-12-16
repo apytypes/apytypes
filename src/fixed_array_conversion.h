@@ -63,13 +63,12 @@ static Array fixed_array_from_sequence(
             append_double(PyFloat_AsDouble(item.ptr()));
         } else if (nb::isinstance<nb::int_>(item)) {
             data.resize(data.size() + limbs);
-            if (limbs == 1) {
-                // The Python-integer converter wraps to the destination limb vector
-                // before shifting it arithmetically. Obtain that low limb directly.
-                const auto low
-                    = apy_limb_signed_t(PyLong_AsUnsignedLongLongMask(item.ptr()));
+            int overflow = 0;
+            const long long value
+                = limbs == 1 ? PyLong_AsLongLongAndOverflow(item.ptr(), &overflow) : 0;
+            if (limbs == 1 && !overflow) {
                 fixed_point_from_integer(
-                    low, data.end() - 1, data.end(), width, integer
+                    value, data.end() - 1, data.end(), width, integer
                 );
             } else {
                 fixed_point_from_py_integer(
