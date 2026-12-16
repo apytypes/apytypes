@@ -39,6 +39,30 @@ def test_unbiased_jam_into_source_sign_bit(bits):
     assert result.is_identical(APyFixedArray([1, 0, -1], int_bits=2, frac_bits=0))
 
 
+@pytest.mark.parametrize("bits", [1, 32, 64, 65, 128, 129])
+@pytest.mark.parametrize(
+    ("mode", "half"),
+    [
+        (QuantizationMode.RND, 0),
+        (QuantizationMode.RND_ZERO, 0),
+        (QuantizationMode.RND_INF, -1),
+        (QuantizationMode.RND_MIN_INF, -1),
+        (QuantizationMode.RND_CONV, 0),
+        (QuantizationMode.RND_CONV_ODD, -1),
+    ],
+)
+def test_rounding_at_sign_extension(bits, mode, half):
+    # When all bits are discarded, only the minimum value is a tie (-0.5).
+    limit = 1 << (bits - 1)
+    a = APyFixedArray([-limit, 1 - limit, limit - 1], bits=bits, frac_bits=bits)
+    assert a.cast(bits=2, frac_bits=0, quantization=mode).is_identical(
+        APyFixedArray([half, 0, 0], bits=2, frac_bits=0)
+    )
+    assert a.cast(bits=2, frac_bits=-1, quantization=mode).is_identical(
+        APyFixedArray([0, 0, 0], bits=2, frac_bits=-1)
+    )
+
+
 @pytest.mark.parametrize("bits", [32, 64, 128])
 @pytest.mark.parametrize("shift", [1, 7, 31, 32, 33, 63, 64, 65, 127, 128, 129])
 def test_round_to_even_near_halfway(bits, shift):

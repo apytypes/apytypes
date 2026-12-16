@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 
 from apytypes import (
+    APyCFixedArray,
     APyFixed,
     APyFixedAccumulatorContext,
     APyFixedArray,
@@ -34,6 +35,25 @@ def test_fixed_array_cast(
     values = np.random.default_rng(0).uniform(-8, 8, 4096)
     a = APyFixedArray.from_float(values, bits=bits, int_bits=4)
     benchmark(a.cast, 3, dst_frac_bits, quantization, overflow)
+
+
+@pytest.mark.parametrize(
+    ("complex_lhs", "complex_rhs"), [(False, False), (True, False), (True, True)]
+)
+@pytest.mark.parametrize(
+    "quantization", [QuantizationMode.TRN, QuantizationMode.RND_CONV]
+)
+def test_single_limb_accumulator_quantization(
+    benchmark, complex_lhs, complex_rhs, quantization
+) -> None:
+    rng = np.random.default_rng(0)
+    values = rng.uniform(-2, 2, 4096) + 1j * rng.uniform(-2, 2, 4096)
+    a = APyCFixedArray.from_complex(values, bits=12, frac_bits=10)
+    lhs = a if complex_lhs else a.real
+    rhs = a if complex_rhs else a.real
+    # Even the complex product fits in one 32-bit limb, with eight bits to round.
+    with APyFixedAccumulatorContext(bits=16, frac_bits=12, quantization=quantization):
+        benchmark(lambda: lhs @ rhs)
 
 
 @pytest.mark.parametrize("bits", [16, 48, 80])
