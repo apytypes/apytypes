@@ -69,33 +69,18 @@ APyCFixedArray::APyCFixedArray(
     // 1D vector of Python int objects (`nb::int_` objects)
     auto python_objs = python_iterable_walk<nb::int_>(seq, "APyCFixedArray.__init__");
 
-    // If the walked sequence of Python integers is
+    // Real-only sequences leave each imaginary component zero-initialized.
     APY_ASSERT(python_objs.size() == _nitems || python_objs.size() == 2 * _nitems);
-    bool is_inner_dim_complex = (python_objs.size() == 2 * _nitems);
-
-    if (is_inner_dim_complex) {
-        for (std::size_t i = 0; i < 2 * _nitems; i++) {
+    const auto component_limbs = _itemsize / 2;
+    const auto stride = python_objs.size() == _nitems ? _itemsize : component_limbs;
+    with_fixed_wrap(_bits, [&](auto wrap) {
+        for (std::size_t i = 0; i < python_objs.size(); ++i) {
             nb::int_ python_int = nb::cast<nb::int_>(python_objs[i]);
-            auto limb_vec = python_long_to_limb_vec(python_int, _itemsize / 2);
-            _overflow_twos_complement(
-                std::begin(limb_vec), std::end(limb_vec), _bits, _int_bits
-            );
-            std::copy_n(
-                std::begin(limb_vec), _itemsize / 2, real_begin() + i * _itemsize / 2
-            );
+            auto limb_vec = python_long_to_limb_vec(python_int, component_limbs);
+            wrap(limb_vec.begin(), limb_vec.end());
+            std::copy_n(limb_vec.begin(), component_limbs, real_begin() + i * stride);
         }
-    } else {
-        for (std::size_t i = 0; i < _nitems; i++) {
-            nb::int_ python_int = nb::cast<nb::int_>(python_objs[i]);
-            auto limb_vec = python_long_to_limb_vec(python_int, _itemsize / 2);
-            _overflow_twos_complement(
-                std::begin(limb_vec), std::end(limb_vec), _bits, _int_bits
-            );
-            std::copy_n(
-                std::begin(limb_vec), _itemsize / 2, real_begin() + i * _itemsize
-            );
-        }
-    }
+    });
 }
 
 /* ********************************************************************************** *

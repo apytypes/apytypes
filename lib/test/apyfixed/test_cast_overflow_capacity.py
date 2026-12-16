@@ -77,6 +77,25 @@ def test_wrap_cast_normalizes_stored_value(
     assert b[0] + APyFixed(1, int_bits=4, frac_bits=0) == -7
 
 
+@pytest.mark.parametrize("bits", [1, 8, 32, 63, 64, 127, 128, 129])
+def test_saturation_after_rounding_carry(bits):
+    # Rounding the largest positive value up needs one more bit than truncation.
+    limit = 1 << (bits - 1)
+    values = [4 * limit - 1, -4 * limit]
+    a = APyFixedArray(values, bits=bits + 2, frac_bits=2)
+    for extra in (0, 1):
+        rounded = a.cast(
+            bits=bits + extra,
+            frac_bits=0,
+            quantization=QuantizationMode.RND_CONV,
+            overflow=OverflowMode.SAT,
+        )
+        expected = APyFixedArray(
+            [limit - 1 + extra, -limit], bits=bits + extra, frac_bits=0
+        )
+        assert rounded.is_identical(expected)
+
+
 @pytest.mark.parametrize(
     ("fixed_type", "array_type"),
     [(APyFixed, APyFixedArray), (APyCFixed, APyCFixedArray)],

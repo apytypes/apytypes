@@ -70,14 +70,14 @@ APyFixedArray::APyFixedArray(
         bit_pattern_sequence, "APyFixedArray.__init__"
     );
 
-    for (std::size_t i = 0; i < _data.size() / _itemsize; i++) {
-        nb::int_ python_int = nb::cast<nb::int_>(python_ints[i]);
-        auto limb_vec = python_long_to_limb_vec(python_int, _itemsize);
-        _overflow_twos_complement(
-            std::begin(limb_vec), std::end(limb_vec), _bits, _int_bits
-        );
-        std::copy_n(std::begin(limb_vec), _itemsize, std::begin(_data) + i * _itemsize);
-    }
+    with_fixed_wrap(_bits, [&](auto wrap) {
+        for (std::size_t i = 0; i < _nitems; ++i) {
+            nb::int_ python_int = nb::cast<nb::int_>(python_ints[i]);
+            auto limb_vec = python_long_to_limb_vec(python_int, _itemsize);
+            wrap(limb_vec.begin(), limb_vec.end());
+            std::copy_n(limb_vec.begin(), _itemsize, _data.begin() + i * _itemsize);
+        }
+    });
 }
 
 /* ********************************************************************************** *

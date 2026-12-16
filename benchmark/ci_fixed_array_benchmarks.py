@@ -1,7 +1,13 @@
 import numpy as np
 import pytest
 
-from apytypes import APyFixed, APyFixedArray, OverflowMode, QuantizationMode
+from apytypes import (
+    APyFixed,
+    APyFixedAccumulatorContext,
+    APyFixedArray,
+    OverflowMode,
+    QuantizationMode,
+)
 
 
 @pytest.mark.parametrize(
@@ -14,8 +20,12 @@ from apytypes import APyFixed, APyFixedArray, OverflowMode, QuantizationMode
         (64, 61, QuantizationMode.TRN, OverflowMode.WRAP),
         (64, 61, QuantizationMode.TRN, OverflowMode.SAT),
         (128, 9, QuantizationMode.TRN, OverflowMode.WRAP),
+        (128, 61, QuantizationMode.TRN, OverflowMode.WRAP),
+        (128, 61, QuantizationMode.TRN, OverflowMode.SAT),
+        (128, 61, QuantizationMode.TRN, OverflowMode.NUMERIC_STD),
         (128, 63, QuantizationMode.RND_CONV, OverflowMode.SAT),
         (192, 9, QuantizationMode.TRN, OverflowMode.WRAP),
+        (192, 9, QuantizationMode.TRN, OverflowMode.SAT),
     ],
 )
 def test_fixed_array_cast(
@@ -24,6 +34,19 @@ def test_fixed_array_cast(
     values = np.random.default_rng(0).uniform(-8, 8, 4096)
     a = APyFixedArray.from_float(values, bits=bits, int_bits=4)
     benchmark(a.cast, 3, dst_frac_bits, quantization, overflow)
+
+
+@pytest.mark.parametrize("bits", [16, 48, 80])
+@pytest.mark.parametrize("acc_bits_delta", [0, -4])
+def test_fixed_accumulator_overflow(benchmark, bits, acc_bits_delta) -> None:
+    values = np.random.default_rng(0).uniform(-1, 1, 4096)
+    a = APyFixedArray.from_float(values, bits=bits, int_bits=1)
+    with APyFixedAccumulatorContext(
+        bits=2 * bits + acc_bits_delta,
+        frac_bits=2 * (bits - 1),
+        overflow=OverflowMode.SAT,
+    ):
+        benchmark(lambda: a @ a)
 
 
 def test_fixed_matrix_multiplication_20(benchmark) -> None:
