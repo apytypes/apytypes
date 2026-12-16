@@ -131,29 +131,6 @@ static APY_INLINE void complex_real_multiplication_2_1_2(
  * *     Fixed-point iterator based arithmetic functions with multi-limb support    * *
  * ********************************************************************************** */
 
-// The sum or difference of two products may need one more limb than either
-// product. Sign-extend each term before combining them in that wider format.
-static APY_INLINE void signed_component_product(
-    apy_limb_t* dst,
-    std::size_t dst_limbs,
-    const apy_limb_t* lhs,
-    std::size_t lhs_limbs,
-    const apy_limb_t* rhs,
-    std::size_t rhs_limbs
-)
-{
-    const auto full = lhs_limbs + rhs_limbs;
-    APY_ASSERT(dst_limbs >= full - 1);
-    signed_fixed_point_product(
-        dst, std::min(dst_limbs, full), lhs, lhs_limbs, rhs, rhs_limbs
-    );
-    if (dst_limbs > full) {
-        const auto extension
-            = apy_limb_signed_t(dst[full - 1]) < 0 ? ~apy_limb_t(0) : 0;
-        std::fill(dst + full, dst + dst_limbs, extension);
-    }
-}
-
 // (a + bi)(c + di) = (ac - bd) + (ad + bc)i. Initialize each component
 // with its first product and accumulate the other directly at the result width.
 // Both inputs must be disjoint from the destination.
@@ -247,10 +224,16 @@ template <bool complex_rhs> struct ComplexInnerProduct {
             APY_ASSERT(acc_mode->bits == dst_spec.bits);
             APY_ASSERT(acc_mode->int_bits == dst_spec.int_bits);
             product_bits = src1_spec.bits + src2_spec.bits + int(complex_rhs);
-            product_int_bits
+            const int product_int_bits
                 = src1_spec.int_bits + src2_spec.int_bits + int(complex_rhs);
+            product_left_shift = (dst_spec.bits - dst_spec.int_bits)
+                - (product_bits - product_int_bits);
             product_limbs = bits_to_limbs(fixed_point_cast_bits(
-                product_bits, product_int_bits, dst_spec.bits, dst_spec.int_bits
+                product_bits,
+                product_int_bits,
+                dst_spec.bits,
+                dst_spec.int_bits,
+                acc_mode->overflow
             ));
         }
 
@@ -370,26 +353,21 @@ private:
     }
 
     // Round and overflow each combined component, not the partial products.
+    template <LimbWidth WIDTH = LimbWidth::MULTI_LIMB>
     APY_INLINE void accumulate_quantized(
         It acc, It term, std::size_t term_width, std::size_t acc_width
     ) const
     {
         for (std::size_t j = 0; j < 2; ++j) {
             auto* component = term + j * term_width;
-            quantize(
+            fixed_point_cast_inplace<WIDTH>(
                 component,
                 component + term_width,
                 product_bits,
-                product_int_bits,
+                product_left_shift,
                 acc_mode->bits,
                 acc_mode->int_bits,
-                acc_mode->quantization
-            );
-            overflow(
-                component,
-                component + term_width,
-                acc_mode->bits,
-                acc_mode->int_bits,
+                acc_mode->quantization,
                 acc_mode->overflow
             );
             apy_inplace_addition_same_length(acc + j * acc_width, component, acc_width);
@@ -411,7 +389,7 @@ private:
                     term[0] -= x[1] * y[1];
                     term[1] += x[0] * y[1];
                 }
-                accumulate_quantized(acc, term, 1, 1);
+                accumulate_quantized<LimbWidth::SINGLE_LIMB>(acc, term, 1, 1);
             }
             std::copy_n(acc, 2, dst + m * 2 * DST_STEP);
         }
@@ -431,7 +409,7 @@ private:
                     &row[2 * lhs_width * i], &src2[rhs_components * rhs_width * i]
                 )
                     .store(term);
-                accumulate_quantized(acc, term, 2, 2);
+                accumulate_quantized<LimbWidth::DOUBLE_LIMB>(acc, term, 2, 2);
             }
             // A narrow destination needs only the low limb of each sum.
             auto* out = dst + m * 2 * dst_limbs * DST_STEP;
@@ -470,7 +448,7 @@ private:
     ) const;
     std::size_t src1_limbs, src2_limbs, dst_limbs, product_limbs = 0;
     std::optional<APyFixedAccumulatorOption> acc_mode;
-    int product_bits = 0, product_int_bits = 0;
+    int product_bits = 0, product_left_shift = 0;
     mutable ScratchVector<apy_limb_t, 16> product;
 };
 

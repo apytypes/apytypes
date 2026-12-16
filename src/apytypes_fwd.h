@@ -118,6 +118,9 @@ constexpr apy_limb_t APY_NUMBER_MASK = ~((apy_limb_t)0);
 //! Number of bits in a limb
 constexpr std::size_t APY_LIMB_SIZE_BITS = POSIX_CHAR_BITS * APY_LIMB_SIZE_BYTES;
 
+//! Compile-time working width. MULTI_LIMB accepts any nonempty limb range.
+enum class LimbWidth { SINGLE_LIMB = 1, DOUBLE_LIMB = 2, MULTI_LIMB = 0 };
+
 //! Number of bits in a half limb
 constexpr std::size_t APY_HALF_LIMB_SIZE_BITS = APY_LIMB_SIZE_BITS / 2;
 
