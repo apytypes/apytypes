@@ -1731,7 +1731,6 @@ APyFloatArray APyFloatArray::_cast(
     }
 
     const auto quantization_func = get_qntz_func(quantization);
-    const man_t SRC_LEADING_ONE = (1ULL << man_bits);
     const man_t DST_LEADING_ONE = (1ULL << new_man_bits);
     const man_t SRC_HIDDEN_ONE = (1ULL << man_bits);
 
@@ -1745,7 +1744,6 @@ APyFloatArray APyFloatArray::_cast(
                 quantization_func,
                 SRC_MAX_EXP,
                 DST_MAX_EXP,
-                SRC_LEADING_ONE,
                 DST_LEADING_ONE,
                 SPEC_MAN_BITS_DELTA,
                 SRC_HIDDEN_ONE,
