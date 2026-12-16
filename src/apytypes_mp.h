@@ -235,18 +235,6 @@ static APY_INLINE apy_limb_t apy_mul_add_accumulate(
     return carry;
 }
 
-//! Add two limb vectors of length two in place: dest += src, where len(dest)
-//! == len(src) == 2
-[[maybe_unused]] static APY_INLINE apy_limb_t
-apy_inplace_addition_length_two(apy_limb_t* dest, const apy_limb_t* src)
-{
-    dest[0] += src[0];
-    apy_limb_t carry = (dest[0] < src[0]);
-
-    add_single_limbs_with_carry(src[1], dest[1], &dest[1], carry, &carry);
-    return carry;
-}
-
 // Subtraction
 
 //! Negate a limb vector in place: dest = -dest
@@ -454,9 +442,6 @@ apy_limb_t apy_left_shift(
 );
 
 //! Right-shift limb vector in place
-apy_limb_t apy_inplace_right_shift(apy_limb_t*, const std::size_t, unsigned int);
-
-//! Right-shift limb vector in place
 template <class RANDOM_ACCESS_ITERATOR_INOUT>
 apy_limb_t apy_inplace_right_shift(
     RANDOM_ACCESS_ITERATOR_INOUT begin_it,
@@ -615,15 +600,14 @@ static APY_INLINE void accumulate_product_rows(
 {
     const auto extent = std::min(limbs, m + n);
     apy_limb_t spill = 0;
-    for (std::size_t i = 0; i < std::min(n, limbs); ++i) {
-        const auto count = std::min(m, limbs - i);
+    for (std::size_t i = 0; i < n; ++i) {
         const auto digit = rhs[i];
         auto* row = acc + i;
         apy_limb_t carry = 0;
         if constexpr (subtract) {
-            carry = apy_submul_single_limb(row, lhs, count, digit);
+            carry = apy_submul_single_limb(row, lhs, m, digit);
         } else {
-            for (std::size_t j = 0; j < count; ++j) {
+            for (std::size_t j = 0; j < m; ++j) {
 #if COMPILER_LIMB_SIZE == 32
                 const apy_wide_limb_t sum
                     = apy_wide_limb_t(lhs[j]) * digit + row[j] + carry;
@@ -642,15 +626,11 @@ static APY_INLINE void accumulate_product_rows(
         }
         // The next row ends one limb higher: its final addition can consume
         // this overflow instead of rippling it through the accumulator now.
-        if (count < limbs - i) {
+        if (i + m < limbs) {
             if constexpr (subtract) {
-                sub_single_limbs_with_carry(
-                    row[count], carry, row + count, spill, &spill
-                );
+                sub_single_limbs_with_carry(row[m], carry, row + m, spill, &spill);
             } else {
-                add_single_limbs_with_carry(
-                    row[count], carry, row + count, spill, &spill
-                );
+                add_single_limbs_with_carry(row[m], carry, row + m, spill, &spill);
             }
         }
     }
@@ -697,30 +677,23 @@ static APY_INLINE void signed_multiply_accumulate(
     std::size_t n
 )
 {
-    APY_ASSERT(limbs && m && n);
+    APY_ASSERT(m && n && limbs >= 3 && limbs >= m + n - 1);
     if (m < n) {
         std::swap(lhs, rhs);
         std::swap(m, n);
     }
-    if (limbs == 1) {
-        const auto low = lhs[0] * rhs[0];
-        acc[0] += subtract ? -low : low;
-    } else if (limbs == 2) {
-        apy_limb_t hi, lo;
-        if (m == 1) {
-            std::tie(hi, lo) = long_signed_mult(lhs[0], rhs[0]);
-        } else if (n == 1) {
-            std::tie(hi, lo) = apy_mixed_product_low_two(lhs, rhs[0]);
-        } else {
-            std::tie(hi, lo) = long_unsigned_mult(lhs[0], rhs[0]);
-            hi += lhs[0] * rhs[1] + lhs[1] * rhs[0];
-        }
-        if constexpr (subtract) {
-            acc[1] -= hi + (acc[0] < lo);
-            acc[0] -= lo;
-        } else {
-            acc[0] += lo;
-            acc[1] += hi + (acc[0] < lo);
+    if (m == 1) {
+        // Both operands fit one limb. Sign-extend their exact two-limb product
+        // through the guard limbs, propagating the carry or borrow.
+        const auto [hi, lo] = long_signed_mult(lhs[0], rhs[0]);
+        const auto extension = -(hi >> (APY_LIMB_SIZE_BITS - 1));
+        constexpr auto accumulate
+            = subtract ? sub_single_limbs_with_carry : add_single_limbs_with_carry;
+        apy_limb_t carry = 0;
+        accumulate(acc[0], lo, &acc[0], 0, &carry);
+        accumulate(acc[1], hi, &acc[1], carry, &carry);
+        for (std::size_t i = 2; i < limbs; ++i) {
+            accumulate(acc[i], extension, &acc[i], carry, &carry);
         }
     } else if (m == 2 && n == 1 && limbs == 3) {
         // Only the low digit of lhs is unsigned. Sign-extend its partial
@@ -800,8 +773,8 @@ square_triangle(apy_limb_t* dst, const apy_limb_t* src, std::size_t n)
     }
 }
 
-//! Accumulate a signed product modulo the accumulator width. All lengths are
-//! positive; the accumulator must not overlap either two's-complement operand.
+//! Accumulate a signed product into at least max(3, m+n-1) limbs. Both operands
+//! have positive lengths and must not overlap the accumulator.
 void apy_signed_multiply_add(
     apy_limb_t* acc,
     std::size_t limbs,
@@ -856,19 +829,15 @@ private:
     void compute_3by2_inverse();
 };
 
-// The numerator is workspace in both modes. Store writes the remainder for the
-// original divisor to its low limbs; Discard makes no promise about their contents.
-enum class DivisionRemainder { Store, Discard };
-
-//! Divide two unsigned limb vectors without modifying the denominator.
+//! Write the unsigned quotient, using the numerator as scratch space and
+//! leaving the denominator unchanged.
 template <class RANDOM_ACCESS_ITERATOR_OUT, class RANDOM_ACCESS_ITERATOR_IN>
 void apy_unsigned_division(
     RANDOM_ACCESS_ITERATOR_OUT quotient,
     RANDOM_ACCESS_ITERATOR_IN numerator_begin,
     RANDOM_ACCESS_ITERATOR_IN numerator_end,
     RANDOM_ACCESS_ITERATOR_IN denominator_begin,
-    RANDOM_ACCESS_ITERATOR_IN denominator_end,
-    DivisionRemainder remainder = DivisionRemainder::Store
+    RANDOM_ACCESS_ITERATOR_IN denominator_end
 )
 {
     auto denominator_limbs = std::distance(denominator_begin, denominator_end);
@@ -894,8 +863,7 @@ void apy_unsigned_division(
             numerator_limbs,
             norm_denominator.data(),
             denominator_limbs,
-            &inv,
-            remainder
+            &inv
         );
     } else {
         apy_unsigned_division_preinverted(
@@ -904,14 +872,14 @@ void apy_unsigned_division(
             numerator_end,
             denominator_begin,
             denominator_end,
-            &inv,
-            remainder
+            &inv
         );
     }
 }
 
-//! Divide using a precomputed inverse. Divisors longer than two limbs must
-//! already be shifted left by inv->norm_shift; shorter ones live in the inverse.
+//! Write the quotient using a precomputed inverse and the numerator as scratch.
+//! Divisors longer than two limbs must already be shifted left by inv->norm_shift;
+//! shorter ones live in the inverse.
 template <class RANDOM_ACCESS_ITERATOR_OUT, class RANDOM_ACCESS_ITERATOR_IN>
 void apy_unsigned_division_preinverted(
     RANDOM_ACCESS_ITERATOR_OUT quotient,
@@ -919,8 +887,7 @@ void apy_unsigned_division_preinverted(
     RANDOM_ACCESS_ITERATOR_IN numerator_end,
     RANDOM_ACCESS_ITERATOR_IN denominator_begin,
     RANDOM_ACCESS_ITERATOR_IN denominator_end,
-    const APyDivInverse* inv,
-    DivisionRemainder remainder = DivisionRemainder::Store
+    const APyDivInverse* inv
 )
 {
     auto denominator_limbs = std::distance(denominator_begin, denominator_end);
@@ -931,18 +898,14 @@ void apy_unsigned_division_preinverted(
     APY_ASSERT(numerator_limbs >= denominator_limbs);
 
     switch (denominator_limbs) {
-    case 1: {
-        const auto rem = apy_division_single_limb_preinverted(
+    case 1:
+        apy_division_single_limb_preinverted(
             &*quotient, numerator_begin.data(), numerator_limbs, inv
         );
-        if (remainder == DivisionRemainder::Store) {
-            *numerator_begin = rem;
-        }
         break;
-    }
     case 2:
         apy_division_double_limbs_preinverted(
-            quotient, numerator_begin, numerator_end, inv, remainder
+            quotient, numerator_begin, numerator_end, inv
         );
         break;
     default:
@@ -952,8 +915,7 @@ void apy_unsigned_division_preinverted(
             numerator_limbs,
             denominator_begin.data(),
             denominator_limbs,
-            inv,
-            remainder
+            inv
         );
     }
 }
@@ -964,8 +926,7 @@ void apy_division_multiple_limbs_preinverted(
     const std::size_t numerator_limbs,
     const apy_limb_t* denominator,
     const std::size_t denominator_limbs,
-    const APyDivInverse* inv,
-    DivisionRemainder remainder = DivisionRemainder::Store
+    const APyDivInverse* inv
 );
 
 template <class RANDOM_ACCESS_ITERATOR_OUT, class RANDOM_ACCESS_ITERATOR_INOUT>
@@ -973,17 +934,14 @@ void apy_division_double_limbs_preinverted(
     RANDOM_ACCESS_ITERATOR_OUT quotient,
     RANDOM_ACCESS_ITERATOR_INOUT numerator_begin,
     RANDOM_ACCESS_ITERATOR_INOUT numerator_end,
-    const APyDivInverse* inv,
-    DivisionRemainder remainder = DivisionRemainder::Store
+    const APyDivInverse* inv
 )
 {
     APY_ASSERT(std::distance(numerator_begin, numerator_end) >= 2);
 
-    const bool needs_norm = inv->norm_shift > 0;
-
     // Normalize numerator
     apy_limb_t numerator_1
-        = (needs_norm
+        = (inv->norm_shift > 0
                ? apy_inplace_left_shift(numerator_begin, numerator_end, inv->norm_shift)
                : 0);
     apy_limb_t numerator_0 = *(numerator_end - 1);
@@ -999,27 +957,10 @@ void apy_division_double_limbs_preinverted(
         --num_it;
         --quot_it;
     }
-
-    if (remainder == DivisionRemainder::Discard) {
-        return;
-    }
-    // Return the two-limb remainder at the original scale.
-    if (needs_norm) {
-        APY_ASSERT(
-            (numerator_0 & (APY_NUMBER_MASK >> (APY_LIMB_SIZE_BITS - inv->norm_shift)))
-            == 0
-        );
-        numerator_0 = (numerator_0 >> inv->norm_shift)
-            | (numerator_1 << (APY_LIMB_SIZE_BITS - inv->norm_shift));
-        numerator_1 >>= inv->norm_shift;
-    }
-
-    *(numerator_begin + 1) = numerator_1;
-    *(numerator_begin) = numerator_0;
 }
 
-//! Write the quotient (possibly over the numerator) and return the scalar remainder.
-apy_limb_t apy_division_single_limb_preinverted(
+//! Write the quotient, possibly over the numerator.
+void apy_division_single_limb_preinverted(
     apy_limb_t* quotient,
     const apy_limb_t* numerator,
     const std::size_t numerator_limbs,
