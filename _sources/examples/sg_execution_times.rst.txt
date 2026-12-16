@@ -6,7 +6,7 @@
 
 Computation times
 =================
-**00:02.710** total execution time for 11 files **from examples**:
+**00:03.615** total execution time for 11 files **from examples**:
 
 .. container::
 
@@ -33,31 +33,31 @@ Computation times
      - Time
      - Mem (MB)
    * - :ref:`sphx_glr_examples_test_fp8_mul.py` (``test_fp8_mul.py``)
-     - 00:01.538
+     - 00:02.161
      - 0.0
    * - :ref:`sphx_glr_examples_numpy_integration.py` (``numpy_integration.py``)
-     - 00:00.564
+     - 00:00.700
      - 0.0
    * - :ref:`sphx_glr_examples_reciprocal_lookup.py` (``reciprocal_lookup.py``)
-     - 00:00.165
+     - 00:00.204
      - 0.0
    * - :ref:`sphx_glr_examples_ode_solver.py` (``ode_solver.py``)
-     - 00:00.149
+     - 00:00.186
      - 0.0
    * - :ref:`sphx_glr_examples_ldlt_matrix_inversion.py` (``ldlt_matrix_inversion.py``)
-     - 00:00.119
-     - 0.0
-   * - :ref:`sphx_glr_examples_approximate_multiplication.py` (``approximate_multiplication.py``)
-     - 00:00.077
+     - 00:00.152
      - 0.0
    * - :ref:`sphx_glr_examples_vectorrotation.py` (``vectorrotation.py``)
-     - 00:00.076
+     - 00:00.095
+     - 0.0
+   * - :ref:`sphx_glr_examples_approximate_multiplication.py` (``approximate_multiplication.py``)
+     - 00:00.092
      - 0.0
    * - :ref:`sphx_glr_examples_single_precision_inner_product.py` (``single_precision_inner_product.py``)
-     - 00:00.010
+     - 00:00.013
      - 0.0
    * - :ref:`sphx_glr_examples_apyfloat.py` (``apyfloat.py``)
-     - 00:00.007
+     - 00:00.008
      - 0.0
    * - :ref:`sphx_glr_examples_binary64_fixed_point.py` (``binary64_fixed_point.py``)
      - 00:00.003
