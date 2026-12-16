@@ -34,6 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Creation of floating-point scalars and arrays from large negative Python integers.
 - Wrapped fixed-point casts from multi-limb sources now store the correct signed
   value.
+- Nearest rounding with ties away from zero when creating fixed-point values
+  from integers with a negative number of fractional bits.
 - Fixed-point saturation when a cast adds fractional bits and rescaling exceeds
   the source storage width.
 - Bug where fixed-point rounding can cause overflow if the number of bits

@@ -1104,24 +1104,9 @@ APyCFixed APyCFixed::from_integer(
     std::optional<int> bits
 )
 {
-    // Extract things bit widths
-    const int res_bits = bits_from_optional(bits, int_bits, frac_bits);
-    const int res_int_bits = int_bits.has_value() ? *int_bits : *bits - *frac_bits;
-
-    APyCFixed result(res_bits, res_int_bits);
-    auto real = python_long_to_limb_vec(value, result._data.size() / 2);
-    std::copy(std::begin(real), std::end(real), result.real_begin());
-
-    // Adjust the number
-    if (result.frac_bits() > 0) {
-        limb_vector_lsl(result.real_begin(), result.real_end(), result.frac_bits());
-    } else { /* result.frac_bits() <= 0 */
-        limb_vector_asr(result.real_begin(), result.real_end(), -result.frac_bits());
-    }
-
-    // Two's-complements overflow bits outside of the range
-    _overflow_twos_complement(
-        result.real_begin(), result.real_end(), res_bits, res_int_bits
+    APyCFixed result(int_bits, frac_bits, bits);
+    fixed_point_from_py_integer(
+        value, result.real_begin(), result.real_end(), result._bits, result._int_bits
     );
 
     return result;
