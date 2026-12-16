@@ -184,6 +184,56 @@ def test_fx_numpy():
     )
 
 
+# Integers that are exact as floats: ties for the negative `frac_bits` below, negative
+# values, and values that need more than one limb.
+EXACT_INTEGERS = [0, 1, -1, 2, 3, -3, 5, -6, 7, 12, -20, 2**31 - 1, -(2**32) - 2**8]
+EXACT_INTEGERS += [2**53 - 1, -(2**53) + 1, 3 * 2**62, 5 * 2**70, -(2**53 - 1) * 2**75]
+FX_ARGS = [
+    {"int_bits": 9, "frac_bits": -1},
+    {"int_bits": 20, "frac_bits": -3},
+    {"int_bits": 12, "frac_bits": 4},
+    {"bits": 8, "int_bits": 9},
+    {"bits": 64, "frac_bits": 0},
+    {"bits": 70, "frac_bits": -2},
+    {"bits": 140, "frac_bits": -63},
+    {"int_bits": 200, "frac_bits": -71},
+]
+
+
+@pytest.mark.parametrize("kwargs", FX_ARGS)
+@pytest.mark.parametrize("value", EXACT_INTEGERS)
+def test_fx_rounds_integers_like_floats(value, kwargs):
+    assert float(value) == value
+    for force_complex in (False, True):
+        assert fx(value, force_complex=force_complex, **kwargs).is_identical(
+            fx(float(value), force_complex=force_complex, **kwargs)
+        )
+    for fixed in (APyFixed, APyCFixed):
+        assert fixed.from_float(value, **kwargs).is_identical(
+            fixed.from_float(float(value), **kwargs)
+        )
+
+
+@pytest.mark.parametrize("kwargs", FX_ARGS)
+def test_fx_rounds_integer_arrays_like_float_arrays(kwargs):
+    floats = [float(value) for value in EXACT_INTEGERS]
+    for force_complex in (False, True):
+        assert fx(EXACT_INTEGERS, force_complex=force_complex, **kwargs).is_identical(
+            fx(floats, force_complex=force_complex, **kwargs)
+        )
+    for fixed_array in (APyFixedArray, APyCFixedArray):
+        assert fixed_array.from_float(EXACT_INTEGERS, **kwargs).is_identical(
+            fixed_array.from_float(floats, **kwargs)
+        )
+
+    np = pytest.importorskip("numpy")
+    ints = np.array([v for v in EXACT_INTEGERS if -(2**63) <= v < 2**63], dtype="int64")
+    for fixed_array in (APyFixedArray, APyCFixedArray):
+        assert fixed_array.from_array(ints, **kwargs).is_identical(
+            fixed_array.from_array(ints.astype("float64"), **kwargs)
+        )
+
+
 def test_fp_numpy():
     np = pytest.importorskip("numpy")
     a = np.array([[0.1, 0.2], [0.3, 0.4]])
