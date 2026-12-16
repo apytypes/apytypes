@@ -1678,6 +1678,38 @@ private:
 };
 
 template <typename RANDOM_ACCESS_IT>
+static APY_INLINE void fixed_point_round_integer(
+    RANDOM_ACCESS_IT begin_it,
+    RANDOM_ACCESS_IT end_it,
+    unsigned right_shift_amount,
+    bool is_negative
+)
+{
+    APY_ASSERT(right_shift_amount > 0);
+    const std::size_t bit_capacity
+        = std::distance(begin_it, end_it) * APY_LIMB_SIZE_BITS;
+    if (right_shift_amount > bit_capacity) {
+        std::fill(begin_it, end_it, 0);
+        return;
+    }
+
+    // Round to nearest with ties away from zero, incrementing after the shift to
+    // avoid overflowing the integer before its discarded bits have been removed.
+    const bool increment
+        = limb_vector_test_bit(begin_it, end_it, right_shift_amount - 1)
+        && (!is_negative
+            || limb_vector_or_reduce(begin_it, end_it, right_shift_amount - 1));
+    if (is_negative) {
+        limb_vector_asr(begin_it, end_it, right_shift_amount);
+    } else {
+        limb_vector_lsr(begin_it, end_it, right_shift_amount);
+    }
+    if (increment) {
+        limb_vector_add_pow2(begin_it, end_it, 0);
+    }
+}
+
+template <typename RANDOM_ACCESS_IT>
 void fixed_point_from_py_integer(
     const nb::int_& value,
     RANDOM_ACCESS_IT begin_it,
@@ -1689,16 +1721,22 @@ void fixed_point_from_py_integer(
     // Zero limb vector data
     std::fill(begin_it, end_it, 0);
 
-    const auto int_limb_vec
-        = python_long_to_limb_vec(value, std::distance(begin_it, end_it));
-    std::copy(int_limb_vec.begin(), int_limb_vec.end(), begin_it);
-
-    // Adjust the number
     const int frac_bits = bits - int_bits;
-    if (frac_bits > 0) { // frac_bits > 0
+    // Keep the bits that will be discarded until rounding has been performed.
+    auto int_limb_vec
+        = python_long_to_limb_vec(value, bits_to_limbs(std::max(bits, int_bits)));
+    if (frac_bits < 0) {
+        fixed_point_round_integer(
+            int_limb_vec.begin(),
+            int_limb_vec.end(),
+            -frac_bits,
+            python_long_is_negative(value)
+        );
+    }
+    std::copy_n(int_limb_vec.begin(), std::distance(begin_it, end_it), begin_it);
+
+    if (frac_bits > 0) {
         limb_vector_lsl(begin_it, end_it, frac_bits);
-    } else {
-        limb_vector_asr(begin_it, end_it, -frac_bits);
     }
 
     _overflow_twos_complement(begin_it, end_it, bits, int_bits);
@@ -1717,7 +1755,6 @@ void fixed_point_from_integer(
     APY_ASSERT(begin_it < end_it);
 
     const int frac_bits = bits - int_bits;
-    constexpr bool INT_IS_SIGNED = std::is_signed_v<INT_TYPE>;
     apy_limb_t limb_fill_val = value < 0 ? -1 : 0;
 
     if constexpr (APY_LIMB_SIZE_BYTES >= sizeof(INT_TYPE)) {
@@ -1726,11 +1763,7 @@ void fixed_point_from_integer(
         if (frac_bits >= 0) {
             limb_vector_lsl(begin_it, end_it, frac_bits);
         } else {
-            if constexpr (INT_IS_SIGNED) {
-                limb_vector_asr(begin_it, end_it, -frac_bits);
-            } else {
-                limb_vector_lsr(begin_it, end_it, -frac_bits);
-            }
+            fixed_point_round_integer(begin_it, end_it, -frac_bits, value < 0);
         }
     } else {
         static_assert(2 * APY_LIMB_SIZE_BYTES == sizeof(INT_TYPE));
@@ -1742,11 +1775,9 @@ void fixed_point_from_integer(
             if (frac_bits >= 0) {
                 limb_vector_lsl(std::begin(tmp_arr), std::end(tmp_arr), frac_bits);
             } else {
-                if constexpr (INT_IS_SIGNED) {
-                    limb_vector_asr(std::begin(tmp_arr), std::end(tmp_arr), -frac_bits);
-                } else {
-                    limb_vector_lsr(std::begin(tmp_arr), std::end(tmp_arr), -frac_bits);
-                }
+                fixed_point_round_integer(
+                    std::begin(tmp_arr), std::end(tmp_arr), -frac_bits, value < 0
+                );
             }
             std::copy_n(std::begin(tmp_arr), 1, begin_it);
         } else {
@@ -1758,11 +1789,7 @@ void fixed_point_from_integer(
             if (frac_bits >= 0) {
                 limb_vector_lsl(begin_it, end_it, frac_bits);
             } else {
-                if constexpr (INT_IS_SIGNED) {
-                    limb_vector_asr(begin_it, end_it, -frac_bits);
-                } else {
-                    limb_vector_lsr(begin_it, end_it, -frac_bits);
-                }
+                fixed_point_round_integer(begin_it, end_it, -frac_bits, value < 0);
             }
         }
     }
