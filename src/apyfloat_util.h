@@ -1959,15 +1959,11 @@ template <
     // Quantize the mantissa
     auto&& qntz_fl = translate_quantization_mode(qntz, res_sign);
     auto res_bits = 3 + dst_spec.man_bits;
-    quantize(
-        std::begin(man),
-        std::end(man),
-        man_spec.bits,
-        man_spec.int_bits,
-        res_bits,
-        3,
-        qntz_fl,
-        rnd64_fp
+    constexpr auto width
+        = MAN_LIMBS == 2 ? LimbWidth::DOUBLE_LIMB : LimbWidth::MULTI_LIMB;
+    const int left_shift = dst_spec.man_bits - (man_spec.bits - man_spec.int_bits);
+    quantize<width>(
+        std::begin(man), std::end(man), man_spec.bits, left_shift, qntz_fl, rnd64_fp
     );
     man_spec.bits = res_bits;
     man_spec.int_bits = 3;

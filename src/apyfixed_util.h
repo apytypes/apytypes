@@ -29,53 +29,49 @@
  * *    Fixed-point iterator based in-place quantization with multi-limb support    * *
  * ********************************************************************************** */
 
-template <typename RANDOM_ACCESS_ITERATOR_INOUT>
+// All quantizers operate in place on [it_begin, it_end). The caller must put the
+// source value in that range first, sign-extending it if necessary. A quantizer
+// shifts and rounds the value; the caller applies overflow afterward.
+template <
+    LimbWidth WIDTH = LimbWidth::MULTI_LIMB,
+    typename RANDOM_ACCESS_ITERATOR_INOUT>
 static APY_INLINE void _quantize_trn(
     RANDOM_ACCESS_ITERATOR_INOUT it_begin,
     RANDOM_ACCESS_ITERATOR_INOUT it_end,
-    int bits,
-    int int_bits,
-    int new_bits,
-    int new_int_bits
+    int /* bits */,
+    int left_shift_amnt
 )
 {
-    int frac_bits = bits - int_bits;
-    int new_frac_bits = new_bits - new_int_bits;
-    auto left_shift_amnt = new_frac_bits - frac_bits;
     if (left_shift_amnt >= 0) {
-        limb_vector_lsl(it_begin, it_end, left_shift_amnt);
+        limb_vector_lsl<WIDTH>(it_begin, it_end, left_shift_amnt);
     } else {
-        limb_vector_asr(it_begin, it_end, -left_shift_amnt);
+        limb_vector_asr<WIDTH>(it_begin, it_end, -left_shift_amnt);
     }
 }
 
-template <class RANDOM_ACCESS_ITERATOR_INOUT>
+template <LimbWidth WIDTH = LimbWidth::MULTI_LIMB, class RANDOM_ACCESS_ITERATOR_INOUT>
 static APY_INLINE void _quantize_trn_inf(
     RANDOM_ACCESS_ITERATOR_INOUT it_begin,
     RANDOM_ACCESS_ITERATOR_INOUT it_end,
     int bits,
-    int int_bits,
-    int new_bits,
-    int new_int_bits
+    int left_shift_amnt
 )
 {
-    int frac_bits = bits - int_bits;
-    int new_frac_bits = new_bits - new_int_bits;
-    auto left_shift_amnt = new_frac_bits - frac_bits;
     if (left_shift_amnt >= 0) {
-        limb_vector_lsl(it_begin, it_end, left_shift_amnt);
+        limb_vector_lsl<WIDTH>(it_begin, it_end, left_shift_amnt);
     } else {
         unsigned right_shift_amnt = -left_shift_amnt;
         if (right_shift_amnt < unsigned(bits)) {
             // Round after shifting so the increment cannot overflow a limb boundary
-            bool inc = limb_vector_or_reduce(it_begin, it_end, right_shift_amnt);
-            limb_vector_asr(it_begin, it_end, right_shift_amnt);
+            bool inc = limb_vector_or_reduce<WIDTH>(it_begin, it_end, right_shift_amnt);
+            limb_vector_asr<WIDTH>(it_begin, it_end, right_shift_amnt);
             if (inc) {
-                limb_vector_add_pow2(it_begin, it_end, 0);
+                limb_vector_increment<WIDTH>(it_begin, it_end);
             }
         } else { /* right_shift_amnt >= unsigned(bits) */
             if (!limb_vector_is_negative(it_begin, it_end)) {
-                apy_limb_t add_one = limb_vector_or_reduce(it_begin, it_end, bits);
+                apy_limb_t add_one
+                    = limb_vector_or_reduce<WIDTH>(it_begin, it_end, bits);
                 std::fill(it_begin, it_end, 0);
                 *it_begin = add_one;
             } else {
@@ -85,32 +81,28 @@ static APY_INLINE void _quantize_trn_inf(
     }
 }
 
-template <class RANDOM_ACCESS_ITERATOR_INOUT>
+template <LimbWidth WIDTH = LimbWidth::MULTI_LIMB, class RANDOM_ACCESS_ITERATOR_INOUT>
 static APY_INLINE void _quantize_trn_zero(
     RANDOM_ACCESS_ITERATOR_INOUT it_begin,
     RANDOM_ACCESS_ITERATOR_INOUT it_end,
     int bits,
-    int int_bits,
-    int new_bits,
-    int new_int_bits
+    int left_shift_amnt
 )
 {
-    int frac_bits = bits - int_bits;
-    int new_frac_bits = new_bits - new_int_bits;
-    auto left_shift_amnt = new_frac_bits - frac_bits;
     if (left_shift_amnt >= 0) {
-        limb_vector_lsl(it_begin, it_end, left_shift_amnt);
+        limb_vector_lsl<WIDTH>(it_begin, it_end, left_shift_amnt);
     } else {
         unsigned right_shift_amnt = -left_shift_amnt;
         if (!limb_vector_is_negative(it_begin, it_end)) {
-            limb_vector_asr(it_begin, it_end, right_shift_amnt);
+            limb_vector_asr<WIDTH>(it_begin, it_end, right_shift_amnt);
         } else { /* limb_vector_is_negative(it_begin, it_end) */
             if (right_shift_amnt < unsigned(bits)) {
                 // Round after shifting so the increment cannot overflow a limb boundary
-                bool inc = limb_vector_or_reduce(it_begin, it_end, right_shift_amnt);
-                limb_vector_asr(it_begin, it_end, right_shift_amnt);
+                bool inc
+                    = limb_vector_or_reduce<WIDTH>(it_begin, it_end, right_shift_amnt);
+                limb_vector_asr<WIDTH>(it_begin, it_end, right_shift_amnt);
                 if (inc) {
-                    limb_vector_add_pow2(it_begin, it_end, 0);
+                    limb_vector_increment<WIDTH>(it_begin, it_end);
                 }
             } else {
                 std::fill(it_begin, it_end, 0);
@@ -119,30 +111,25 @@ static APY_INLINE void _quantize_trn_zero(
     }
 }
 
-template <class RANDOM_ACCESS_ITERATOR_INOUT>
+template <LimbWidth WIDTH = LimbWidth::MULTI_LIMB, class RANDOM_ACCESS_ITERATOR_INOUT>
 static APY_INLINE void _quantize_trn_mag(
     RANDOM_ACCESS_ITERATOR_INOUT it_begin,
     RANDOM_ACCESS_ITERATOR_INOUT it_end,
     int bits,
-    int int_bits,
-    int new_bits,
-    int new_int_bits
+    int left_shift_amnt
 )
 {
-    int frac_bits = bits - int_bits;
-    int new_frac_bits = new_bits - new_int_bits;
-    auto left_shift_amnt = new_frac_bits - frac_bits;
     if (left_shift_amnt >= 0) {
-        limb_vector_lsl(it_begin, it_end, left_shift_amnt);
+        limb_vector_lsl<WIDTH>(it_begin, it_end, left_shift_amnt);
     } else {
         unsigned right_shift_amnt = -left_shift_amnt;
         if (!limb_vector_is_negative(it_begin, it_end)) {
-            limb_vector_asr(it_begin, it_end, right_shift_amnt);
+            limb_vector_asr<WIDTH>(it_begin, it_end, right_shift_amnt);
         } else { /* limb_vector_is_negative(it_begin, it_end) */
             if (right_shift_amnt < unsigned(bits)) {
                 // Round after shifting so the increment cannot overflow a limb boundary
-                limb_vector_asr(it_begin, it_end, right_shift_amnt);
-                limb_vector_add_pow2(it_begin, it_end, 0);
+                limb_vector_asr<WIDTH>(it_begin, it_end, right_shift_amnt);
+                limb_vector_increment<WIDTH>(it_begin, it_end);
             } else {
                 std::fill(it_begin, it_end, 0);
             }
@@ -150,35 +137,32 @@ static APY_INLINE void _quantize_trn_mag(
     }
 }
 
-template <class RANDOM_ACCESS_ITERATOR_INOUT>
+template <LimbWidth WIDTH = LimbWidth::MULTI_LIMB, class RANDOM_ACCESS_ITERATOR_INOUT>
 static APY_INLINE void _quantize_trn_away(
     RANDOM_ACCESS_ITERATOR_INOUT it_begin,
     RANDOM_ACCESS_ITERATOR_INOUT it_end,
     int bits,
-    int int_bits,
-    int new_bits,
-    int new_int_bits
+    int left_shift_amnt
 )
 {
-    int frac_bits = bits - int_bits;
-    int new_frac_bits = new_bits - new_int_bits;
-    auto left_shift_amnt = new_frac_bits - frac_bits;
     if (left_shift_amnt >= 0) {
-        limb_vector_lsl(it_begin, it_end, left_shift_amnt);
+        limb_vector_lsl<WIDTH>(it_begin, it_end, left_shift_amnt);
     } else {
         unsigned right_shift_amnt = -left_shift_amnt;
         if (limb_vector_is_negative(it_begin, it_end)) {
-            limb_vector_asr(it_begin, it_end, right_shift_amnt);
+            limb_vector_asr<WIDTH>(it_begin, it_end, right_shift_amnt);
         } else {
             if (right_shift_amnt < unsigned(bits)) {
                 // Round after shifting so the increment cannot overflow a limb boundary
-                bool inc = limb_vector_or_reduce(it_begin, it_end, right_shift_amnt);
-                limb_vector_asr(it_begin, it_end, right_shift_amnt);
+                bool inc
+                    = limb_vector_or_reduce<WIDTH>(it_begin, it_end, right_shift_amnt);
+                limb_vector_asr<WIDTH>(it_begin, it_end, right_shift_amnt);
                 if (inc) {
-                    limb_vector_add_pow2(it_begin, it_end, 0);
+                    limb_vector_increment<WIDTH>(it_begin, it_end);
                 }
             } else {
-                apy_limb_t add_one = limb_vector_or_reduce(it_begin, it_end, bits);
+                apy_limb_t add_one
+                    = limb_vector_or_reduce<WIDTH>(it_begin, it_end, bits);
                 std::fill(it_begin, it_end, 0);
                 *it_begin = add_one;
             }
@@ -186,29 +170,25 @@ static APY_INLINE void _quantize_trn_away(
     }
 }
 
-template <class RANDOM_ACCESS_ITERATOR_INOUT>
+template <LimbWidth WIDTH = LimbWidth::MULTI_LIMB, class RANDOM_ACCESS_ITERATOR_INOUT>
 static APY_INLINE void _quantize_rnd(
     RANDOM_ACCESS_ITERATOR_INOUT it_begin,
     RANDOM_ACCESS_ITERATOR_INOUT it_end,
     int bits,
-    int int_bits,
-    int new_bits,
-    int new_int_bits
+    int left_shift_amnt
 )
 {
-    int frac_bits = bits - int_bits;
-    int new_frac_bits = new_bits - new_int_bits;
-    auto left_shift_amnt = new_frac_bits - frac_bits;
     if (left_shift_amnt >= 0) {
-        limb_vector_lsl(it_begin, it_end, left_shift_amnt);
+        limb_vector_lsl<WIDTH>(it_begin, it_end, left_shift_amnt);
     } else {
         unsigned right_shift_amnt = -left_shift_amnt;
         if (right_shift_amnt < unsigned(bits)) {
             // Round after shifting so the increment cannot overflow a limb boundary
-            bool inc = limb_vector_test_bit(it_begin, it_end, right_shift_amnt - 1);
-            limb_vector_asr(it_begin, it_end, right_shift_amnt);
+            bool inc
+                = limb_vector_test_bit<WIDTH>(it_begin, it_end, right_shift_amnt - 1);
+            limb_vector_asr<WIDTH>(it_begin, it_end, right_shift_amnt);
             if (inc) {
-                limb_vector_add_pow2(it_begin, it_end, 0);
+                limb_vector_increment<WIDTH>(it_begin, it_end);
             }
         } else {
             std::fill(it_begin, it_end, 0);
@@ -216,32 +196,29 @@ static APY_INLINE void _quantize_rnd(
     }
 }
 
-template <class RANDOM_ACCESS_ITERATOR_INOUT>
+template <LimbWidth WIDTH = LimbWidth::MULTI_LIMB, class RANDOM_ACCESS_ITERATOR_INOUT>
 static APY_INLINE void _quantize_rnd_zero(
     RANDOM_ACCESS_ITERATOR_INOUT it_begin,
     RANDOM_ACCESS_ITERATOR_INOUT it_end,
     int bits,
-    int int_bits,
-    int new_bits,
-    int new_int_bits
+    int left_shift_amnt
 )
 {
-    int frac_bits = bits - int_bits;
-    int new_frac_bits = new_bits - new_int_bits;
-    auto left_shift_amnt = new_frac_bits - frac_bits;
     if (left_shift_amnt >= 0) {
-        limb_vector_lsl(it_begin, it_end, left_shift_amnt);
+        limb_vector_lsl<WIDTH>(it_begin, it_end, left_shift_amnt);
     } else {
         unsigned right_shift_amnt = -left_shift_amnt;
         if (right_shift_amnt < unsigned(bits)) {
             bool negative = limb_vector_is_negative(it_begin, it_end);
-            bool sticky = limb_vector_or_reduce(it_begin, it_end, right_shift_amnt - 1);
-            bool rnd_bit = limb_vector_test_bit(it_begin, it_end, right_shift_amnt - 1);
+            bool sticky
+                = limb_vector_or_reduce<WIDTH>(it_begin, it_end, right_shift_amnt - 1);
+            bool rnd_bit
+                = limb_vector_test_bit<WIDTH>(it_begin, it_end, right_shift_amnt - 1);
 
             // Round after shifting so the increment cannot overflow a limb boundary
-            limb_vector_asr(it_begin, it_end, right_shift_amnt);
+            limb_vector_asr<WIDTH>(it_begin, it_end, right_shift_amnt);
             if (rnd_bit & (negative || sticky)) {
-                limb_vector_add_pow2(it_begin, it_end, 0);
+                limb_vector_increment<WIDTH>(it_begin, it_end);
             }
         } else {
             std::fill(it_begin, it_end, 0);
@@ -249,42 +226,41 @@ static APY_INLINE void _quantize_rnd_zero(
     }
 }
 
-template <class RANDOM_ACCESS_ITERATOR_INOUT>
+template <LimbWidth WIDTH = LimbWidth::MULTI_LIMB, class RANDOM_ACCESS_ITERATOR_INOUT>
 static APY_INLINE void _quantize_rnd_inf(
     RANDOM_ACCESS_ITERATOR_INOUT it_begin,
     RANDOM_ACCESS_ITERATOR_INOUT it_end,
     int bits,
-    int int_bits,
-    int new_bits,
-    int new_int_bits
+    int left_shift_amnt
 )
 {
-    int frac_bits = bits - int_bits;
-    int new_frac_bits = new_bits - new_int_bits;
-    auto left_shift_amnt = new_frac_bits - frac_bits;
     if (left_shift_amnt >= 0) {
-        limb_vector_lsl(it_begin, it_end, left_shift_amnt);
+        limb_vector_lsl<WIDTH>(it_begin, it_end, left_shift_amnt);
     } else {
         unsigned right_shift_amnt = -left_shift_amnt;
         if (right_shift_amnt < unsigned(bits)) {
-            bool inc = limb_vector_test_bit(it_begin, it_end, right_shift_amnt - 1)
+            bool inc
+                = limb_vector_test_bit<WIDTH>(it_begin, it_end, right_shift_amnt - 1)
                 && (!limb_vector_is_negative(it_begin, it_end)
-                    || limb_vector_or_reduce(it_begin, it_end, right_shift_amnt - 1));
+                    || limb_vector_or_reduce<WIDTH>(
+                        it_begin, it_end, right_shift_amnt - 1
+                    ));
 
             // Round after shifting so the increment cannot overflow a limb boundary
-            limb_vector_asr(it_begin, it_end, right_shift_amnt);
+            limb_vector_asr<WIDTH>(it_begin, it_end, right_shift_amnt);
             if (inc) {
-                limb_vector_add_pow2(it_begin, it_end, 0);
+                limb_vector_increment<WIDTH>(it_begin, it_end);
             }
         } else if (right_shift_amnt == unsigned(bits)) {
-            bool inc = limb_vector_test_bit(it_begin, it_end, right_shift_amnt - 1)
+            bool inc
+                = limb_vector_test_bit<WIDTH>(it_begin, it_end, right_shift_amnt - 1)
                 && limb_vector_is_negative(it_begin, it_end)
-                && limb_vector_or_reduce(it_begin, it_end, right_shift_amnt - 1);
+                && limb_vector_or_reduce<WIDTH>(it_begin, it_end, right_shift_amnt - 1);
 
             // Round after shifting so the increment cannot overflow a limb boundary
-            limb_vector_asr(it_begin, it_end, right_shift_amnt);
+            limb_vector_asr<WIDTH>(it_begin, it_end, right_shift_amnt);
             if (inc) {
-                limb_vector_add_pow2(it_begin, it_end, 0);
+                limb_vector_increment<WIDTH>(it_begin, it_end);
             }
         } else {
             std::fill(it_begin, it_end, 0);
@@ -292,41 +268,38 @@ static APY_INLINE void _quantize_rnd_inf(
     }
 }
 
-template <class RANDOM_ACCESS_ITERATOR_INOUT>
+template <LimbWidth WIDTH = LimbWidth::MULTI_LIMB, class RANDOM_ACCESS_ITERATOR_INOUT>
 static APY_INLINE void _quantize_rnd_min_inf(
     RANDOM_ACCESS_ITERATOR_INOUT it_begin,
     RANDOM_ACCESS_ITERATOR_INOUT it_end,
     int bits,
-    int int_bits,
-    int new_bits,
-    int new_int_bits
+    int left_shift_amnt
 )
 {
-    int frac_bits = bits - int_bits;
-    int new_frac_bits = new_bits - new_int_bits;
-    auto left_shift_amnt = new_frac_bits - frac_bits;
     if (left_shift_amnt >= 0) {
-        limb_vector_lsl(it_begin, it_end, left_shift_amnt);
+        limb_vector_lsl<WIDTH>(it_begin, it_end, left_shift_amnt);
     } else {
         unsigned right_shift_amnt = -left_shift_amnt;
         if (right_shift_amnt < unsigned(bits)) {
-            bool inc = limb_vector_test_bit(it_begin, it_end, right_shift_amnt - 1)
-                && limb_vector_or_reduce(it_begin, it_end, right_shift_amnt - 1);
+            bool inc
+                = limb_vector_test_bit<WIDTH>(it_begin, it_end, right_shift_amnt - 1)
+                && limb_vector_or_reduce<WIDTH>(it_begin, it_end, right_shift_amnt - 1);
 
             // Round after shifting so the increment cannot overflow a limb boundary
-            limb_vector_asr(it_begin, it_end, right_shift_amnt);
+            limb_vector_asr<WIDTH>(it_begin, it_end, right_shift_amnt);
             if (inc) {
-                limb_vector_add_pow2(it_begin, it_end, 0);
+                limb_vector_increment<WIDTH>(it_begin, it_end);
             }
         } else if (right_shift_amnt == unsigned(bits)) {
-            bool inc = limb_vector_test_bit(it_begin, it_end, right_shift_amnt - 1)
+            bool inc
+                = limb_vector_test_bit<WIDTH>(it_begin, it_end, right_shift_amnt - 1)
                 && limb_vector_is_negative(it_begin, it_end)
-                && limb_vector_or_reduce(it_begin, it_end, right_shift_amnt - 1);
+                && limb_vector_or_reduce<WIDTH>(it_begin, it_end, right_shift_amnt - 1);
 
             // Round after shifting so the increment cannot overflow a limb boundary
-            limb_vector_asr(it_begin, it_end, right_shift_amnt);
+            limb_vector_asr<WIDTH>(it_begin, it_end, right_shift_amnt);
             if (inc) {
-                limb_vector_add_pow2(it_begin, it_end, 0);
+                limb_vector_increment<WIDTH>(it_begin, it_end);
             }
         } else {
             std::fill(it_begin, it_end, 0);
@@ -334,31 +307,29 @@ static APY_INLINE void _quantize_rnd_min_inf(
     }
 }
 
-template <class RANDOM_ACCESS_ITERATOR_INOUT>
+template <LimbWidth WIDTH = LimbWidth::MULTI_LIMB, class RANDOM_ACCESS_ITERATOR_INOUT>
 static APY_INLINE void _quantize_rnd_conv(
     RANDOM_ACCESS_ITERATOR_INOUT it_begin,
     RANDOM_ACCESS_ITERATOR_INOUT it_end,
     int bits,
-    int int_bits,
-    int new_bits,
-    int new_int_bits
+    int left_shift_amnt
 )
 {
-    int frac_bits = bits - int_bits;
-    int new_frac_bits = new_bits - new_int_bits;
-    auto left_shift_amnt = new_frac_bits - frac_bits;
     if (left_shift_amnt >= 0) {
-        limb_vector_lsl(it_begin, it_end, left_shift_amnt);
+        limb_vector_lsl<WIDTH>(it_begin, it_end, left_shift_amnt);
     } else {
         unsigned right_shift_amnt = -left_shift_amnt;
         if (right_shift_amnt < unsigned(bits)) {
             // Round after shifting so the increment cannot overflow a limb boundary
-            bool inc = limb_vector_test_bit(it_begin, it_end, right_shift_amnt - 1)
-                && (limb_vector_test_bit(it_begin, it_end, right_shift_amnt)
-                    || limb_vector_or_reduce(it_begin, it_end, right_shift_amnt - 1));
-            limb_vector_asr(it_begin, it_end, right_shift_amnt);
+            bool inc
+                = limb_vector_test_bit<WIDTH>(it_begin, it_end, right_shift_amnt - 1)
+                && (limb_vector_test_bit<WIDTH>(it_begin, it_end, right_shift_amnt)
+                    || limb_vector_or_reduce<WIDTH>(
+                        it_begin, it_end, right_shift_amnt - 1
+                    ));
+            limb_vector_asr<WIDTH>(it_begin, it_end, right_shift_amnt);
             if (inc) {
-                limb_vector_add_pow2(it_begin, it_end, 0);
+                limb_vector_increment<WIDTH>(it_begin, it_end);
             }
         } else {
             std::fill(it_begin, it_end, 0);
@@ -366,35 +337,35 @@ static APY_INLINE void _quantize_rnd_conv(
     }
 }
 
-template <class RANDOM_ACCESS_ITERATOR_INOUT>
+template <LimbWidth WIDTH = LimbWidth::MULTI_LIMB, class RANDOM_ACCESS_ITERATOR_INOUT>
 static APY_INLINE void _quantize_rnd_conv_odd(
     RANDOM_ACCESS_ITERATOR_INOUT it_begin,
     RANDOM_ACCESS_ITERATOR_INOUT it_end,
     int bits,
-    int int_bits,
-    int new_bits,
-    int new_int_bits
+    int left_shift_amnt
 )
 {
-    int frac_bits = bits - int_bits;
-    int new_frac_bits = new_bits - new_int_bits;
-    auto left_shift_amnt = new_frac_bits - frac_bits;
     if (left_shift_amnt >= 0) {
-        limb_vector_lsl(it_begin, it_end, left_shift_amnt);
+        limb_vector_lsl<WIDTH>(it_begin, it_end, left_shift_amnt);
     } else {
         unsigned right_shift_amnt = -left_shift_amnt;
         if (right_shift_amnt < unsigned(bits)) {
             // Round after shifting so the increment cannot overflow a limb boundary
-            bool inc = limb_vector_test_bit(it_begin, it_end, right_shift_amnt - 1)
-                && (!limb_vector_test_bit(it_begin, it_end, right_shift_amnt)
-                    || limb_vector_or_reduce(it_begin, it_end, right_shift_amnt - 1));
-            limb_vector_asr(it_begin, it_end, right_shift_amnt);
+            bool inc
+                = limb_vector_test_bit<WIDTH>(it_begin, it_end, right_shift_amnt - 1)
+                && (!limb_vector_test_bit<WIDTH>(it_begin, it_end, right_shift_amnt)
+                    || limb_vector_or_reduce<WIDTH>(
+                        it_begin, it_end, right_shift_amnt - 1
+                    ));
+            limb_vector_asr<WIDTH>(it_begin, it_end, right_shift_amnt);
             if (inc) {
-                limb_vector_add_pow2(it_begin, it_end, 0);
+                limb_vector_increment<WIDTH>(it_begin, it_end);
             }
         } else if (right_shift_amnt == unsigned(bits)) {
             bool fill_neg = limb_vector_is_negative(it_begin, it_end)
-                && !limb_vector_or_reduce(it_begin, it_end, right_shift_amnt - 1);
+                && !limb_vector_or_reduce<WIDTH>(
+                                it_begin, it_end, right_shift_amnt - 1
+                );
             std::fill(it_begin, it_end, fill_neg ? -1 : 0);
         } else {
             std::fill(it_begin, it_end, 0);
@@ -402,51 +373,42 @@ static APY_INLINE void _quantize_rnd_conv_odd(
     }
 }
 
-template <class RANDOM_ACCESS_ITERATOR_INOUT>
+template <LimbWidth WIDTH = LimbWidth::MULTI_LIMB, class RANDOM_ACCESS_ITERATOR_INOUT>
 static APY_INLINE void _quantize_jam(
     RANDOM_ACCESS_ITERATOR_INOUT it_begin,
     RANDOM_ACCESS_ITERATOR_INOUT it_end,
-    int bits,
-    int int_bits,
-    int new_bits,
-    int new_int_bits
+    int /* bits */,
+    int left_shift_amnt
 )
 {
-    int frac_bits = bits - int_bits;
-    int new_frac_bits = new_bits - new_int_bits;
-    auto left_shift_amnt = new_frac_bits - frac_bits;
     if (left_shift_amnt >= 0) {
-        limb_vector_lsl(it_begin, it_end, left_shift_amnt);
+        limb_vector_lsl<WIDTH>(it_begin, it_end, left_shift_amnt);
     } else {
-        limb_vector_asr(it_begin, it_end, -left_shift_amnt);
+        limb_vector_asr<WIDTH>(it_begin, it_end, -left_shift_amnt);
     }
     limb_vector_set_bit(it_begin, it_end, 0, true);
 }
 
-template <class RANDOM_ACCESS_ITERATOR_INOUT>
+template <LimbWidth WIDTH = LimbWidth::MULTI_LIMB, class RANDOM_ACCESS_ITERATOR_INOUT>
 static APY_INLINE void _quantize_jam_unbiased(
     RANDOM_ACCESS_ITERATOR_INOUT it_begin,
     RANDOM_ACCESS_ITERATOR_INOUT it_end,
     int bits,
-    int int_bits,
-    int new_bits,
-    int new_int_bits
+    int left_shift_amnt
 )
 {
-    int frac_bits = bits - int_bits;
-    int new_frac_bits = new_bits - new_int_bits;
-    auto left_shift_amnt = new_frac_bits - frac_bits;
     if (left_shift_amnt >= 0) {
-        limb_vector_lsl(it_begin, it_end, left_shift_amnt);
+        limb_vector_lsl<WIDTH>(it_begin, it_end, left_shift_amnt);
     } else {
         unsigned right_shift_amnt = -left_shift_amnt;
         if (right_shift_amnt < unsigned(bits)) {
-            if (limb_vector_or_reduce(it_begin, it_end, right_shift_amnt)) {
-                limb_vector_set_bit(it_begin, it_end, right_shift_amnt, true);
-            }
-            limb_vector_asr(it_begin, it_end, right_shift_amnt);
+            // Jam after the shift: setting the sign bit first changes the value
+            // extended by the arithmetic right shift at a full-limb boundary.
+            bool jam = limb_vector_or_reduce<WIDTH>(it_begin, it_end, right_shift_amnt);
+            limb_vector_asr<WIDTH>(it_begin, it_end, right_shift_amnt);
+            *it_begin |= apy_limb_t(jam);
         } else {
-            bool jam = limb_vector_or_reduce(it_begin, it_end, bits);
+            bool jam = limb_vector_or_reduce<WIDTH>(it_begin, it_end, bits);
             if (limb_vector_is_negative(it_begin, it_end)) {
                 std::fill(it_begin, it_end, -1);
             } else {
@@ -457,50 +419,40 @@ static APY_INLINE void _quantize_jam_unbiased(
     }
 }
 
-template <class RANDOM_ACCESS_ITERATOR_INOUT>
+template <LimbWidth WIDTH = LimbWidth::MULTI_LIMB, class RANDOM_ACCESS_ITERATOR_INOUT>
 static APY_INLINE void _quantize_stoch_equal(
     RANDOM_ACCESS_ITERATOR_INOUT it_begin,
     RANDOM_ACCESS_ITERATOR_INOUT it_end,
-    int bits,
-    int int_bits,
-    int new_bits,
-    int new_int_bits,
+    int /* bits */,
+    int left_shift_amnt,
     Rnd64FuncPtr_t get_random_uint64
 )
 {
-    int frac_bits = bits - int_bits;
-    int new_frac_bits = new_bits - new_int_bits;
-    auto left_shift_amnt = new_frac_bits - frac_bits;
     if (left_shift_amnt >= 0) {
-        limb_vector_lsl(it_begin, it_end, left_shift_amnt);
+        limb_vector_lsl<WIDTH>(it_begin, it_end, left_shift_amnt);
     } else {
         /*
          * Proper 50/50 Bernoulli distribution if `GET_RANDOM_UINT64()` is uniformly
          * distributed with high entropy.
          */
-        limb_vector_asr(it_begin, it_end, -left_shift_amnt);
+        limb_vector_asr<WIDTH>(it_begin, it_end, -left_shift_amnt);
         if (get_random_uint64() % 2) {
-            limb_vector_add_pow2(it_begin, it_end, 0);
+            limb_vector_increment<WIDTH>(it_begin, it_end);
         }
     }
 }
 
-template <class RANDOM_ACCESS_ITERATOR_INOUT>
+template <LimbWidth WIDTH = LimbWidth::MULTI_LIMB, class RANDOM_ACCESS_ITERATOR_INOUT>
 static APY_INLINE void _quantize_stoch_weighted(
     RANDOM_ACCESS_ITERATOR_INOUT it_begin,
     RANDOM_ACCESS_ITERATOR_INOUT it_end,
-    int bits,
-    int int_bits,
-    int new_bits,
-    int new_int_bits,
+    int /* bits */,
+    int left_shift_amnt,
     Rnd64FuncPtr_t get_random_uint64
 )
 {
-    int frac_bits = bits - int_bits;
-    int new_frac_bits = new_bits - new_int_bits;
-    int left_shift_amnt = new_frac_bits - frac_bits;
     if (left_shift_amnt >= 0) {
-        limb_vector_lsl(it_begin, it_end, left_shift_amnt);
+        limb_vector_lsl<WIDTH>(it_begin, it_end, left_shift_amnt);
     } else {
         unsigned bits_to_qntz = unsigned(-left_shift_amnt);
         unsigned limbs_to_qntz = (bits_to_qntz - 1) / APY_LIMB_SIZE_BITS + 1;
@@ -520,9 +472,9 @@ static APY_INLINE void _quantize_stoch_weighted(
             }
 
             // Round after shifting so the increment cannot overflow a limb boundary
-            limb_vector_asr(it_begin, it_end, bits_to_qntz);
+            limb_vector_asr<WIDTH>(it_begin, it_end, bits_to_qntz);
             if (inc) {
-                limb_vector_add_pow2(it_begin, it_end, 0);
+                limb_vector_increment<WIDTH>(it_begin, it_end);
             }
         } else {
             // General path, can quantize infinitely many limbs
@@ -530,9 +482,11 @@ static APY_INLINE void _quantize_stoch_weighted(
             bool inc;
             ScratchVector<apy_limb_t> rnd_words(limbs_to_qntz);
             ScratchVector<apy_limb_t> ls_limbs(limbs_to_qntz);
+            limb_vector_copy_sign_extend(
+                it_begin, it_end, ls_limbs.begin(), ls_limbs.end()
+            );
             for (std::size_t i = 0; i < limbs_to_qntz; i++) {
                 rnd_words[i] = get_random_uint64();
-                ls_limbs[i] = *(it_begin + i);
             }
             if (qntz_bit_idx) {
                 rnd_words.back() &= (apy_limb_t(1) << qntz_bit_idx) - 1;
@@ -555,90 +509,108 @@ static APY_INLINE void _quantize_stoch_weighted(
             }
 
             // Round after shifting so the increment cannot overflow a limb boundary
-            limb_vector_asr(it_begin, it_end, bits_to_qntz);
+            limb_vector_asr<WIDTH>(it_begin, it_end, bits_to_qntz);
             if (inc) {
-                limb_vector_add_pow2(it_begin, it_end, 0);
+                limb_vector_increment<WIDTH>(it_begin, it_end);
             }
         }
     }
 }
 
-template <typename RANDOM_ACCESS_ITERATOR_INOUT>
-static void quantize(
-    RANDOM_ACCESS_ITERATOR_INOUT it_begin,
-    RANDOM_ACCESS_ITERATOR_INOUT it_end,
+// Keep the selected rounding function visible to the optimizer inside array loops.
+template <auto FUNC>
+static constexpr auto fixed_quantizer = [](auto... args) { FUNC(args...); };
+
+template <LimbWidth WIDTH, typename IT, typename APPLY>
+static APY_INLINE void with_fixed_quantizer(
     int bits,
-    int int_bits,
-    int new_bits,
-    int new_int_bits,
-    QuantizationMode quantization,
-    Rnd64FuncPtr_t get_random_uint64 = nullptr
+    int left_shift,
+    QuantizationMode mode,
+    Rnd64FuncPtr_t get_random_uint64,
+    APPLY apply
 )
 {
-    /*
-     * Note to authors trying to implement quantization modes: All the quantization
-     * methods (e.g., `_quantize_trn_zero()`) assumes that that the data being quantized
-     * has already been copied into the iterator region pointed to by `it_begin` and
-     * `it_end`. These set of functions simply shift the data in the iterator region
-     * into the correct place and performs any necessary quantization bit-fiddling.
-     */
-    switch (quantization) {
+    const auto use = [&](auto quantizer, auto... rng) {
+        apply([=](IT begin, IT end) {
+            quantizer(begin, end, bits, left_shift, rng...);
+        });
+    };
+    switch (mode) {
     case QuantizationMode::TRN:
-        _quantize_trn(it_begin, it_end, bits, int_bits, new_bits, new_int_bits);
-        break;
+        return use(fixed_quantizer<_quantize_trn<WIDTH, IT>>);
     case QuantizationMode::TRN_INF:
-        _quantize_trn_inf(it_begin, it_end, bits, int_bits, new_bits, new_int_bits);
-        break;
+        return use(fixed_quantizer<_quantize_trn_inf<WIDTH, IT>>);
     case QuantizationMode::TRN_ZERO:
-        _quantize_trn_zero(it_begin, it_end, bits, int_bits, new_bits, new_int_bits);
-        break;
+        return use(fixed_quantizer<_quantize_trn_zero<WIDTH, IT>>);
     case QuantizationMode::TRN_MAG:
-        _quantize_trn_mag(it_begin, it_end, bits, int_bits, new_bits, new_int_bits);
-        break;
+        return use(fixed_quantizer<_quantize_trn_mag<WIDTH, IT>>);
     case QuantizationMode::TRN_AWAY:
-        _quantize_trn_away(it_begin, it_end, bits, int_bits, new_bits, new_int_bits);
-        break;
+        return use(fixed_quantizer<_quantize_trn_away<WIDTH, IT>>);
     case QuantizationMode::RND:
-        _quantize_rnd(it_begin, it_end, bits, int_bits, new_bits, new_int_bits);
-        break;
+        return use(fixed_quantizer<_quantize_rnd<WIDTH, IT>>);
     case QuantizationMode::RND_ZERO:
-        _quantize_rnd_zero(it_begin, it_end, bits, int_bits, new_bits, new_int_bits);
-        break;
+        return use(fixed_quantizer<_quantize_rnd_zero<WIDTH, IT>>);
     case QuantizationMode::RND_INF:
-        _quantize_rnd_inf(it_begin, it_end, bits, int_bits, new_bits, new_int_bits);
-        break;
+        return use(fixed_quantizer<_quantize_rnd_inf<WIDTH, IT>>);
     case QuantizationMode::RND_MIN_INF:
-        _quantize_rnd_min_inf(it_begin, it_end, bits, int_bits, new_bits, new_int_bits);
-        break;
+        return use(fixed_quantizer<_quantize_rnd_min_inf<WIDTH, IT>>);
     case QuantizationMode::RND_CONV:
-        _quantize_rnd_conv(it_begin, it_end, bits, int_bits, new_bits, new_int_bits);
-        break;
+        if constexpr (WIDTH == LimbWidth::SINGLE_LIMB) {
+            if (left_shift < 0 && left_shift > -bits
+                && left_shift > -int(APY_LIMB_SIZE_BITS)) {
+                const unsigned shift = unsigned(-left_shift);
+                const apy_limb_t half = apy_limb_t(1) << (shift - 1);
+                const apy_limb_t mask = (apy_limb_t(1) << shift) - 1;
+                return apply([=](IT begin, IT) {
+                    const apy_limb_t word = *begin;
+                    const apy_limb_t retained = apy_limb_signed_t(word) >> shift;
+                    const apy_limb_t discarded = word & mask;
+                    *begin = retained
+                        + (discarded > half || (discarded == half && (retained & 1)));
+                });
+            }
+        }
+        return use(fixed_quantizer<_quantize_rnd_conv<WIDTH, IT>>);
     case QuantizationMode::RND_CONV_ODD:
-        _quantize_rnd_conv_odd(
-            it_begin, it_end, bits, int_bits, new_bits, new_int_bits
-        );
-        break;
+        return use(fixed_quantizer<_quantize_rnd_conv_odd<WIDTH, IT>>);
     case QuantizationMode::JAM:
-        _quantize_jam(it_begin, it_end, bits, int_bits, new_bits, new_int_bits);
-        break;
+        return use(fixed_quantizer<_quantize_jam<WIDTH, IT>>);
     case QuantizationMode::JAM_UNBIASED:
-        _quantize_jam_unbiased(
-            it_begin, it_end, bits, int_bits, new_bits, new_int_bits
-        );
-        break;
+        return use(fixed_quantizer<_quantize_jam_unbiased<WIDTH, IT>>);
     case QuantizationMode::STOCH_EQUAL:
-        _quantize_stoch_equal(
-            it_begin, it_end, bits, int_bits, new_bits, new_int_bits, get_random_uint64
+        return use(
+            fixed_quantizer<_quantize_stoch_equal<WIDTH, IT>>, get_random_uint64
         );
-        break;
     case QuantizationMode::STOCH_WEIGHTED:
-        _quantize_stoch_weighted(
-            it_begin, it_end, bits, int_bits, new_bits, new_int_bits, get_random_uint64
+        return use(
+            fixed_quantizer<_quantize_stoch_weighted<WIDTH, IT>>, get_random_uint64
         );
-        break;
     default:
         APYTYPES_UNREACHABLE();
     }
+}
+
+template <
+    LimbWidth WIDTH = LimbWidth::MULTI_LIMB,
+    typename RANDOM_ACCESS_ITERATOR_INOUT>
+static APY_INLINE void quantize(
+    RANDOM_ACCESS_ITERATOR_INOUT it_begin,
+    RANDOM_ACCESS_ITERATOR_INOUT it_end,
+    int bits,
+    int left_shift,
+    QuantizationMode quantization,
+    Rnd64FuncPtr_t get_random_uint64
+)
+{
+    APY_ASSERT(
+        WIDTH == LimbWidth::MULTI_LIMB
+        || std::distance(it_begin, it_end) == std::ptrdiff_t(WIDTH)
+    );
+    with_fixed_quantizer<WIDTH, RANDOM_ACCESS_ITERATOR_INOUT>(
+        bits, left_shift, quantization, get_random_uint64, [&](auto quantizer) {
+            quantizer(it_begin, it_end);
+        }
+    );
 }
 
 /* ********************************************************************************** *
@@ -710,31 +682,25 @@ static APY_INLINE void _overflow_numeric_std(
     }
 }
 
-template <class RANDOM_ACCESS_ITERATOR>
-static void overflow(
-    RANDOM_ACCESS_ITERATOR it_begin,
-    RANDOM_ACCESS_ITERATOR it_end,
-    int new_bits,
-    int new_int_bits,
-    OverflowMode overflow
-)
+template <typename APPLY>
+static APY_INLINE void
+with_fixed_overflow(int bits, int int_bits, OverflowMode mode, APPLY apply)
 {
-    /*
-     * All overflow methods (e.g., `_overflow_saturate()`) assume that data being
-     * overflown has been copied to the iterator region [ `it_begin`, `it_end` ) and is
-     * shifted so that the binary point location is correct. The overflowing methods
-     * only manipulates bits in: [ `it_begin`, `it_begin + bits_to_limbs(new_bits)` ).
-     */
-    switch (overflow) {
+    // The working range contains the quantized value. Overflow reads its full
+    // width, but writes only the limbs that belong to the destination format.
+    switch (mode) {
     case OverflowMode::WRAP:
-        _overflow_twos_complement(it_begin, it_end, new_bits, new_int_bits);
-        break;
+        return apply([=](auto begin, auto end) {
+            _overflow_twos_complement(begin, end, bits, int_bits);
+        });
     case OverflowMode::SAT:
-        _overflow_saturate(it_begin, it_end, new_bits, new_int_bits);
-        break;
+        return apply([=](auto begin, auto end) {
+            _overflow_saturate(begin, end, bits, int_bits);
+        });
     case OverflowMode::NUMERIC_STD:
-        _overflow_numeric_std(it_begin, it_end, new_bits, new_int_bits);
-        break;
+        return apply([=](auto begin, auto end) {
+            _overflow_numeric_std(begin, end, bits, int_bits);
+        });
     default:
         throw NotImplementedException(
             fmt::format(
@@ -745,15 +711,185 @@ static void overflow(
     }
 }
 
+template <class RANDOM_ACCESS_ITERATOR>
+static void overflow(
+    RANDOM_ACCESS_ITERATOR it_begin,
+    RANDOM_ACCESS_ITERATOR it_end,
+    int bits,
+    int int_bits,
+    OverflowMode mode
+)
+{
+    with_fixed_overflow(bits, int_bits, mode, [&](auto overflow_value) {
+        overflow_value(it_begin, it_end);
+    });
+}
+
 /* ********************************************************************************** *
  * *    Fixed-point iterator based casting with quantization and overflowing        * *
  * ********************************************************************************** */
 
-//! Temporary word length preserving the source before and after rescaling, so that
-//! overflow handling sees the full quantized value, including its sign.
-static APY_INLINE int
-fixed_point_cast_bits(int src_bits, int src_int_bits, int dst_bits, int dst_int_bits)
+// Select word overflow once, including the mask or bounds for this format.
+template <typename APPLY>
+static APY_INLINE void
+with_fixed_word_overflow(int bits, OverflowMode mode, APPLY apply)
 {
+    const unsigned shift = APY_LIMB_SIZE_BITS - bits;
+    const auto max_value = apy_limb_signed_t((apy_limb_t(1) << (bits - 1)) - 1);
+    switch (mode) {
+    case OverflowMode::WRAP:
+        return apply([shift](apy_limb_t word) {
+            return apy_limb_signed_t(word << shift) >> shift;
+        });
+    case OverflowMode::SAT:
+        return apply([max_value](apy_limb_t word) {
+            return std::clamp(apy_limb_signed_t(word), ~max_value, max_value);
+        });
+    case OverflowMode::NUMERIC_STD:
+        return apply([max_value](apy_limb_t word) {
+            return apy_limb_signed_t(word) < 0 ? word | ~apy_limb_t(max_value)
+                                               : word & apy_limb_t(max_value);
+        });
+    default:
+        throw NotImplementedException("Unknown fixed-point overflow mode");
+    }
+}
+
+//! Test saturation in the source scale, before shifting can discard the sign.
+static APY_INLINE auto
+saturating_word_left_shift(int bits, unsigned shift, QuantizationMode mode)
+{
+    const auto max_value = apy_limb_signed_t((apy_limb_t(1) << (bits - 1)) - 1);
+    // At or beyond the destination width only zero fits. Capping the shift
+    // then has no effect on that value, and avoids a shift by the limb width.
+    const unsigned word_shift = std::min(shift, unsigned(bits - 1));
+    const auto max_input = max_value >> word_shift;
+    const auto min_input = shift >= unsigned(bits) ? 0 : ~max_input;
+    // JAM sets bit zero even on a left shift. In a one-bit format +1 saturates to 0.
+    const apy_limb_t jam = mode == QuantizationMode::JAM && bits > 1;
+    return [=](apy_limb_t word) -> apy_limb_t {
+        const auto value = apy_limb_signed_t(word);
+        if (value > max_input) {
+            return max_value;
+        }
+        if (value < min_input) {
+            return ~max_value;
+        }
+        return (word << word_shift) | jam;
+    };
+}
+
+//! Cast one value already stored at the working width, including accumulator terms.
+template <LimbWidth WIDTH, class It>
+static APY_INLINE void fixed_point_cast_inplace(
+    It begin,
+    It end,
+    int src_bits,
+    int left_shift,
+    int dst_bits,
+    [[maybe_unused]] int dst_int_bits,
+    QuantizationMode q_mode,
+    OverflowMode v_mode
+)
+{
+    if constexpr (WIDTH == LimbWidth::SINGLE_LIMB) {
+        if (v_mode == OverflowMode::SAT && left_shift > 0) {
+            *begin = saturating_word_left_shift(dst_bits, left_shift, q_mode)(*begin);
+            return;
+        }
+    }
+    quantize<WIDTH>(begin, end, src_bits, left_shift, q_mode, rnd64_fx);
+    if constexpr (WIDTH == LimbWidth::SINGLE_LIMB) {
+        with_fixed_word_overflow(dst_bits, v_mode, [&](auto overflow_word) {
+            *begin = overflow_word(*begin);
+        });
+    } else {
+        overflow(begin, end, dst_bits, dst_int_bits, v_mode);
+    }
+}
+
+//! Cast contiguous real values (or the interleaved components of complex values).
+//! The destination has working_limbs - dst_limbs extra limbs after its last item.
+static inline void fixed_point_cast_array(
+    const apy_limb_t* src,
+    apy_limb_t* dst,
+    std::size_t n,
+    std::size_t src_limbs,
+    std::size_t dst_limbs,
+    std::size_t working_limbs,
+    int src_bits,
+    int src_int_bits,
+    int dst_bits,
+    int dst_int_bits,
+    QuantizationMode q_mode,
+    OverflowMode v_mode
+)
+{
+    const int left_shift = (dst_bits - dst_int_bits) - (src_bits - src_int_bits);
+    with_limb_width(working_limbs, [&](auto width) {
+        using Width = decltype(width);
+        if constexpr (Width::value == LimbWidth::SINGLE_LIMB) {
+            if (v_mode == OverflowMode::SAT && left_shift > 0) {
+                const auto cast_word
+                    = saturating_word_left_shift(dst_bits, left_shift, q_mode);
+                for (std::size_t i = 0; i < n; ++i) {
+                    dst[i] = cast_word(src[i]);
+                }
+                return;
+            }
+            with_fixed_word_overflow(dst_bits, v_mode, [&](auto overflow_word) {
+                with_fixed_quantizer<LimbWidth::SINGLE_LIMB, apy_limb_t*>(
+                    src_bits, left_shift, q_mode, rnd64_fx, [&](auto quantizer) {
+                        for (std::size_t i = 0; i < n; ++i) {
+                            apy_limb_t word = src[i];
+                            quantizer(&word, &word + 1);
+                            dst[i] = overflow_word(word);
+                        }
+                    }
+                );
+            });
+        } else {
+            const auto limbs
+                = Width::value == LimbWidth::DOUBLE_LIMB ? 2 : working_limbs;
+            with_fixed_overflow(
+                dst_bits, dst_int_bits, v_mode, [&](auto overflow_value) {
+                    with_fixed_quantizer<Width::value, apy_limb_t*>(
+                        src_bits, left_shift, q_mode, rnd64_fx, [&](auto quantizer) {
+                            for (std::size_t i = 0; i < n; ++i) {
+                                if constexpr (Width::value == LimbWidth::DOUBLE_LIMB) {
+                                    dst[0] = src[0];
+                                    dst[1] = src_limbs == 2 ? src[1]
+                                                            : apy_limb_signed_t(src[0])
+                                            >> (APY_LIMB_SIZE_BITS - 1);
+                                } else {
+                                    limb_vector_copy_n_sign_extend(
+                                        src, src_limbs, dst, limbs
+                                    );
+                                }
+                                quantizer(dst, dst + limbs);
+                                overflow_value(dst, dst + limbs);
+                                src += src_limbs;
+                                dst += dst_limbs;
+                            }
+                        }
+                    );
+                }
+            );
+        }
+    });
+}
+
+//! Working width for a cast. WRAP discards high bits; one-word SAT checks
+//! bounds before left shifting. Other cases preserve the full rescaled value.
+static APY_INLINE int fixed_point_cast_bits(
+    int src_bits, int src_int_bits, int dst_bits, int dst_int_bits, OverflowMode mode
+)
+{
+    const int bits = std::max(src_bits, dst_bits);
+    if (mode == OverflowMode::WRAP
+        || (mode == OverflowMode::SAT && unsigned(bits) <= APY_LIMB_SIZE_BITS)) {
+        return bits;
+    }
     return std::max({ src_bits, dst_bits, src_int_bits + (dst_bits - dst_int_bits) });
 }
 
@@ -761,8 +897,8 @@ fixed_point_cast_bits(int src_bits, int src_int_bits, int dst_bits, int dst_int_
  * General casting method for fixed-point numbers. General casting can perform both
  * quantization and overflowing. The size of the output region
  * (`std::distance(dst_begin, dst_end)`) must be greater than or equal to the size of
- * the input region (`std::distance(src_begin, src_end)`) and must hold the rescaled
- * source without overflow. `fixed_point_cast_bits()` gives a sufficient word length,
+ * the input region (`std::distance(src_begin, src_end)`) and must have the working
+ * width required by `fixed_point_cast_bits()` for the chosen overflow mode,
  * even when the output bit-specifiers are smaller than the input bit-specifiers
  * (hence the name unsafe).
  */
@@ -782,23 +918,26 @@ static APY_INLINE void fixed_point_cast_unsafe(
 {
     APY_ASSERT(std::distance(src_begin, src_end) <= std::distance(dst_begin, dst_end));
 
-    // Copy data into the result region and sign extend
-    limb_vector_copy_sign_extend(src_begin, src_end, dst_begin, dst_end);
-
-    // First perform quantization
-    quantize(
-        dst_begin,
-        dst_end,
-        src_bits,
-        src_int_bits,
-        dst_bits,
-        dst_int_bits,
-        q_mode,
-        rnd64_fx
-    );
-
-    // Then perform overflowing
-    overflow(dst_begin, dst_end, dst_bits, dst_int_bits, v_mode);
+    const int left_shift = (dst_bits - dst_int_bits) - (src_bits - src_int_bits);
+    // Test the working width, not just dst_bits: a left shift may need extra
+    // limbs to preserve the sign and magnitude until overflow is applied.
+    with_limb_width(std::distance(dst_begin, dst_end), [&](auto width) {
+        if constexpr (decltype(width)::value == LimbWidth::SINGLE_LIMB) {
+            *dst_begin = *src_begin;
+        } else {
+            limb_vector_copy_sign_extend(src_begin, src_end, dst_begin, dst_end);
+        }
+        fixed_point_cast_inplace<decltype(width)::value>(
+            dst_begin,
+            dst_end,
+            src_bits,
+            left_shift,
+            dst_bits,
+            dst_int_bits,
+            q_mode,
+            v_mode
+        );
+    });
 }
 
 template <typename RANDOM_ACCESS_ITERATOR_IN, typename RANDOM_ACCESS_ITERATOR_OUT>
@@ -832,9 +971,9 @@ static APY_INLINE void fixed_point_cast(
 
     const auto tmp_limbs = std::max(
         std::distance(src_begin, src_end),
-        std::ptrdiff_t(bits_to_limbs(
-            fixed_point_cast_bits(src_bits, src_int_bits, dst_bits, dst_int_bits)
-        ))
+        std::ptrdiff_t(bits_to_limbs(fixed_point_cast_bits(
+            src_bits, src_int_bits, dst_bits, dst_int_bits, v_mode
+        )))
     );
     if (tmp_limbs <= std::distance(dst_begin, dst_end)) {
         FX_CAST_UNSAFE(src_begin, src_end, dst_begin, dst_end);
@@ -892,7 +1031,15 @@ static APY_INLINE void _cast_no_quantize_no_overflow(
                 for (std::size_t i = 0; i < n_items; i++) {
                     dst[i] = src[i] << left_shift_amount;
                 }
-            } else { /* src_limbs == dst_limbs > 1 */
+            } else if (src_limbs == 2) {
+                for (std::size_t i = 0; i < n_items; ++i) {
+                    auto term = dst + 2 * i;
+                    std::copy_n(src + 2 * i, 2, term);
+                    limb_vector_lsl<LimbWidth::DOUBLE_LIMB>(
+                        term, term + 2, left_shift_amount
+                    );
+                }
+            } else {
                 // Copy data into the result
                 std::copy_n(src, src_limbs * n_items, dst);
                 unsigned limb_skip = left_shift_amount / APY_LIMB_SIZE_BITS;
@@ -1134,6 +1281,29 @@ static APY_INLINE void signed_fixed_point_product(
     }
 }
 
+// The sum or difference of two products may need one more limb than either
+// product. Sign-extend each term before combining them in that wider format.
+static APY_INLINE void signed_component_product(
+    apy_limb_t* dst,
+    std::size_t dst_limbs,
+    const apy_limb_t* lhs,
+    std::size_t lhs_limbs,
+    const apy_limb_t* rhs,
+    std::size_t rhs_limbs
+)
+{
+    const auto full = lhs_limbs + rhs_limbs;
+    APY_ASSERT(dst_limbs >= full - 1);
+    signed_fixed_point_product(
+        dst, std::min(dst_limbs, full), lhs, lhs_limbs, rhs, rhs_limbs
+    );
+    if (dst_limbs > full) {
+        const auto extension
+            = apy_limb_signed_t(dst[full - 1]) < 0 ? ~apy_limb_t(0) : 0;
+        std::fill(dst + full, dst + dst_limbs, extension);
+    }
+}
+
 struct FixedPointInnerProduct {
     explicit FixedPointInnerProduct(
         const APyFixedSpec& src1_spec,
@@ -1174,15 +1344,28 @@ struct FixedPointInnerProduct {
         }
 
         // Only a configured accumulator needs the product separately for casting.
-        product_limbs = src1_limbs + src2_limbs;
-        product = ScratchVector<apy_limb_t, 16>(std::max(product_limbs, dst_limbs));
         APY_ASSERT(acc_mode->bits == dst_spec.bits);
         APY_ASSERT(acc_mode->int_bits == dst_spec.int_bits);
         product_bits = src1_spec.bits + src2_spec.bits;
-        product_int_bits = src1_spec.int_bits + src2_spec.int_bits;
-        f = dst_limbs > product_limbs
-            ? &FixedPointInnerProduct::inner_product_quantized<true>
-            : &FixedPointInnerProduct::inner_product_quantized<false>;
+        const int product_int_bits = src1_spec.int_bits + src2_spec.int_bits;
+        product_left_shift
+            = (dst_spec.bits - dst_spec.int_bits) - (product_bits - product_int_bits);
+        product_limbs = bits_to_limbs(fixed_point_cast_bits(
+            product_bits,
+            product_int_bits,
+            dst_spec.bits,
+            dst_spec.int_bits,
+            acc_mode->overflow
+        ));
+        if (product_limbs == 1) {
+            f = &FixedPointInnerProduct::inner_product_one_limb_quantized;
+        } else {
+            product = ScratchVector<apy_limb_t, 16>(product_limbs);
+            f = product_limbs == 2 ? &FixedPointInnerProduct::inner_product_quantized<
+                                         LimbWidth::DOUBLE_LIMB>
+                                   : &FixedPointInnerProduct::inner_product_quantized<
+                                         LimbWidth::MULTI_LIMB>;
+        }
     }
 
     using It = APyBuffer<apy_limb_t>::vector_type::iterator;
@@ -1296,7 +1479,32 @@ private:
         }
     }
 
-    template <bool support_sign_ext>
+    void inner_product_one_limb_quantized(
+        CIt src1, CIt src2, It dst, std::size_t N, std::size_t M, std::size_t DST_STEP
+    ) const
+    {
+        for (std::size_t m = 0; m < M; ++m) {
+            auto row = src1 + m * N;
+            apy_limb_t acc = 0;
+            for (std::size_t i = 0; i < N; ++i) {
+                apy_limb_t term = row[i] * src2[i];
+                fixed_point_cast_inplace<LimbWidth::SINGLE_LIMB>(
+                    &term,
+                    &term + 1,
+                    product_bits,
+                    product_left_shift,
+                    acc_mode->bits,
+                    acc_mode->int_bits,
+                    acc_mode->quantization,
+                    acc_mode->overflow
+                );
+                acc += term;
+            }
+            dst[m * DST_STEP] = acc;
+        }
+    }
+
+    template <LimbWidth WIDTH>
     void inner_product_quantized(
         CIt src1, CIt src2, It dst, std::size_t N, std::size_t M, std::size_t DST_STEP
     ) const
@@ -1307,39 +1515,24 @@ private:
             std::fill_n(acc, dst_limbs, 0);
             for (std::size_t n = 0; n < N; n++) {
                 // A configured accumulator quantizes the full product before addition.
-                signed_fixed_point_product(
+                const auto limbs = WIDTH == LimbWidth::DOUBLE_LIMB ? 2 : product_limbs;
+                signed_component_product(
                     product.data(),
-                    product_limbs,
+                    limbs,
                     &A_it[n * src1_limbs],
                     src1_limbs,
                     &src2[n * src2_limbs],
                     src2_limbs
                 );
 
-                // *Constexpr*: conditionally sign extend product. This is needed when
-                // the resulting accumulation adds one or more additional limbs compared
-                // to the product, as adding fixed-point numbers increases integer bits.
-                if constexpr (support_sign_ext) {
-                    apy_limb_t msb_limb = product[product_limbs - 1];
-                    apy_limb_t limb_ext = apy_limb_signed_t(msb_limb) < 0 ? -1 : 0;
-                    auto&& start_it = std::begin(product) + product_limbs;
-                    std::fill(start_it, std::end(product), limb_ext);
-                }
-
-                quantize(
-                    std::begin(product),
-                    std::end(product),
+                fixed_point_cast_inplace<WIDTH>(
+                    product.data(),
+                    product.data() + limbs,
                     product_bits,
-                    product_int_bits,
+                    product_left_shift,
                     acc_mode->bits,
                     acc_mode->int_bits,
-                    acc_mode->quantization
-                );
-                overflow(
-                    std::begin(product),
-                    std::end(product),
-                    acc_mode->bits,
-                    acc_mode->int_bits,
+                    acc_mode->quantization,
                     acc_mode->overflow
                 );
                 // Accumulate the data
@@ -1357,7 +1550,7 @@ private:
 
     std::size_t src1_limbs, src2_limbs, dst_limbs, product_limbs = 0;
     std::optional<APyFixedAccumulatorOption> acc_mode;
-    int product_bits = 0, product_int_bits = 0;
+    int product_bits = 0, product_left_shift = 0;
     mutable ScratchVector<apy_limb_t, 16> product;
 };
 
@@ -1738,10 +1931,14 @@ void fixed_point_from_integer(
             // the data in the temporary array and then copy the result.
             APY_ASSERT(std::distance(begin_it, end_it) == 1);
             if (frac_bits >= 0) {
-                limb_vector_lsl(std::begin(tmp_arr), std::end(tmp_arr), frac_bits);
+                limb_vector_lsl<LimbWidth::DOUBLE_LIMB>(
+                    std::begin(tmp_arr), std::end(tmp_arr), frac_bits
+                );
             } else {
                 if constexpr (INT_IS_SIGNED) {
-                    limb_vector_asr(std::begin(tmp_arr), std::end(tmp_arr), -frac_bits);
+                    limb_vector_asr<LimbWidth::DOUBLE_LIMB>(
+                        std::begin(tmp_arr), std::end(tmp_arr), -frac_bits
+                    );
                 } else {
                     limb_vector_lsr(std::begin(tmp_arr), std::end(tmp_arr), -frac_bits);
                 }

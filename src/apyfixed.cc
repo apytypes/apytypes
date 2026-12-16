@@ -1349,7 +1349,8 @@ APyFixed APyFixed::cast(
 
     // Result that temporarily can hold all the necessary bits
     APyFixed result(
-        fixed_point_cast_bits(_bits, _int_bits, new_bits, new_int_bits), new_int_bits
+        fixed_point_cast_bits(_bits, _int_bits, new_bits, new_int_bits, overflow_mode),
+        new_int_bits
     );
     fixed_point_cast_unsafe(
         std::begin(_data),
@@ -1384,9 +1385,17 @@ APyFixed::cast_no_overflow(int bits, int int_bits, QuantizationMode quantization
     limb_vector_copy_sign_extend(src_begin, src_end, dst_begin, dst_end);
 
     // Perform quantization
-    quantize(
-        dst_begin, dst_end, _bits, _int_bits, bits, int_bits, quantization, rnd64_fx
-    );
+    const int left_shift = (bits - int_bits) - (_bits - _int_bits);
+    with_limb_width(result._data.size(), [&](auto width) {
+        quantize<decltype(width)::value>(
+            result._data.data(),
+            result._data.data() + result._data.size(),
+            _bits,
+            left_shift,
+            quantization,
+            rnd64_fx
+        );
+    });
 
     // Set the result bit-specifiers correctly
     result._bits = bits;

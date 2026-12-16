@@ -10,6 +10,48 @@ from apytypes import (
 )
 
 
+@pytest.mark.parametrize("bits", [32, 64, 128])
+@pytest.mark.parametrize("shift", [1, 64, 129])
+def test_wrap_left_shift_preserves_jam(bits, shift):
+    values = [0, 1, -1, 1 << (bits - 2), -(1 << (bits - 1))]
+    mask = (1 << bits) - 1
+    expected = [((value << shift) | 1) & mask for value in values]
+    a = APyFixedArray(values, bits=bits, frac_bits=0)
+    result = a.cast(
+        bits=bits,
+        frac_bits=shift,
+        quantization=QuantizationMode.JAM,
+        overflow=OverflowMode.WRAP,
+    )
+    assert result.to_bits() == expected
+
+
+@pytest.mark.parametrize("dst_bits", [1, 8, 32, 64])
+@pytest.mark.parametrize("shift", [1, 7, 31, 63, 64, 129])
+@pytest.mark.parametrize("mode", [QuantizationMode.TRN, QuantizationMode.JAM])
+def test_saturating_left_shift_at_source_cutoffs(dst_bits, shift, mode):
+    limit = 1 << (dst_bits - 1)
+    lo, hi = -(limit >> shift), (limit - 1) >> shift
+    values = [lo - 1, lo, lo + 1, -1, 0, 1, hi - 1, hi, hi + 1]
+    jam = int(mode == QuantizationMode.JAM)
+    expected = [max(-limit, min(limit - 1, (v << shift) | jam)) for v in values]
+    kwargs = {
+        "bits": dst_bits,
+        "frac_bits": shift,
+        "quantization": mode,
+        "overflow": OverflowMode.SAT,
+    }
+    a = APyFixedArray(values, bits=64, frac_bits=0)
+    assert a.cast(**kwargs).is_identical(
+        APyFixedArray(expected, bits=dst_bits, frac_bits=shift)
+    )
+    for v, saturated in zip(values, expected, strict=True):
+        x = APyFixed(v, bits=64, frac_bits=0)
+        assert x.cast(**kwargs).is_identical(
+            APyFixed(saturated, bits=dst_bits, frac_bits=shift)
+        )
+
+
 @pytest.mark.parametrize(
     ("value", "src_int_bits", "src_frac_bits", "dst_frac_bits"),
     [(8, 10, 66, 2), (1000, 70, 0, 0), (8, 10, 54, 2)],
