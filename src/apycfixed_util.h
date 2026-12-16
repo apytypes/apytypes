@@ -353,23 +353,14 @@ private:
     }
 
     // Round and overflow each combined component, not the partial products.
-    template <LimbWidth WIDTH = LimbWidth::MULTI_LIMB>
+    template <typename Cast>
     APY_INLINE void accumulate_quantized(
-        It acc, It term, std::size_t term_width, std::size_t acc_width
+        It acc, It term, std::size_t term_width, std::size_t acc_width, Cast cast
     ) const
     {
         for (std::size_t j = 0; j < 2; ++j) {
             auto* component = term + j * term_width;
-            fixed_point_cast_inplace<WIDTH>(
-                component,
-                component + term_width,
-                product_bits,
-                product_left_shift,
-                acc_mode->bits,
-                acc_mode->int_bits,
-                acc_mode->quantization,
-                acc_mode->overflow
-            );
+            cast(component, component + term_width);
             apy_inplace_addition_same_length(acc + j * acc_width, component, acc_width);
         }
     }
@@ -378,21 +369,25 @@ private:
         CIt src1, CIt src2, It dst, std::size_t N, std::size_t M, std::size_t DST_STEP
     ) const
     {
-        for (std::size_t m = 0; m < M; ++m) {
-            const auto row = src1 + 2 * N * m;
-            apy_limb_t acc[2] {};
-            for (std::size_t i = 0; i < N; ++i) {
-                const auto* x = &row[2 * i];
-                const auto* y = &src2[rhs_components * i];
-                apy_limb_t term[] = { x[0] * y[0], x[1] * y[0] };
-                if constexpr (complex_rhs) {
-                    term[0] -= x[1] * y[1];
-                    term[1] += x[0] * y[1];
+        with_fixed_product_cast<LimbWidth::SINGLE_LIMB>(
+            product_bits, product_left_shift, *acc_mode, [&](auto cast) {
+                for (std::size_t m = 0; m < M; ++m) {
+                    const auto row = src1 + 2 * N * m;
+                    apy_limb_t acc[2] {};
+                    for (std::size_t i = 0; i < N; ++i) {
+                        const auto* x = &row[2 * i];
+                        const auto* y = &src2[rhs_components * i];
+                        apy_limb_t term[] = { x[0] * y[0], x[1] * y[0] };
+                        if constexpr (complex_rhs) {
+                            term[0] -= x[1] * y[1];
+                            term[1] += x[0] * y[1];
+                        }
+                        accumulate_quantized(acc, term, 1, 1, cast);
+                    }
+                    std::copy_n(acc, 2, dst + m * 2 * DST_STEP);
                 }
-                accumulate_quantized<LimbWidth::SINGLE_LIMB>(acc, term, 1, 1);
             }
-            std::copy_n(acc, 2, dst + m * 2 * DST_STEP);
-        }
+        );
     }
 
     template <std::size_t lhs_width, std::size_t rhs_width>
@@ -400,47 +395,68 @@ private:
         CIt src1, CIt src2, It dst, std::size_t N, std::size_t M, std::size_t DST_STEP
     ) const
     {
-        for (std::size_t m = 0; m < M; ++m) {
-            const auto row = src1 + 2 * lhs_width * N * m;
-            apy_limb_t acc[4] {};
-            for (std::size_t i = 0; i < N; ++i) {
-                apy_limb_t term[4];
-                complex_product_two_limbs<lhs_width, rhs_width, complex_rhs>(
-                    &row[2 * lhs_width * i], &src2[rhs_components * rhs_width * i]
-                )
-                    .store(term);
-                accumulate_quantized<LimbWidth::DOUBLE_LIMB>(acc, term, 2, 2);
+        with_fixed_product_cast<LimbWidth::DOUBLE_LIMB>(
+            product_bits, product_left_shift, *acc_mode, [&](auto cast) {
+                for (std::size_t m = 0; m < M; ++m) {
+                    const auto row = src1 + 2 * lhs_width * N * m;
+                    apy_limb_t acc[4] {};
+                    for (std::size_t i = 0; i < N; ++i) {
+                        apy_limb_t term[4];
+                        complex_product_two_limbs<lhs_width, rhs_width, complex_rhs>(
+                            &row[2 * lhs_width * i],
+                            &src2[rhs_components * rhs_width * i]
+                        )
+                            .store(term);
+                        accumulate_quantized(acc, term, 2, 2, cast);
+                    }
+                    // A narrow destination needs only the low limb of each sum.
+                    auto* out = dst + m * 2 * dst_limbs * DST_STEP;
+                    std::copy_n(acc, dst_limbs, out);
+                    std::copy_n(acc + 2, dst_limbs, out + dst_limbs);
+                }
             }
-            // A narrow destination needs only the low limb of each sum.
-            auto* out = dst + m * 2 * dst_limbs * DST_STEP;
-            std::copy_n(acc, dst_limbs, out);
-            std::copy_n(acc + 2, dst_limbs, out + dst_limbs);
-        }
+        );
     }
 
     void inner_product_quantized(
         CIt src1, CIt src2, It dst, std::size_t N, std::size_t M, std::size_t DST_STEP
     ) const
     {
-        for (std::size_t m = 0; m < M; ++m) {
-            const auto row = src1 + m * N * 2 * src1_limbs;
-            auto* acc = dst + m * 2 * dst_limbs * DST_STEP;
-            std::fill_n(acc, 2 * dst_limbs, 0);
-            for (std::size_t i = 0; i < N; ++i) {
-                const auto* a = &row[i * 2 * src1_limbs];
-                const auto* c = &src2[i * rhs_components * src2_limbs];
-                if constexpr (complex_rhs) {
-                    complex_fixed_point_product(
-                        a, c, product.data(), src1_limbs, src2_limbs, product_limbs
-                    );
-                } else {
-                    complex_real_fixed_point_product(
-                        a, c, product.data(), src1_limbs, src2_limbs, product_limbs
-                    );
+        with_fixed_product_cast<LimbWidth::MULTI_LIMB>(
+            product_bits, product_left_shift, *acc_mode, [&](auto cast) {
+                for (std::size_t m = 0; m < M; ++m) {
+                    const auto row = src1 + m * N * 2 * src1_limbs;
+                    auto* acc = dst + m * 2 * dst_limbs * DST_STEP;
+                    std::fill_n(acc, 2 * dst_limbs, 0);
+                    for (std::size_t i = 0; i < N; ++i) {
+                        const auto* a = &row[i * 2 * src1_limbs];
+                        const auto* c = &src2[i * rhs_components * src2_limbs];
+                        if constexpr (complex_rhs) {
+                            complex_fixed_point_product(
+                                a,
+                                c,
+                                product.data(),
+                                src1_limbs,
+                                src2_limbs,
+                                product_limbs
+                            );
+                        } else {
+                            complex_real_fixed_point_product(
+                                a,
+                                c,
+                                product.data(),
+                                src1_limbs,
+                                src2_limbs,
+                                product_limbs
+                            );
+                        }
+                        accumulate_quantized(
+                            acc, product.data(), product_limbs, dst_limbs, cast
+                        );
+                    }
                 }
-                accumulate_quantized(acc, product.data(), product_limbs, dst_limbs);
             }
-        }
+        );
     }
 
     void (ComplexInnerProduct::*f)(

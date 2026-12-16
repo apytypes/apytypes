@@ -51,6 +51,44 @@ def test_weighted_accumulator_exact_products(
         assert (lhs @ rhs).to_bits() == expected
 
 
+@pytest.mark.parametrize("bits", [8, 32, 64, 65, 128, 129])
+@pytest.mark.parametrize(
+    "overflow", [OverflowMode.WRAP, OverflowMode.SAT, OverflowMode.NUMERIC_STD]
+)
+def test_accumulator_product_rescaling(bits, overflow):
+    # The accumulator has the same width as the unshifted product.
+    x = (1 << (bits - 5)) - 1
+    real = APyFixedArray([x], bits=bits - 4, frac_bits=0)
+    complex_lhs = APyCFixedArray([(x, -x)], bits=bits - 4, frac_bits=0)
+    rhs = APyFixedArray([2], bits=4, frac_bits=0)
+
+    with APyFixedAccumulatorContext(bits=bits, frac_bits=0, overflow=overflow):
+        assert (real @ rhs).is_identical(APyFixed(2 * x, bits=bits, frac_bits=0))
+        assert (complex_lhs @ rhs).is_identical(
+            APyCFixed((2 * x, -2 * x), bits=bits, frac_bits=0)
+        )
+
+    # Even without a change of scale, JAM must still set the low bit.
+    with APyFixedAccumulatorContext(
+        bits=bits, frac_bits=0, overflow=overflow, quantization=QuantizationMode.JAM
+    ):
+        assert (real @ rhs).to_bits() == 2 * x + 1
+        assert (complex_lhs @ rhs).to_bits() == (2 * x + 1, (1 << bits) - 2 * x + 1)
+
+    # Keeping the bit count but adding fractional bits can still overflow.
+    limit = 1 << (bits - 1)
+    pos, neg = x << 5, -(x << 5)
+    if overflow == OverflowMode.SAT:
+        pos, neg = limit - 1, -limit
+    elif overflow == OverflowMode.NUMERIC_STD:
+        pos, neg = pos % limit, neg % limit - limit
+    with APyFixedAccumulatorContext(bits=bits, frac_bits=4, overflow=overflow):
+        assert (real @ rhs).is_identical(APyFixed(pos, bits=bits, frac_bits=4))
+        assert (complex_lhs @ rhs).is_identical(
+            APyCFixed((pos, neg), bits=bits, frac_bits=4)
+        )
+
+
 @pytest.mark.parametrize("bits", [8, 65, 129])
 def test_saturating_accumulator_large_left_shift(bits):
     # The shifted product exceeds both the operand storage and the accumulator.
