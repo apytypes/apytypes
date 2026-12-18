@@ -58,33 +58,6 @@ apy_limb_t apy_left_shift(
 
 // Multiplication
 
-void apy_signed_multiplication(
-    apy_limb_t* dst,
-    std::size_t limbs,
-    const apy_limb_t* lhs,
-    std::size_t m,
-    const apy_limb_t* rhs,
-    std::size_t n
-)
-{
-    APY_ASSERT(m >= n && n > 0);
-    APY_ASSERT(limbs == m + n || limbs == m + n - 1);
-    if (limbs == m + n) {
-        unsigned_product<true>(dst, lhs, m, rhs, n);
-    } else {
-        unsigned_product<false>(dst, lhs, m, rhs, n);
-    }
-
-    // Signed lhs = unsigned lhs - sign(lhs) * B^m, where B is the limb radix.
-    // The sign(lhs)*sign(rhs)*B^(m+n) term is outside the destination.
-    if (apy_limb_signed_t(lhs[m - 1]) < 0 && m < limbs) {
-        apy_inplace_subtraction_same_length(dst + m, dst + limbs, rhs);
-    }
-    if (apy_limb_signed_t(rhs[n - 1]) < 0 && n < limbs) {
-        apy_inplace_subtraction_same_length(dst + n, dst + limbs, lhs);
-    }
-}
-
 void apy_signed_multiply_add(
     apy_limb_t* acc,
     std::size_t limbs,

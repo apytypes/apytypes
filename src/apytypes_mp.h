@@ -472,17 +472,6 @@ apy_rshift(apy_limb_t*, const apy_limb_t*, const std::size_t, const unsigned int
 
 // Multiplication
 
-//! Multiply two signed inputs into a distinct destination.
-//! m >= n > 0; dst_limbs is m+n or m+n-1 (the two full fixed-point result sizes).
-void apy_signed_multiplication(
-    apy_limb_t* dst,
-    std::size_t dst_limbs,
-    const apy_limb_t* lhs,
-    std::size_t m,
-    const apy_limb_t* rhs,
-    std::size_t n
-);
-
 //! Low two limbs of a wide operand times a signed single limb (high, low).
 static APY_INLINE std::tuple<apy_limb_t, apy_limb_t>
 apy_mixed_product_low_two(const apy_limb_t* wide, apy_limb_t narrow)
@@ -586,6 +575,53 @@ static APY_INLINE void unsigned_product(
         }
     }
 #endif
+}
+
+//! Multiply two signed inputs into a distinct destination.
+//! m >= n > 0; limbs is m+n or m+n-1 (the two full fixed-point result sizes).
+static APY_INLINE void apy_signed_multiplication(
+    apy_limb_t* dst,
+    std::size_t limbs,
+    const apy_limb_t* lhs,
+    std::size_t m,
+    const apy_limb_t* rhs,
+    std::size_t n
+)
+{
+    APY_ASSERT(m >= n && n > 0);
+    APY_ASSERT(limbs == m + n || limbs == m + n - 1);
+
+    // Signed lhs = unsigned lhs - sign(lhs) * B^m, where B is the limb radix.
+    // The sign(lhs)*sign(rhs)*B^(m+n) term is outside the destination.
+    if (m == 2 && n == 2) {
+        // Unroll both rows and mask the sign corrections into the upper limbs.
+        const auto lhs_mask = -(lhs[1] >> (APY_LIMB_SIZE_BITS - 1));
+        const auto rhs_mask = -(rhs[1] >> (APY_LIMB_SIZE_BITS - 1));
+        if (limbs == 4) {
+            unsigned_product<true>(dst, lhs, 2, rhs, 2);
+            const apy_limb_t sub_rhs[] = { rhs[0] & lhs_mask, rhs[1] & lhs_mask };
+            const apy_limb_t sub_lhs[] = { lhs[0] & rhs_mask, lhs[1] & rhs_mask };
+            apy_subtraction_length_two(dst + 2, dst + 2, sub_rhs);
+            apy_subtraction_length_two(dst + 2, dst + 2, sub_lhs);
+        } else {
+            unsigned_product<false>(dst, lhs, 2, rhs, 2);
+            dst[2] -= (rhs[0] & lhs_mask) + (lhs[0] & rhs_mask);
+        }
+        return;
+    }
+
+    if (limbs == m + n) {
+        unsigned_product<true>(dst, lhs, m, rhs, n);
+    } else {
+        unsigned_product<false>(dst, lhs, m, rhs, n);
+    }
+
+    if (apy_limb_signed_t(lhs[m - 1]) < 0 && m < limbs) {
+        apy_inplace_subtraction_same_length(dst + m, dst + limbs, rhs);
+    }
+    if (apy_limb_signed_t(rhs[n - 1]) < 0 && n < limbs) {
+        apy_inplace_subtraction_same_length(dst + n, dst + limbs, lhs);
+    }
 }
 
 template <bool subtract>
@@ -929,34 +965,41 @@ void apy_division_multiple_limbs_preinverted(
     const APyDivInverse* inv
 );
 
-template <class RANDOM_ACCESS_ITERATOR_OUT, class RANDOM_ACCESS_ITERATOR_INOUT>
+//! Write the quotient, possibly over the numerator.
+template <class RANDOM_ACCESS_ITERATOR_OUT, class RANDOM_ACCESS_ITERATOR_IN>
 void apy_division_double_limbs_preinverted(
     RANDOM_ACCESS_ITERATOR_OUT quotient,
-    RANDOM_ACCESS_ITERATOR_INOUT numerator_begin,
-    RANDOM_ACCESS_ITERATOR_INOUT numerator_end,
+    RANDOM_ACCESS_ITERATOR_IN numerator_begin,
+    RANDOM_ACCESS_ITERATOR_IN numerator_end,
     const APyDivInverse* inv
 )
 {
-    APY_ASSERT(std::distance(numerator_begin, numerator_end) >= 2);
+    const auto quotient_limbs = std::distance(numerator_begin, numerator_end) - 1;
+    APY_ASSERT(quotient_limbs > 0);
 
-    // Normalize numerator
-    apy_limb_t numerator_1
-        = (inv->norm_shift > 0
-               ? apy_inplace_left_shift(numerator_begin, numerator_end, inv->norm_shift)
-               : 0);
-    apy_limb_t numerator_0 = *(numerator_end - 1);
-
-    auto num_it = numerator_end - 2;
-    auto quot_it = quotient + std::distance(numerator_begin, numerator_end) - 2;
-
-    for (;;) {
-        *quot_it = apy_division_3by2(&numerator_1, &numerator_0, *num_it, inv);
-        if (num_it == numerator_begin) {
-            break;
+    const unsigned shift = inv->norm_shift;
+    apy_limb_t hi = 0;
+    apy_limb_t lo = numerator_begin[quotient_limbs];
+    if (shift == 0) {
+        for (auto i = quotient_limbs; i-- > 0;) {
+            quotient[i] = apy_division_3by2(&hi, &lo, numerator_begin[i], inv);
         }
-        --num_it;
-        --quot_it;
+        return;
     }
+
+    // Seed the remainder with the two highest normalized digits. Read ahead
+    // before each quotient store so the numerator can be overwritten in place.
+    const unsigned overlap = APY_LIMB_SIZE_BITS - shift;
+    auto current = numerator_begin[quotient_limbs - 1];
+    hi = lo >> overlap;
+    lo = (lo << shift) | (current >> overlap);
+    for (auto i = quotient_limbs - 1; i > 0; --i) {
+        const auto next = numerator_begin[i - 1];
+        const auto digit = (current << shift) | (next >> overlap);
+        quotient[i] = apy_division_3by2(&hi, &lo, digit, inv);
+        current = next;
+    }
+    quotient[0] = apy_division_3by2(&hi, &lo, current << shift, inv);
 }
 
 //! Write the quotient, possibly over the numerator.
