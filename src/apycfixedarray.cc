@@ -847,6 +847,7 @@ APyCFixedArray APyCFixedArray::operator/(const APyFixedArray& rhs) const
             throw nb::python_error();
         }
 
+        const auto inv = APyDivInverse::prepare_inplace(abs_den.data(), den_limbs);
         for (std::size_t component : { 2 * i, 2 * i + 1 }) {
             auto src = _data.begin() + component * src_limbs;
             fixed_point_division_precomputed_denominator(
@@ -855,6 +856,7 @@ APyCFixedArray APyCFixedArray::operator/(const APyFixedArray& rhs) const
                 src + src_limbs,
                 abs_den.begin(),
                 den_limbs,
+                inv,
                 negative,
                 rhs.bits(),
                 dst_limbs,
@@ -906,43 +908,31 @@ APyCFixedArray APyCFixedArray::operator/(const APyFixed& rhs) const
     }
 #endif
 
-    std::size_t res_real_limbs = bits_to_limbs(res_bits);
-    ScratchVector<apy_limb_t, 16> scratch(res_real_limbs);
+    const std::size_t src_limbs = _itemsize / 2;
+    const std::size_t dst_limbs = result._itemsize / 2;
+    ScratchVector<apy_limb_t, 16> scratch(dst_limbs);
     ScratchVector<apy_limb_t, 16> abs_den(rhs._data.size());
     bool den_negative
         = limb_vector_abs(rhs._data.begin(), rhs._data.end(), std::begin(abs_den));
     std::size_t den_significant_limbs
         = significant_limbs(std::begin(abs_den), std::end(abs_den));
 
-    for (std::size_t i = 0; i < _nitems; i++) {
-        auto res_real = std::begin(result._data) + i * result._itemsize;
-        auto res_imag = res_real + result._itemsize / 2;
-        auto src_real_begin = std::begin(_data) + i * _itemsize;
-        auto src_real_end = src_real_begin + _itemsize / 2;
-        auto src_imag_begin = src_real_end;
-        auto src_imag_end = src_imag_begin + _itemsize / 2;
+    // All real and imaginary components share one prepared scalar divisor.
+    const auto inv
+        = APyDivInverse::prepare_inplace(abs_den.data(), den_significant_limbs);
+    for (std::size_t component = 0; component < 2 * _nitems; ++component) {
+        auto src = _data.begin() + component * src_limbs;
 
         fixed_point_division_precomputed_denominator(
-            res_real,
-            src_real_begin,
-            src_real_end,
-            std::begin(abs_den),
+            result._data.begin() + component * dst_limbs,
+            src,
+            src + src_limbs,
+            abs_den.begin(),
             den_significant_limbs,
+            inv,
             den_negative,
             rhs.bits(),
-            res_real_limbs,
-            scratch
-        );
-
-        fixed_point_division_precomputed_denominator(
-            res_imag,
-            src_imag_begin,
-            src_imag_end,
-            std::begin(abs_den),
-            den_significant_limbs,
-            den_negative,
-            rhs.bits(),
-            res_real_limbs,
+            dst_limbs,
             scratch
         );
     }

@@ -5,6 +5,36 @@ import pytest
 from apytypes import APyCFixed, APyCFixedArray, APyFixed, APyFixedArray, fx
 
 
+def test_division_reuses_prepared_real_divisor():
+    bits = 193
+    # Vary the significant length and normalization shift between elements.
+    divisors = [-(2**140 + 7), 3, 2**80 + 1, -(2**192), 2**153 - 5]
+    values = [(2**131 + i, -17 - i) for i in range(len(divisors))]
+    x = APyCFixedArray(values, bits=bits, int_bits=bits)
+    y = APyFixedArray(divisors, bits=bits, int_bits=bits)
+
+    def quotient(value, den):
+        magnitude = (abs(value) << bits) // abs(den)
+        return -magnitude if (value < 0) != (den < 0) else magnitude
+
+    def expected(denominators):
+        return APyCFixedArray(
+            [
+                (quotient(a, d), quotient(b, d))
+                for (a, b), d in zip(values, denominators)
+            ],
+            bits=2 * bits + 1,
+            int_bits=bits + 1,
+        )
+
+    scalar = y[0]
+    assert (x / y).is_identical(expected(divisors))
+    assert (x / scalar).is_identical(expected([divisors[0]] * len(values)))
+    assert (x[0] / scalar).is_identical(expected(divisors)[0])
+    assert y.is_identical(APyFixedArray(divisors, bits=bits, int_bits=bits))
+    assert scalar.is_identical(y[0])
+
+
 @pytest.mark.parametrize("bits", [64, 65, 128, 193, 512])
 def test_division_signed_denominator_squares(bits: int):
     limit = 1 << (bits - 1)
