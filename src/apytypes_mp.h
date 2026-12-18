@@ -8,7 +8,6 @@
 #include <cstddef>  // std::size_t
 #include <cstdint>  // std::int64_t, std::uint64_t, std::int32_t, std::uint32_t
 #include <iterator> // std::distance
-#include <vector>   // std::vector
 
 #include "apytypes_fwd.h"
 #include "apytypes_intrinsics.h"
@@ -864,54 +863,6 @@ private:
     //! Compute the 3/2 (or 2/1) inverse.
     void compute_3by2_inverse();
 };
-
-//! Write the unsigned quotient, using the numerator as scratch space and
-//! leaving the denominator unchanged.
-template <class RANDOM_ACCESS_ITERATOR_OUT, class RANDOM_ACCESS_ITERATOR_IN>
-void apy_unsigned_division(
-    RANDOM_ACCESS_ITERATOR_OUT quotient,
-    RANDOM_ACCESS_ITERATOR_IN numerator_begin,
-    RANDOM_ACCESS_ITERATOR_IN numerator_end,
-    RANDOM_ACCESS_ITERATOR_IN denominator_begin,
-    RANDOM_ACCESS_ITERATOR_IN denominator_end
-)
-{
-    auto denominator_limbs = std::distance(denominator_begin, denominator_end);
-    auto numerator_limbs = std::distance(numerator_begin, numerator_end);
-    APY_ASSERT(denominator_begin < denominator_end);
-    APY_ASSERT(numerator_begin < numerator_end);
-    APY_ASSERT(numerator_limbs >= denominator_limbs);
-
-    auto inv = APyDivInverse(denominator_begin.data(), denominator_limbs);
-    if (denominator_limbs > 2 && inv.norm_shift > 0) {
-        auto norm_denominator = std::vector<apy_limb_t>(denominator_limbs);
-        apy_limb_t carry = apy_left_shift(
-            norm_denominator.data(),
-            denominator_begin.data(),
-            denominator_limbs,
-            inv.norm_shift
-        );
-        APY_ASSERT(carry == 0);
-        (void)carry; // Avoid unused-warning
-        apy_division_multiple_limbs_preinverted(
-            &*quotient,
-            numerator_begin.data(),
-            numerator_limbs,
-            norm_denominator.data(),
-            denominator_limbs,
-            &inv
-        );
-    } else {
-        apy_unsigned_division_preinverted(
-            quotient,
-            numerator_begin,
-            numerator_end,
-            denominator_begin,
-            denominator_end,
-            &inv
-        );
-    }
-}
 
 //! Write the quotient using a precomputed inverse and the numerator as scratch.
 //! Divisors longer than two limbs must already be shifted left by inv->norm_shift;

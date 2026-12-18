@@ -466,7 +466,7 @@ APyCFixed APyCFixed::operator/(const APyFixed& rhs) const
     }
 #endif
 
-    // Multi-limb fallback with precomputed absolute denominator
+    // Both components share the prepared real divisor.
     std::size_t res_real_limbs = bits_to_limbs(res_bits);
     ScratchVector<apy_limb_t, 16> scratch(res_real_limbs);
     ScratchVector<apy_limb_t, 16> abs_den(rhs._data.size());
@@ -474,6 +474,8 @@ APyCFixed APyCFixed::operator/(const APyFixed& rhs) const
         = limb_vector_abs(rhs._data.begin(), rhs._data.end(), std::begin(abs_den));
     std::size_t den_significant_limbs
         = significant_limbs(std::begin(abs_den), std::end(abs_den));
+    const auto inv
+        = APyDivInverse::prepare_inplace(abs_den.data(), den_significant_limbs);
 
     // Divide real part (negation handled internally)
     fixed_point_division_precomputed_denominator(
@@ -482,6 +484,7 @@ APyCFixed APyCFixed::operator/(const APyFixed& rhs) const
         real_end(),
         std::begin(abs_den),
         den_significant_limbs,
+        inv,
         den_negative,
         rhs.bits(),
         res_real_limbs,
@@ -495,6 +498,7 @@ APyCFixed APyCFixed::operator/(const APyFixed& rhs) const
         imag_end(),
         std::begin(abs_den),
         den_significant_limbs,
+        inv,
         den_negative,
         rhs.bits(),
         res_real_limbs,

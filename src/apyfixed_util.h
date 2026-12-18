@@ -646,9 +646,8 @@ static APY_INLINE void fixed_divide_wide_by_scalar(
 #endif
 
 //! Iterator-based multi-limb two's complement fixed-point division using a
-//! precomputed absolute denominator. The scratch vector must have space for at least
-//! `quotient_limbs` limbs, which are used for the absolute value of the shifted
-//! numerator. Result is negated in place if the operand signs differ.
+//! divisor prepared by APyDivInverse::prepare_inplace. The first `quotient_limbs`
+//! limbs of scratch hold the shifted absolute numerator, disjoint from the divisor.
 template <
     typename RANDOM_ACCESS_ITERATOR_IN1,
     typename RANDOM_ACCESS_ITERATOR_IN2,
@@ -659,31 +658,35 @@ static APY_INLINE void fixed_point_division_precomputed_denominator(
     RANDOM_ACCESS_ITERATOR_IN1 numerator_end,
     RANDOM_ACCESS_ITERATOR_IN2 abs_den_begin,
     std::size_t den_significant_limbs,
+    const APyDivInverse& inv,
     bool denominator_negative,
     int denominator_bits,
     std::size_t quotient_limbs,
     ScratchVector<apy_limb_t, 16>& scratch
 )
 {
+    const std::size_t numerator_limbs = std::distance(numerator_begin, numerator_end);
     APY_ASSERT(den_significant_limbs > 0);
-    APY_ASSERT(quotient_limbs >= std::distance(numerator_begin, numerator_end));
+    APY_ASSERT(quotient_limbs >= numerator_limbs);
 
     // Compute absolute value of numerator
     auto abs_num_begin = std::begin(scratch);
     auto abs_num_end = abs_num_begin + quotient_limbs;
-    std::fill(abs_num_begin, abs_num_end, apy_limb_t(0));
     bool sign_num = limb_vector_abs(numerator_begin, numerator_end, abs_num_begin);
+    // The absolute-value copy overwrote the low limbs; only the padding needs clearing.
+    std::fill(abs_num_begin + numerator_limbs, abs_num_end, apy_limb_t(0));
 
     // Left-shift numerator by denominator bits
     limb_vector_lsl(abs_num_begin, abs_num_end, denominator_bits);
 
     // Perform unsigned division using the precomputed absolute denominator
-    apy_unsigned_division(
+    apy_unsigned_division_preinverted(
         quotient,
         abs_num_begin,
         abs_num_end,
         abs_den_begin,
-        abs_den_begin + den_significant_limbs
+        abs_den_begin + den_significant_limbs,
+        &inv
     );
 
     // Negate result if signs differ
@@ -715,9 +718,7 @@ static APY_INLINE void fixed_point_division_generic(
 {
     std::size_t denominator_limbs = std::distance(denominator_begin, denominator_end);
 
-    auto abs_num_begin = std::begin(scratch);
-    auto abs_num_end = abs_num_begin + quotient_limbs;
-    auto abs_den_begin = abs_num_end;
+    auto abs_den_begin = std::begin(scratch) + quotient_limbs;
     auto abs_den_end = abs_den_begin + denominator_limbs;
 
     // Compute absolute value of denominator
@@ -728,32 +729,18 @@ static APY_INLINE void fixed_point_division_generic(
     const auto inv
         = APyDivInverse::prepare_inplace(&*abs_den_begin, den_significant_limbs);
 
-    // Compute absolute value of numerator
-    bool sign_num = limb_vector_abs(numerator_begin, numerator_end, abs_num_begin);
-    // The absolute-value copy overwrote the low limbs; only the padding needs clearing.
-    std::fill(
-        abs_num_begin + std::distance(numerator_begin, numerator_end),
-        abs_num_end,
-        apy_limb_t(0)
-    );
-
-    // Left-shift numerator by denominator bits
-    limb_vector_lsl(abs_num_begin, abs_num_end, denominator_bits);
-
-    // Perform unsigned division using the precomputed absolute denominator
-    apy_unsigned_division_preinverted(
+    fixed_point_division_precomputed_denominator(
         quotient,
-        abs_num_begin,
-        abs_num_end,
+        numerator_begin,
+        numerator_end,
         abs_den_begin,
-        abs_den_begin + den_significant_limbs,
-        &inv
+        den_significant_limbs,
+        inv,
+        sign_den,
+        denominator_bits,
+        quotient_limbs,
+        scratch
     );
-
-    // Negate result if signs differ
-    if (sign_num ^ sign_den) {
-        limb_vector_negate_inplace(quotient, quotient + quotient_limbs);
-    }
 }
 
 //! Multiply a wide two's-complement value by a signed single limb.
