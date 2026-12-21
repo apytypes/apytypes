@@ -42,6 +42,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `from_float` for binary64 floating-point is fixed (#1043).
 - Conversion of the minimum signed 64-bit fixed-point value to Python floats
   and NumPy arrays.
+- Floating-point array casts use quantization when a bias change narrows the
+  exponent range.
 - Proper nesting using multiple levels of APyTypes contexts.
 - Utility functions `fp` and `fx` automatically detect complex-valued arrays.
 - Correct output bias for logical operations on `APyFloat`.
