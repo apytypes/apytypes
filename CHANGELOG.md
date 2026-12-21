@@ -54,6 +54,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Floating-point addition with mixed formats.
 - Floating-point addition when subnormals are rounded to normals for large mantissas.
 - Overflow handling for floating-point addition with Jamming.
+- Subnormal values are preserved when widening the mantissa of `APyFloatArray`
+  without changing the bias.
 
 ### Changed
 
