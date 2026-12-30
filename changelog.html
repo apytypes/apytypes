@@ -339,6 +339,10 @@ object that the new object will inherit all properties (number of bits etc) from
 <li><p>Utility function <code class="docutils literal notranslate"><span class="pre">nextafter</span></code> for real arrays.</p></li>
 <li><p>Direct assignment of Python numeric types to APyTypes arrays.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">__int__</span></code> and <code class="docutils literal notranslate"><span class="pre">__trunc__</span></code> for <code class="docutils literal notranslate"><span class="pre">APyFixed</span></code> and <code class="docutils literal notranslate"><span class="pre">APyFloat</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">get_fixed_quantization_mode</span></code> and <code class="docutils literal notranslate"><span class="pre">get_fixed_overflow_mode</span></code> to inspect the
+active fixed-point cast settings (#1113).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">__bool__</span></code> for all real and complex scalars.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">all</span></code> and <code class="docutils literal notranslate"><span class="pre">any</span></code> for all array types.</p></li>
 </ul>
 </section>
 <section id="fixed">

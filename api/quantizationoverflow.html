@@ -603,6 +603,31 @@ from the C++ standard library.</p>
 </dd></dl>
 
 <dl class="py function">
+<dt class="sig sig-object py" id="apytypes.get_fixed_quantization_mode">
+<span class="sig-prename descclassname"><span class="pre">apytypes.</span></span><span class="sig-name descname"><span class="pre">get_fixed_quantization_mode</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#apytypes.QuantizationMode" title="apytypes.QuantizationMode"><span class="pre">QuantizationMode</span></a></span></span><a class="headerlink" href="#apytypes.get_fixed_quantization_mode" title="Link to this definition">¶</a></dt>
+<dd><p>Return the current thread’s fixed-point quantization mode.</p>
+<p>This is the default when <code class="docutils literal notranslate"><span class="pre">quantization</span></code> is omitted from <code class="docutils literal notranslate"><span class="pre">cast()</span></code>.
+Equivalent modes use the fixed-point name, e.g. <code class="docutils literal notranslate"><span class="pre">TRN</span></code> for <code class="docutils literal notranslate"><span class="pre">TO_NEG</span></code>.</p>
+<div class="versionadded">
+<p><span class="versionmodified added">Added in version 0.6.</span></p>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><a class="reference internal" href="#apytypes.QuantizationMode" title="apytypes.QuantizationMode"><code class="xref py py-class docutils literal notranslate"><span class="pre">QuantizationMode</span></code></a></dt><dd></dd>
+</dl>
+</dd>
+</dl>
+<div class="admonition seealso">
+<p class="admonition-title">See also</p>
+<dl class="simple">
+<dt><a class="reference internal" href="context.html#apytypes.APyFixedCastContext" title="apytypes.APyFixedCastContext"><code class="xref py py-obj docutils literal notranslate"><span class="pre">APyFixedCastContext</span></code></a></dt><dd></dd>
+<dt><a class="reference internal" href="#apytypes.get_fixed_overflow_mode" title="apytypes.get_fixed_overflow_mode"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_fixed_overflow_mode</span></code></a></dt><dd></dd>
+</dl>
+</div>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="apytypes.get_fixed_quantization_seed">
 <span class="sig-prename descclassname"><span class="pre">apytypes.</span></span><span class="sig-name descname"><span class="pre">get_fixed_quantization_seed</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span></span><a class="headerlink" href="#apytypes.get_fixed_quantization_seed" title="Link to this definition">¶</a></dt>
 <dd><p>Return the currently used fixed-point quantization seed.</p>
@@ -704,6 +729,30 @@ Using this table one can derive the sign for subtraction as well.</p>
 <img alt="Illustration of numeric_std overflowing" src="../_images/NUMERIC_STD.png" />
 </dd></dl>
 
+<dl class="py function">
+<dt class="sig sig-object py" id="apytypes.get_fixed_overflow_mode">
+<span class="sig-prename descclassname"><span class="pre">apytypes.</span></span><span class="sig-name descname"><span class="pre">get_fixed_overflow_mode</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#apytypes.OverflowMode" title="OverflowMode"><span class="pre">OverflowMode</span></a></span></span><a class="headerlink" href="#apytypes.get_fixed_overflow_mode" title="Link to this definition">¶</a></dt>
+<dd><p>Return the current thread’s fixed-point overflow mode.</p>
+<p>This is the default when <code class="docutils literal notranslate"><span class="pre">overflow</span></code> is omitted from <code class="docutils literal notranslate"><span class="pre">cast()</span></code>.</p>
+<div class="versionadded">
+<p><span class="versionmodified added">Added in version 0.6.</span></p>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><dl class="simple">
+<dt><a class="reference internal" href="#apytypes.OverflowMode" title="apytypes.OverflowMode"><code class="xref py py-class docutils literal notranslate"><span class="pre">OverflowMode</span></code></a></dt><dd></dd>
+</dl>
+</dd>
+</dl>
+<div class="admonition seealso">
+<p class="admonition-title">See also</p>
+<dl class="simple">
+<dt><a class="reference internal" href="context.html#apytypes.APyFixedCastContext" title="apytypes.APyFixedCastContext"><code class="xref py py-obj docutils literal notranslate"><span class="pre">APyFixedCastContext</span></code></a></dt><dd></dd>
+<dt><a class="reference internal" href="#apytypes.get_fixed_quantization_mode" title="apytypes.get_fixed_quantization_mode"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_fixed_quantization_mode</span></code></a></dt><dd></dd>
+</dl>
+</div>
+</dd></dl>
+
 </section>
 </section>
 
@@ -803,6 +852,7 @@ Using this table one can derive the sign for subtraction as well.</p>
 <li><a class="reference internal" href="#apytypes.set_float_quantization_mode"><code class="docutils literal notranslate"><span class="pre">set_float_quantization_mode()</span></code></a></li>
 <li><a class="reference internal" href="#apytypes.get_float_quantization_seed"><code class="docutils literal notranslate"><span class="pre">get_float_quantization_seed()</span></code></a></li>
 <li><a class="reference internal" href="#apytypes.set_float_quantization_seed"><code class="docutils literal notranslate"><span class="pre">set_float_quantization_seed()</span></code></a></li>
+<li><a class="reference internal" href="#apytypes.get_fixed_quantization_mode"><code class="docutils literal notranslate"><span class="pre">get_fixed_quantization_mode()</span></code></a></li>
 <li><a class="reference internal" href="#apytypes.get_fixed_quantization_seed"><code class="docutils literal notranslate"><span class="pre">get_fixed_quantization_seed()</span></code></a></li>
 <li><a class="reference internal" href="#apytypes.set_fixed_quantization_seed"><code class="docutils literal notranslate"><span class="pre">set_fixed_quantization_seed()</span></code></a></li>
 </ul>
@@ -814,6 +864,7 @@ Using this table one can derive the sign for subtraction as well.</p>
 <li><a class="reference internal" href="#apytypes.OverflowMode.NUMERIC_STD"><code class="docutils literal notranslate"><span class="pre">OverflowMode.NUMERIC_STD</span></code></a></li>
 </ul>
 </li>
+<li><a class="reference internal" href="#apytypes.get_fixed_overflow_mode"><code class="docutils literal notranslate"><span class="pre">get_fixed_overflow_mode()</span></code></a></li>
 </ul>
 </li>
 </ul>
