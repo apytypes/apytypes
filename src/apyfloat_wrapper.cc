@@ -308,6 +308,7 @@ void bind_float(nb::module_& m)
             .. versionadded:: 0.6
             )pbdoc"
         )
+        .def("__bool__", [](const APyFloat& self) { return !self.is_zero(); })
         .def("__float__", &APyFloat::operator double)
         .def_static(
             "from_bits",

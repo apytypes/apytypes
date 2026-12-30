@@ -64,6 +64,46 @@ APY_INLINE void require_float_bit_spec(
     }
 }
 
+//! Bind the same NumPy-compatible logical reductions on all array types.
+template <typename Array> void bind_logical_reductions(nb::class_<Array>& cls)
+{
+    auto bind = [&](const char* name, auto method, const char* doc, const char* sig) {
+        cls.def(
+            name,
+            method,
+            nb::arg("axis") = nb::none(),
+            nb::arg("out") = nb::none(),
+            nb::arg("keepdims") = false,
+            nb::kw_only(),
+            nb::arg("where").none() = true,
+            doc,
+            nb::sig(sig)
+        );
+    };
+    bind(
+        "all",
+        &Array::template logical_reduce<true>,
+        "Test whether all selected elements are nonzero. Empty reductions are true.\n\n"
+        "Reduce over one axis, a tuple of axes, or the whole array by default. "
+        "Use keepdims to retain reduced axes with size one. NumPy handles the "
+        "optional output array (out) and broadcast mask (where).",
+        "def all(self, axis: int | tuple[int, ...] | None = None, "
+        "out: NDArray[Any] | None = None, keepdims: bool = False, *, "
+        "where: object = True) -> bool | NDArray[Any]"
+    );
+    bind(
+        "any",
+        &Array::template logical_reduce<false>,
+        "Test whether any selected element is nonzero. Empty reductions are false.\n\n"
+        "Reduce over one axis, a tuple of axes, or the whole array by default. "
+        "Use keepdims to retain reduced axes with size one. NumPy handles the "
+        "optional output array (out) and broadcast mask (where).",
+        "def any(self, axis: int | tuple[int, ...] | None = None, "
+        "out: NDArray[Any] | None = None, keepdims: bool = False, *, "
+        "where: object = True) -> bool | NDArray[Any]"
+    );
+}
+
 //! Mark Python-exposed parameter which does *not* support implicit conversion on call.
 //! An optional name parameter can be passed to overwrite the implicit parameter name.
 #define NB_NARG(...) nb::arg(__VA_ARGS__).noconvert()

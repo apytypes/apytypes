@@ -5,6 +5,13 @@ import pytest
 from apytypes import APyCFloat, APyFloat, QuantizationMode
 
 
+def test_to_bool():
+    assert not APyCFloat((1, 1), (0, 0), (0, 0), 5, 3)
+    assert APyCFloat((0, 0), (15, 0), (0, 0), 5, 3)
+    assert APyCFloat((0, 0), (0, 0), (0, 1), 12, 3)
+    assert APyCFloat((0, 0), (0, 31), (0, 1), 5, 3)  # Imaginary NaN
+
+
 def test_not_implemented():
     _ = APyCFloat.from_complex(1.0, exp_bits=10, man_bits=20).__str__(base=10)
 

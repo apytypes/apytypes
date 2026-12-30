@@ -606,6 +606,7 @@ void bind_fixed(nb::module_& m)
             .. versionadded:: 0.6
             )pbdoc"
         )
+        .def("__bool__", [](const APyFixed& self) { return !self.is_zero(); })
         .def("__float__", &APyFixed::operator double)
         .def("__repr__", &APyFixed::repr)
         .def("__str__", &APyFixed::to_string, nb::arg("base") = 10)

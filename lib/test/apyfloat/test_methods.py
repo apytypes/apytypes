@@ -42,6 +42,15 @@ def test_to_int_special_values(conversion, sign):
         conversion(APyFloat(sign, 31, 1, 5, 3))
 
 
+@pytest.mark.parametrize("sign", [0, 1])
+def test_to_bool(sign):
+    assert not APyFloat(sign, 0, 0, 5, 3)
+    assert APyFloat(sign, 0, 1, 12, 3)  # Subnormal below binary64 range
+    assert APyFloat(sign, 15, 0, 5, 3)
+    assert APyFloat(sign, 31, 0, 5, 3)  # Infinity
+    assert APyFloat(sign, 31, 1, 5, 3)  # NaN
+
+
 def real_is_nan(fp: APyFloat | APyCFloat) -> bool:
     """
     Test if an `APyFloat` is NaN, or if the real part of an `APyCFloat` is NaN.

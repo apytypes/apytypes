@@ -190,6 +190,13 @@ def test_to_int(bit_pattern, bits, int_bits, expected, conversion):
     assert result == expected
 
 
+def test_to_bool():
+    assert not APyFixed(0, int_bits=4, frac_bits=4)
+    assert APyFixed(-1, int_bits=4, frac_bits=4)
+    assert APyFixed(1, int_bits=1, frac_bits=1100)
+    assert APyFixed(1 << 100, int_bits=128, frac_bits=0)
+
+
 def test_to_float():
     assert float(APyFixed(0, bits=1, int_bits=0)) == 0.0
     assert float(APyFixed(0, bits=1234, int_bits=123)) == 0.0
