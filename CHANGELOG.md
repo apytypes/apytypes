@@ -29,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Utility function `nextafter` for real arrays.
 - Direct assignment of Python numeric types to APyTypes arrays.
 - `__int__` and `__trunc__` for `APyFixed` and `APyFloat`.
+- `get_fixed_quantization_mode` and `get_fixed_overflow_mode` to inspect the
+  active fixed-point cast settings (#1113).
 
 ### Fixed
 

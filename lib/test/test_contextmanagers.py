@@ -12,6 +12,8 @@ from apytypes import (
     QuantizationMode,
     fp,
     fx,
+    get_fixed_overflow_mode,
+    get_fixed_quantization_mode,
     get_fixed_quantization_seed,
     get_float_quantization_mode,
     get_float_quantization_seed,
@@ -280,6 +282,69 @@ class TestFxCastContext:
 
         assert a.cast(int_bits=3, frac_bits=0).is_identical(fx(1.0, 3, 0))
         assert b.cast(int_bits=3, frac_bits=0).is_identical(fx(-2.0, 3, 0))
+
+    def test_get_fixed_cast_modes(self):
+        assert get_fixed_quantization_mode() is QuantizationMode.TRN
+        assert get_fixed_overflow_mode() is OverflowMode.WRAP
+
+        # A partial context inherits the other mode on entry, not construction.
+        saturate = APyFixedCastContext(overflow=OverflowMode.SAT)
+        with APyFixedCastContext(quantization=QuantizationMode.RND_CONV):
+            assert get_fixed_quantization_mode() is QuantizationMode.RND_CONV
+            assert get_fixed_overflow_mode() is OverflowMode.WRAP
+            with saturate:
+                assert get_fixed_quantization_mode() is QuantizationMode.RND_CONV
+                assert get_fixed_overflow_mode() is OverflowMode.SAT
+            assert get_fixed_quantization_mode() is QuantizationMode.RND_CONV
+            assert get_fixed_overflow_mode() is OverflowMode.WRAP
+
+        assert get_fixed_quantization_mode() is QuantizationMode.TRN
+        assert get_fixed_overflow_mode() is OverflowMode.WRAP
+
+    def test_get_fixed_cast_modes_after_exception(self):
+        def round_and_raise():
+            with APyFixedCastContext(quantization=QuantizationMode.RND):
+                assert get_fixed_quantization_mode() is QuantizationMode.RND
+                assert get_fixed_overflow_mode() is OverflowMode.SAT
+                raise RuntimeError("leave cast context")
+
+        with APyFixedCastContext(overflow=OverflowMode.SAT):
+            with pytest.raises(RuntimeError, match="leave cast context"):
+                round_and_raise()
+            assert get_fixed_quantization_mode() is QuantizationMode.TRN
+            assert get_fixed_overflow_mode() is OverflowMode.SAT
+
+        assert get_fixed_overflow_mode() is OverflowMode.WRAP
+
+    def test_get_fixed_modes_match_cast_defaults(self):
+        # The first element requires rounding and the second overflows.
+        x = APyFixedArray.from_float([1.5, 5.0], int_bits=4, frac_bits=1)
+        with APyFixedCastContext(QuantizationMode.RND_CONV, OverflowMode.SAT):
+            implicit = x.cast(int_bits=3, frac_bits=0)
+            assert implicit.is_identical(
+                APyFixedArray.from_float([2, 3], int_bits=3, frac_bits=0)
+            )
+            # Explicit arguments only affect the individual cast.
+            explicit = x.cast(
+                int_bits=3,
+                frac_bits=0,
+                quantization=QuantizationMode.TRN,
+                overflow=OverflowMode.WRAP,
+            )
+            assert explicit.is_identical(
+                APyFixedArray.from_float([1, -3], int_bits=3, frac_bits=0)
+            )
+            q, o = get_fixed_quantization_mode(), get_fixed_overflow_mode()
+
+        assert implicit.is_identical(
+            x.cast(int_bits=3, frac_bits=0, quantization=q, overflow=o)
+        )
+
+    def test_fixed_and_float_quantization_names(self):
+        with APyFloatQuantizationContext(QuantizationMode.TIES_EVEN):
+            with APyFixedCastContext(quantization=QuantizationMode.TIES_EVEN):
+                assert get_fixed_quantization_mode() is QuantizationMode.RND_CONV
+                assert get_float_quantization_mode() is QuantizationMode.TIES_EVEN
 
 
 class TestAccumulatorContext:
