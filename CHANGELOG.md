@@ -36,6 +36,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Signed fixed-point accumulator results now wrap and sign-extend consistently
+  for dot products, matrix multiplication, and convolution.
 - Creation of floating-point scalars and arrays from large negative Python integers.
 - Wrapped fixed-point casts from multi-limb sources now store the correct signed
   value.

@@ -1000,6 +1000,11 @@ private:
                         cast(&term, &term + 1);
                         acc += term;
                     }
+                    if (acc_mode->overflow == OverflowMode::WRAP) {
+                        with_fixed_wrap<LimbWidth::SINGLE_LIMB>(
+                            acc_mode->bits, [&](auto wrap) { wrap(&acc, &acc + 1); }
+                        );
+                    }
                     dst[m * DST_STEP] = acc;
                 }
             }
@@ -1033,6 +1038,11 @@ private:
                         apy_inplace_iterator_addition_same_length(
                             acc, acc + dst_limbs, std::begin(product)
                         );
+                    }
+                    if (acc_mode->overflow == OverflowMode::WRAP) {
+                        with_fixed_wrap<WIDTH>(acc_mode->bits, [&](auto wrap) {
+                            wrap(acc, acc + dst_limbs);
+                        });
                     }
                 }
             }

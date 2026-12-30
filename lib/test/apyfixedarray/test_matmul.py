@@ -115,6 +115,32 @@ def test_accumulator_product_rescaling(bits, overflow):
         )
 
 
+@pytest.mark.parametrize("bits", [2, 8, 16, 31, 32, 33, 63, 64, 65, 127, 128, 129])
+def test_wrapped_accumulator_result_is_canonical_for_matmul(bits):
+    value = 1 << (bits - 2)
+    limit = 1 << (bits - 1)
+    lhs = APyFixedArray([value, value], bits=bits, int_bits=bits)
+    rhs = APyFixedArray([1, 1], bits=2, int_bits=2)
+    expected = APyFixed(-limit, bits=bits, int_bits=bits)
+
+    with APyFixedAccumulatorContext(
+        bits=bits, int_bits=bits, overflow=OverflowMode.WRAP
+    ):
+        dot = lhs @ rhs
+        matrix_lhs = APyFixedArray([[value, value]], bits=bits, int_bits=bits)
+        matvec = matrix_lhs @ rhs
+        matrix = matrix_lhs @ rhs.reshape((2, 1))
+
+    for result in (dot, matvec[0], matrix[0, 0]):
+        assert result.is_identical(expected)
+        assert APyFixed(result.to_bits(), bits=bits, int_bits=bits).is_identical(
+            expected
+        )
+        assert result.cast(bits=bits + 2, int_bits=bits + 2).is_identical(
+            APyFixed(-limit, bits=bits + 2, int_bits=bits + 2)
+        )
+
+
 @pytest.mark.parametrize("bits", [8, 65, 129])
 def test_saturating_accumulator_large_left_shift(bits):
     # The shifted product exceeds both the operand storage and the accumulator.
