@@ -219,6 +219,8 @@ the bias will converge towards zero the more bits are quantized away (except for
 
 .. autofunction:: apytypes.set_float_quantization_seed
 
+.. autofunction:: apytypes.get_fixed_quantization_mode
+
 .. autofunction:: apytypes.get_fixed_quantization_seed
 
 .. autofunction:: apytypes.set_fixed_quantization_seed
@@ -281,3 +283,5 @@ Overflow modes
 
    .. image:: ../_static/NUMERIC_STD.png
       :alt: Illustration of numeric_std overflowing
+
+.. autofunction:: apytypes.get_fixed_overflow_mode

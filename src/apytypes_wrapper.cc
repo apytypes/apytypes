@@ -197,6 +197,15 @@ void bind_common(nb::module_& m)
             R"pbdoc(Stochastic rounding with equal probability.)pbdoc"
         );
 
+    // Nanobind returns the first name for each value (the floating-point alias).
+    // Keep the last name for fixed-point casts without changing the float API.
+    nb::dict fixed_modes;
+    nb::object members = m.attr("QuantizationMode").attr("__members__");
+    for (nb::handle mode : members.attr("values")()) {
+        nb::object value = mode.attr("value");
+        fixed_modes[value] = mode;
+    }
+
     nb::enum_<OverflowMode>(m, "OverflowMode")
         .value(
             "WRAP",
@@ -340,6 +349,51 @@ void bind_common(nb::module_& m)
             -------
             :class:`int`
 
+            )pbdoc"
+        )
+        .def(
+            "get_fixed_quantization_mode",
+            [fixed_modes]() -> nb::object {
+                const auto mode = get_fixed_cast_mode().quantization;
+                return fixed_modes[nb::int_(static_cast<int>(mode))];
+            },
+            nb::sig("def get_fixed_quantization_mode() -> QuantizationMode"),
+            R"pbdoc(
+            Return the current thread's fixed-point quantization mode.
+
+            This is the default when ``quantization`` is omitted from ``cast()``.
+            Equivalent modes use the fixed-point name, e.g. ``TRN`` for ``TO_NEG``.
+
+            .. versionadded:: 0.6
+
+            Returns
+            -------
+            :class:`QuantizationMode`
+
+            See Also
+            --------
+            APyFixedCastContext
+            get_fixed_overflow_mode
+            )pbdoc"
+        )
+        .def(
+            "get_fixed_overflow_mode",
+            []() { return get_fixed_cast_mode().overflow; },
+            R"pbdoc(
+            Return the current thread's fixed-point overflow mode.
+
+            This is the default when ``overflow`` is omitted from ``cast()``.
+
+            .. versionadded:: 0.6
+
+            Returns
+            -------
+            :class:`OverflowMode`
+
+            See Also
+            --------
+            APyFixedCastContext
+            get_fixed_quantization_mode
             )pbdoc"
         )
         .def(

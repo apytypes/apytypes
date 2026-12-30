@@ -210,6 +210,43 @@ def get_fixed_quantization_seed() -> int:
     :class:`int`
     """
 
+def get_fixed_quantization_mode() -> QuantizationMode:
+    """
+    Return the current thread's fixed-point quantization mode.
+
+    This is the default when ``quantization`` is omitted from ``cast()``.
+    Equivalent modes use the fixed-point name, e.g. ``TRN`` for ``TO_NEG``.
+
+    .. versionadded:: 0.6
+
+    Returns
+    -------
+    :class:`QuantizationMode`
+
+    See Also
+    --------
+    APyFixedCastContext
+    get_fixed_overflow_mode
+    """
+
+def get_fixed_overflow_mode() -> OverflowMode:
+    """
+    Return the current thread's fixed-point overflow mode.
+
+    This is the default when ``overflow`` is omitted from ``cast()``.
+
+    .. versionadded:: 0.6
+
+    Returns
+    -------
+    :class:`OverflowMode`
+
+    See Also
+    --------
+    APyFixedCastContext
+    get_fixed_quantization_mode
+    """
+
 @overload
 def set_array_library(array_lib: ThirdPartyArrayLibrary) -> None: ...
 @overload

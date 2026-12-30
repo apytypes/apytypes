@@ -16,7 +16,10 @@ from apytypes import (
     APyFloatAccumulatorContext,
     APyFloatArray,
     APyFloatQuantizationContext,
+    OverflowMode,
     QuantizationMode,
+    get_fixed_overflow_mode,
+    get_fixed_quantization_mode,
 )
 
 # #################################################################################### #
@@ -64,6 +67,8 @@ def test_apyfloat_quantization_context():
 def _test_apyfixed_cast_context(success: list[bool] | None = None):
     a = APyFixed.from_float(1.5, int_bits=3, frac_bits=1)
 
+    assert get_fixed_quantization_mode() == QuantizationMode.TRN
+    assert get_fixed_overflow_mode() == OverflowMode.WRAP
     assert a.cast(int_bits=3, frac_bits=0).is_identical(
         APyFixed.from_float(1.0, int_bits=3, frac_bits=0)
     )
@@ -71,14 +76,21 @@ def _test_apyfixed_cast_context(success: list[bool] | None = None):
         int_bits=3, frac_bits=0, quantization=QuantizationMode.RND
     ).is_identical(APyFixed.from_float(2.0, int_bits=3, frac_bits=0))
 
-    with APyFixedCastContext(QuantizationMode.RND):
+    with APyFixedCastContext(QuantizationMode.RND, OverflowMode.SAT):
+        assert get_fixed_quantization_mode() == QuantizationMode.RND
+        assert get_fixed_overflow_mode() == OverflowMode.SAT
         assert a.cast(int_bits=3, frac_bits=0).is_identical(
             APyFixed.from_float(2.0, int_bits=3, frac_bits=0)
         )
     with APyFixedCastContext(QuantizationMode.TRN):
+        assert get_fixed_quantization_mode() == QuantizationMode.TRN
+        assert get_fixed_overflow_mode() == OverflowMode.WRAP
         assert a.cast(int_bits=3, frac_bits=0).is_identical(
             APyFixed.from_float(1.0, int_bits=3, frac_bits=0)
         )
+
+    assert get_fixed_quantization_mode() == QuantizationMode.TRN
+    assert get_fixed_overflow_mode() == OverflowMode.WRAP
 
     if success is not None:
         success[0] = True
@@ -89,13 +101,15 @@ def test_apyfixed_cast_context():
     # Run test on main Python thread first
     _test_apyfixed_cast_context()
 
-    # Run the test on a new thread after entering a new accumulator context
-    with APyFixedCastContext(QuantizationMode.RND):
+    # Run the test on a new thread after entering a new cast context
+    with APyFixedCastContext(QuantizationMode.RND, OverflowMode.SAT):
         success = [False]
         t = threading.Thread(target=_test_apyfixed_cast_context, args=(success,))
         t.start()
         t.join()
         assert success[0]
+        assert get_fixed_quantization_mode() == QuantizationMode.RND
+        assert get_fixed_overflow_mode() == OverflowMode.SAT
 
 
 # #################################################################################### #
