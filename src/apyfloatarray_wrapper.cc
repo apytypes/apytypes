@@ -65,7 +65,8 @@ static auto L_OP(const APyFloatArray& lhs, const R_TYPE& rhs)
 
 void bind_float_array(nb::module_& m)
 {
-    nb::class_<APyFloatArray>(m, "APyFloatArray")
+    nb::class_<APyFloatArray> cls(m, "APyFloatArray");
+    cls
 
         /*
          * Constructor: construct from a list of Python integers
@@ -1925,6 +1926,8 @@ void bind_float_array(nb::module_& m)
             :class:`APyFloatArray`
             )pbdoc"
         );
+
+    bind_logical_reductions(cls);
 
     nb::class_<APyFloatArrayIterator>(m, "APyFloatArrayIterator")
         .def(

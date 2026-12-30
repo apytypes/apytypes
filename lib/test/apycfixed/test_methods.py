@@ -1,6 +1,12 @@
 from apytypes import APyCFixed, APyCFixedArray, APyFixed, APyFloat
 
 
+def test_to_bool():
+    assert not APyCFixed((0, 0), int_bits=4, frac_bits=4)
+    assert APyCFixed((-1, 0), int_bits=4, frac_bits=4)
+    assert APyCFixed((0, 1), int_bits=1, frac_bits=1100)
+
+
 def test_real_imag_properties():
     assert APyCFixed.from_complex(2.0 + 3.0j, 20, 30).real.is_identical(
         APyFixed.from_float(2.0, 20, 30)

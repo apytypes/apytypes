@@ -756,6 +756,7 @@ class APyCFixed:
 
     def __repr__(self) -> str: ...
     def __str__(self, base: int = 10) -> str: ...
+    def __bool__(self) -> bool: ...
     def __complex__(self) -> complex: ...
     def __lshift__(self, shift_amnt: int) -> APyCFixed: ...
     def __rshift__(self, shift_amnt: int) -> APyCFixed: ...
@@ -2226,6 +2227,33 @@ class APyCFixedArray:
     def __array__(
         self, dtype: object | None = None, copy: bool | None = None
     ) -> NDArray[numpy.complex128]: ...
+    def all(
+        self,
+        axis: int | tuple[int, ...] | None = None,
+        out: NDArray[Any] | None = None,
+        keepdims: bool = False,
+        *,
+        where: object = True,
+    ) -> bool | NDArray[Any]:
+        """
+        Test whether all selected elements are nonzero. Empty reductions are true.
+
+        Reduce over one axis, a tuple of axes, or the whole array by default. Use keepdims to retain reduced axes with size one. NumPy handles the optional output array (out) and broadcast mask (where).
+        """
+
+    def any(
+        self,
+        axis: int | tuple[int, ...] | None = None,
+        out: NDArray[Any] | None = None,
+        keepdims: bool = False,
+        *,
+        where: object = True,
+    ) -> bool | NDArray[Any]:
+        """
+        Test whether any selected element is nonzero. Empty reductions are false.
+
+        Reduce over one axis, a tuple of axes, or the whole array by default. Use keepdims to retain reduced axes with size one. NumPy handles the optional output array (out) and broadcast mask (where).
+        """
 
 class APyCFixedArrayIterator:
     def __iter__(self) -> APyCFixedArrayIterator: ...
@@ -2526,6 +2554,7 @@ class APyCFloat:
         .. versionadded:: 0.6
         """
 
+    def __bool__(self) -> bool: ...
     def __complex__(self) -> complex: ...
     @staticmethod
     def from_bits(
@@ -4328,6 +4357,33 @@ class APyCFloatArray:
     def __array__(
         self, dtype: object | None = None, copy: bool | None = None
     ) -> NDArray[numpy.complex128]: ...
+    def all(
+        self,
+        axis: int | tuple[int, ...] | None = None,
+        out: NDArray[Any] | None = None,
+        keepdims: bool = False,
+        *,
+        where: object = True,
+    ) -> bool | NDArray[Any]:
+        """
+        Test whether all selected elements are nonzero. Empty reductions are true.
+
+        Reduce over one axis, a tuple of axes, or the whole array by default. Use keepdims to retain reduced axes with size one. NumPy handles the optional output array (out) and broadcast mask (where).
+        """
+
+    def any(
+        self,
+        axis: int | tuple[int, ...] | None = None,
+        out: NDArray[Any] | None = None,
+        keepdims: bool = False,
+        *,
+        where: object = True,
+    ) -> bool | NDArray[Any]:
+        """
+        Test whether any selected element is nonzero. Empty reductions are false.
+
+        Reduce over one axis, a tuple of axes, or the whole array by default. Use keepdims to retain reduced axes with size one. NumPy handles the optional output array (out) and broadcast mask (where).
+        """
 
 class APyCFloatArrayIterator:
     def __iter__(self) -> APyCFloatArrayIterator: ...
@@ -4889,6 +4945,7 @@ class APyFixed:
         .. versionadded:: 0.6
         """
 
+    def __bool__(self) -> bool: ...
     def __float__(self) -> float: ...
     def __repr__(self) -> str: ...
     def __str__(self, base: int = 10) -> str: ...
@@ -6471,6 +6528,33 @@ class APyFixedArray:
     def __array__(
         self, dtype: object | None = None, copy: bool | None = None
     ) -> NDArray[numpy.float64]: ...
+    def all(
+        self,
+        axis: int | tuple[int, ...] | None = None,
+        out: NDArray[Any] | None = None,
+        keepdims: bool = False,
+        *,
+        where: object = True,
+    ) -> bool | NDArray[Any]:
+        """
+        Test whether all selected elements are nonzero. Empty reductions are true.
+
+        Reduce over one axis, a tuple of axes, or the whole array by default. Use keepdims to retain reduced axes with size one. NumPy handles the optional output array (out) and broadcast mask (where).
+        """
+
+    def any(
+        self,
+        axis: int | tuple[int, ...] | None = None,
+        out: NDArray[Any] | None = None,
+        keepdims: bool = False,
+        *,
+        where: object = True,
+    ) -> bool | NDArray[Any]:
+        """
+        Test whether any selected element is nonzero. Empty reductions are false.
+
+        Reduce over one axis, a tuple of axes, or the whole array by default. Use keepdims to retain reduced axes with size one. NumPy handles the optional output array (out) and broadcast mask (where).
+        """
 
 class APyFixedArrayIterator:
     def __iter__(self) -> APyFixedArrayIterator: ...
@@ -6768,6 +6852,7 @@ class APyFloat:
         .. versionadded:: 0.6
         """
 
+    def __bool__(self) -> bool: ...
     def __float__(self) -> float: ...
     @staticmethod
     def from_bits(
@@ -8986,6 +9071,34 @@ class APyFloatArray:
         Returns
         -------
         :class:`APyFloatArray`
+        """
+
+    def all(
+        self,
+        axis: int | tuple[int, ...] | None = None,
+        out: NDArray[Any] | None = None,
+        keepdims: bool = False,
+        *,
+        where: object = True,
+    ) -> bool | NDArray[Any]:
+        """
+        Test whether all selected elements are nonzero. Empty reductions are true.
+
+        Reduce over one axis, a tuple of axes, or the whole array by default. Use keepdims to retain reduced axes with size one. NumPy handles the optional output array (out) and broadcast mask (where).
+        """
+
+    def any(
+        self,
+        axis: int | tuple[int, ...] | None = None,
+        out: NDArray[Any] | None = None,
+        keepdims: bool = False,
+        *,
+        where: object = True,
+    ) -> bool | NDArray[Any]:
+        """
+        Test whether any selected element is nonzero. Empty reductions are false.
+
+        Reduce over one axis, a tuple of axes, or the whole array by default. Use keepdims to retain reduced axes with size one. NumPy handles the optional output array (out) and broadcast mask (where).
         """
 
 class APyFloatArrayIterator:

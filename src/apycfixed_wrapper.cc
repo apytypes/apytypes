@@ -552,6 +552,7 @@ void bind_cfixed(nb::module_& m)
          */
         .def("__repr__", &APyCFixed::repr)
         .def("__str__", &APyCFixed::to_string, nb::arg("base") = 10)
+        .def("__bool__", [](const APyCFixed& self) { return !self.is_zero(); })
         .def("__complex__", &APyCFixed::to_complex)
         .def("__lshift__", &APyCFixed::operator<<, NB_OP("shift_amnt"))
         .def("__rshift__", &APyCFixed::operator>>, NB_OP("shift_amnt"))

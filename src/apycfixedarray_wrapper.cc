@@ -174,7 +174,8 @@ using cplx_t = std::complex<double>;
 
 void bind_cfixed_array(nb::module_& m)
 {
-    nb::class_<APyCFixedArray>(m, "APyCFixedArray")
+    nb::class_<APyCFixedArray> cls(m, "APyCFixedArray");
+    cls
 
         /*
          * Constructor: construct from a Python sequence of integers
@@ -1710,6 +1711,8 @@ void bind_cfixed_array(nb::module_& m)
         )
 
         ;
+
+    bind_logical_reductions(cls);
 
     nb::class_<APyCFixedArrayIterator>(m, "APyCFixedArrayIterator")
         .def(

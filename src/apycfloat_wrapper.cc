@@ -424,6 +424,7 @@ void bind_cfloat(nb::module_& m)
             .. versionadded:: 0.6
             )pbdoc"
         )
+        .def("__bool__", [](const APyCFloat& self) { return !self.is_zero(); })
         .def("__complex__", &APyCFloat::to_complex)
         .def_static(
             "from_bits",

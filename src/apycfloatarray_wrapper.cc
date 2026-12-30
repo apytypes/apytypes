@@ -111,7 +111,8 @@ using complex_t = std::complex<double>;
 
 void bind_cfloat_array(nb::module_& m)
 {
-    nb::class_<APyCFloatArray>(m, "APyCFloatArray")
+    nb::class_<APyCFloatArray> cls(m, "APyCFloatArray");
+    cls
 
         /*
          * Base constructor
@@ -1811,6 +1812,8 @@ void bind_cfloat_array(nb::module_& m)
         )
 
         ;
+
+    bind_logical_reductions(cls);
 
     nb::class_<APyCFloatArrayIterator>(m, "APyCFloatArrayIterator")
         .def(

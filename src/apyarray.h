@@ -16,11 +16,12 @@
 
 // Python object access through Nanobind
 #include <nanobind/nanobind.h>
-#include <nanobind/ndarray.h>     // nanobind::ndarray
-#include <nanobind/stl/complex.h> // std::complex (with nanobind support)
-#include <nanobind/stl/string.h>  // std::string (with nanobind support)
-#include <nanobind/stl/variant.h> // std::variant (with nanobind support)
-#include <nanobind/stl/vector.h>  // std::vector (with nanobind support)
+#include <nanobind/ndarray.h>      // nanobind::ndarray
+#include <nanobind/stl/complex.h>  // std::complex (with nanobind support)
+#include <nanobind/stl/optional.h> // std::optional (with nanobind support)
+#include <nanobind/stl/string.h>   // std::string (with nanobind support)
+#include <nanobind/stl/variant.h>  // std::variant (with nanobind support)
+#include <nanobind/stl/vector.h>   // std::vector (with nanobind support)
 namespace nb = nanobind;
 
 #include <algorithm>   // std::min_element
@@ -1527,16 +1528,17 @@ public:
 
 private:
     //! Work horse of `array_fold` using recursive descent.
-    template <typename RANDOM_ACCESS_ITERATOR_IN, typename RANDOM_ACCESS_ITERATOR_INOUT>
+    template <
+        typename RANDOM_ACCESS_ITERATOR_IN,
+        typename RANDOM_ACCESS_ITERATOR_INOUT,
+        typename FOLD_OP>
     std::size_t array_fold_recursive_descent(
         RANDOM_ACCESS_ITERATOR_IN src_it,
         RANDOM_ACCESS_ITERATOR_INOUT dst_it,
         const std::vector<std::size_t>& axes,
         const std::vector<std::size_t>& strides,
         std::size_t dst_itemsize,
-        std::function<
-            void(typename vector_type::iterator, typename vector_type::const_iterator)>
-            bin_op,
+        FOLD_OP& bin_op,
         std::size_t dim = 0
     ) const
     {
@@ -1750,6 +1752,82 @@ public:
         );
 
         return result;
+    }
+
+    //! Reduce exact element truth values without converting numbers to binary64.
+    template <bool ALL>
+    nb::object logical_reduce(
+        const std::optional<PyShapeParam_t>& axis,
+        const nb::object& out,
+        bool keepdims,
+        const nb::object& where
+    ) const
+    {
+        auto nonzero = [](auto begin, auto end) {
+            if constexpr (std::is_same_v<T, apy_limb_t>) {
+                return !limb_vector_is_zero(begin, end);
+            } else {
+                return std::any_of(begin, end, [](const APyFloatData& x) {
+                    return x.exp != 0 || x.man != 0;
+                });
+            }
+        };
+
+        auto axes = axis ? get_normalized_axes(*axis, _ndim)
+                         : cpp_axes_from_python(axis, _ndim);
+        const bool scalar = axes.size() == _ndim && (!keepdims || _ndim == 0);
+
+        // Let NumPy handle mask broadcasting and output dtype/aliasing rules.
+        if (!out.is_none() || where.ptr() != Py_True) {
+            nb::ndarray<nb::numpy, bool> mask(to_ndarray<bool>(nonzero));
+            auto result = mask.cast().attr(ALL ? "all" : "any")(
+                nb::arg("axis") = axis,
+                nb::arg("out") = out,
+                nb::arg("keepdims") = keepdims,
+                nb::arg("where") = where
+            );
+            if (scalar && out.is_none()) {
+                return nb::bool_(result);
+            }
+            return result;
+        }
+
+        if (scalar) {
+            // Short-circuit a scalar reduction, including the empty-array identity.
+            for (auto it = _data.cbegin(); it != _data.cend(); it += _itemsize) {
+                if (nonzero(it, it + _itemsize) != ALL) {
+                    return nb::bool_(!ALL);
+                }
+            }
+            return nb::bool_(ALL);
+        }
+
+        std::vector<std::size_t> shape;
+        for (std::size_t dim = 0; dim < _ndim; ++dim) {
+            if (std::find(axes.begin(), axes.end(), dim) == axes.end()) {
+                shape.push_back(_shape[dim]);
+            } else if (keepdims) {
+                shape.push_back(1);
+            }
+        }
+        const auto size = fold_shape(shape);
+        auto* data = new bool[size];
+        nb::capsule owner(data, [](void* p) noexcept {
+            delete[] static_cast<bool*>(p);
+        });
+        std::fill_n(data, size, ALL);
+        auto fold = [&](bool* dst, auto src) {
+            if (*dst == ALL) {
+                *dst = nonzero(src, src + _itemsize);
+            }
+        };
+        if (_nitems) {
+            array_fold_recursive_descent(
+                _data.cbegin(), data, axes, strides_from_shape(_shape), 1, fold
+            );
+        }
+        nb::ndarray<bool> result(data, shape.size(), shape.data(), owner);
+        return nb::cast(make_third_party_ndarray(result, get_array_library()));
     }
 
     // Return the number of elements folded when folding `*this` using `axes`

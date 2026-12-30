@@ -37,6 +37,64 @@ from apytypes import (
 from apytypes.typing import APyArray
 
 
+@pytest.mark.parametrize(
+    "array_type", [APyFixedArray, APyCFixedArray, APyFloatArray, APyCFloatArray]
+)
+def test_logical_reductions(array_type):
+    a = array_type.from_float([0, -0.5, 1], 5, 5)
+    assert a.all() is False
+    assert a.any() is True
+    assert a[1:].all() is True
+    assert a[:1].any() is False
+    empty = zeros((2, 0, 3), spec=a)
+    assert empty.all() is True
+    assert empty.any() is False
+
+
+@pytest.mark.parametrize(
+    "array_type", [APyFixedArray, APyCFixedArray, APyFloatArray, APyCFloatArray]
+)
+@pytest.mark.parametrize("axis", [None, 0, -1, (2, 0), (0, 1, 2), ()])
+@pytest.mark.parametrize("keepdims", [False, True])
+def test_logical_reduction_axes(array_type, axis, keepdims):
+    np = pytest.importorskip("numpy")
+    values = [[[0, 0], [1, -2]], [[3, 0], [0, 4]]]
+    a = array_type.from_float(values, 5, 5)
+    for op in (np.all, np.any):
+        expected = op(values, axis=axis, keepdims=keepdims)
+        actual = op(a, axis=axis, keepdims=keepdims)
+        np.testing.assert_array_equal(actual, expected, strict=True)
+
+
+@pytest.mark.parametrize("op", ["all", "any"])
+def test_logical_reduction_options(op):
+    np = pytest.importorskip("numpy")
+    a = APyFixedArray.from_float([[0, -1], [1, 0]], 5, 5)
+    reduce = getattr(a, op)
+    out = np.empty(2, dtype=np.int32)
+    assert reduce(axis=1, out=out, where=[False, True]) is out
+    np.testing.assert_array_equal(out, [1, 0])
+    assert reduce(where=False) is (op == "all")
+    empty = zeros((2, 0, 3), spec=a)
+    np.testing.assert_array_equal(
+        getattr(empty, op)(axis=1), np.full((2, 3), op == "all")
+    )
+    with pytest.raises(ValueError, match="Repeated axis"):
+        reduce(axis=(1, -1))
+    with pytest.raises(ValueError, match="Axis don't match array"):
+        reduce(axis=2)
+
+
+def test_logical_reduction_exact_values():
+    assert APyFixedArray([1, 1 << 100], int_bits=1, frac_bits=1100).all()
+    assert APyFloatArray([1, 0], [0, 0], [0, 1], 12, 3).any()
+    for array_type in (APyCFixedArray, APyCFloatArray):
+        assert array_type.from_complex([1j, -1], 5, 5).all()
+    for array_type in (APyFloatArray, APyCFloatArray):
+        assert not array_type.from_float([-0.0, 0.0], 5, 5).any()
+        assert array_type.from_float([float("inf"), float("nan")], 5, 5).all()
+
+
 @overload
 def _Arrange(
     array_type: type[APyFloatArray], end: int, start: int = 0, jump: int = 1

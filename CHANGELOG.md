@@ -31,6 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `__int__` and `__trunc__` for `APyFixed` and `APyFloat`.
 - `get_fixed_quantization_mode` and `get_fixed_overflow_mode` to inspect the
   active fixed-point cast settings (#1113).
+- `__bool__` for all real and complex scalars.
+- `all` and `any` for all array types.
 
 ### Fixed
 
