@@ -2,8 +2,10 @@ import pytest
 
 from apytypes import (
     APyCFixedArray,
+    APyFixed,
     APyFixedAccumulatorContext,
     APyFixedArray,
+    OverflowMode,
     QuantizationMode,
     convolve,
 )
@@ -174,3 +176,23 @@ def test_convolve_accumulator_mode(fx_array: type[APyCFixedArray]):
             assert convolve(a, b).is_identical(
                 fx_array.from_float(result, int_bits=int_bits, frac_bits=frac_bits)
             )
+
+
+@pytest.mark.parametrize("bits", [2, 8, 16, 31, 32, 33, 63, 64, 65, 127, 128, 129])
+def test_convolve_wrapped_accumulator_result_is_canonical(bits: int):
+    value = 1 << (bits - 2)
+    limit = 1 << (bits - 1)
+    lhs = APyFixedArray([value, value], bits=bits, int_bits=bits)
+    rhs = APyFixedArray([1, 1], bits=2, int_bits=2)
+    with APyFixedAccumulatorContext(
+        bits=bits, int_bits=bits, overflow=OverflowMode.WRAP
+    ):
+        result = convolve(lhs, rhs)
+
+    center = result[1]
+    expected = APyFixed(-limit, bits=bits, int_bits=bits)
+    assert center.is_identical(expected)
+    assert APyFixed(center.to_bits(), bits=bits, int_bits=bits).is_identical(expected)
+    assert center.cast(bits=bits + 2, int_bits=bits + 2).is_identical(
+        APyFixed(-limit, bits=bits + 2, int_bits=bits + 2)
+    )
