@@ -918,6 +918,32 @@ void bind_cfloat_array(nb::module_& m)
             )pbdoc")
 
         .def_static(
+            "empty",
+            [](const PyShapeParam_t& shape,
+               std::optional<int> exp_bits,
+               std::optional<int> man_bits,
+               std::optional<exp_t> bias,
+               const nb::object& spec) {
+                apply_float_spec(spec, exp_bits, man_bits, bias);
+                require_float_bit_spec(exp_bits, man_bits);
+                return APyCFloatArray::empty(shape, *exp_bits, *man_bits, bias);
+            },
+            nb::arg("shape"),
+            nb::arg("exp_bits") = nb::none(),
+            nb::arg("man_bits") = nb::none(),
+            nb::arg("bias") = std::nullopt,
+            nb::kw_only(),
+            nb::arg("spec") = nb::none(),
+            R"pbdoc(
+            Return a new array of the given shape and format with uninitialized elements.
+
+            The arguments are the same as for :meth:`APyCFloatArray.zeros`. Assign each
+            element before reading it. Use :meth:`APyCFloatArray.zeros` if you need zeros.
+
+            .. versionadded:: 0.6
+            )pbdoc"
+        )
+        .def_static(
             "zeros",
             [](const PyShapeParam_t& shape,
                std::optional<int> exp_bits,

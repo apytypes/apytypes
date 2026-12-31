@@ -29,6 +29,8 @@
 
    .. automethod:: copy
 
+   .. automethod:: empty
+
    .. automethod:: eye
 
    .. automethod:: full

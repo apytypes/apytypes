@@ -684,6 +684,174 @@ def expand_dims(a: APyArray, axis: int | tuple[int, ...]) -> APyArray:
 
 
 @overload
+def empty(
+    shape: int | tuple[int, ...], *, spec: APyFixed | APyFixedArray
+) -> APyFixedArray: ...
+@overload
+def empty(
+    shape: int | tuple[int, ...], *, spec: APyCFixed | APyCFixedArray
+) -> APyCFixedArray: ...
+@overload
+def empty(
+    shape: int | tuple[int, ...], *, spec: APyFloat | APyFloatArray
+) -> APyFloatArray: ...
+@overload
+def empty(
+    shape: int | tuple[int, ...], *, spec: APyCFloat | APyCFloatArray
+) -> APyCFloatArray: ...
+@overload
+def empty(
+    shape: int | tuple[int, ...],
+    *,
+    int_bits: int,
+    frac_bits: int,
+    force_complex: Literal[False] | None = None,
+) -> APyFixedArray: ...
+@overload
+def empty(
+    shape: int | tuple[int, ...],
+    *,
+    int_bits: int,
+    frac_bits: int,
+    force_complex: Literal[True],
+) -> APyCFixedArray: ...
+
+
+@overload
+def empty(
+    shape: int | tuple[int, ...],
+    *,
+    bits: int,
+    int_bits: int,
+    force_complex: Literal[False] | None = None,
+) -> APyFixedArray: ...
+@overload
+def empty(
+    shape: int | tuple[int, ...],
+    *,
+    bits: int,
+    int_bits: int,
+    force_complex: Literal[True],
+) -> APyCFixedArray: ...
+
+
+@overload
+def empty(
+    shape: int | tuple[int, ...],
+    *,
+    bits: int,
+    frac_bits: int,
+    force_complex: Literal[False] | None = None,
+) -> APyFixedArray: ...
+@overload
+def empty(
+    shape: int | tuple[int, ...],
+    *,
+    bits: int,
+    frac_bits: int,
+    force_complex: Literal[True],
+) -> APyCFixedArray: ...
+
+
+@overload
+def empty(
+    shape: int | tuple[int, ...],
+    *,
+    exp_bits: int,
+    man_bits: int,
+    bias: int | None = None,
+    force_complex: Literal[False] | None = None,
+) -> APyFloatArray: ...
+@overload
+def empty(
+    shape: int | tuple[int, ...],
+    *,
+    exp_bits: int,
+    man_bits: int,
+    bias: int | None = None,
+    force_complex: Literal[True],
+) -> APyCFloatArray: ...
+
+
+@overload
+def empty(
+    shape: int | tuple[int, ...],
+    *,
+    int_bits: int | None = None,
+    frac_bits: int | None = None,
+    bits: int | None = None,
+    exp_bits: int | None = None,
+    man_bits: int | None = None,
+    bias: int | None = None,
+    force_complex: bool | None = None,
+) -> APyArray: ...
+
+
+def empty(
+    shape: int | tuple[int, ...],
+    *,
+    int_bits: int | None = None,
+    frac_bits: int | None = None,
+    bits: int | None = None,
+    exp_bits: int | None = None,
+    man_bits: int | None = None,
+    bias: int | None = None,
+    force_complex: bool | None = None,
+    spec: APyScalar | APyArray | None = None,
+) -> APyArray:
+    """
+    Return a new array of the given shape and format with uninitialized elements.
+
+    Assign each element before reading it. If you need the elements to start at
+    zero, use :func:`zeros` instead.
+
+    Specify two of `int_bits`, `frac_bits`, and `bits` for fixed-point arrays, or
+    `exp_bits` and `man_bits` with an optional `bias` for floating-point arrays.
+    Set `force_complex=True` for complex values. Alternatively, pass a scalar or
+    array as `spec` to inherit its type and format instead of specifying them.
+
+    Parameters
+    ----------
+    shape : :class:`int` or tuple of ints
+        Length of a one-dimensional array or shape of a multidimensional array.
+    int_bits : :class:`int`, optional
+        Number of fixed-point integer bits.
+    frac_bits : :class:`int`, optional
+        Number of fixed-point fractional bits.
+    bits : :class:`int`, optional
+        Total number of fixed-point bits.
+    exp_bits : :class:`int`, optional
+        Number of exponent bits.
+    man_bits : :class:`int`, optional
+        Number of mantissa bits.
+    bias : :class:`int`, optional
+        Exponent bias. Defaults to ``2**(exp_bits - 1) - 1``.
+    force_complex : :class:`bool`, optional
+        Return a complex-valued array.
+    spec : :class:`APyScalar` or :class:`APyArray`, optional
+        Infer the format from this object. Cannot be combined with explicit
+        bit-specifiers or `force_complex`.
+
+    .. versionadded:: 0.6
+    """
+    _validate_spec(
+        spec, int_bits, frac_bits, bits, exp_bits, man_bits, bias, force_complex
+    )
+    if spec is not None:
+        int_bits, frac_bits, bits, exp_bits, man_bits, bias, force_complex = (
+            _specifiers_from_spec(spec)
+        )
+    a_type = _determine_array_type(int_bits, frac_bits, bits, exp_bits, man_bits, bias)
+    if a_type is APyFixedArray:
+        fixed_type = APyCFixedArray if force_complex else APyFixedArray
+        return fixed_type.empty(shape, int_bits, frac_bits, bits)
+    if a_type is APyFloatArray:
+        float_type = APyCFloatArray if force_complex else APyFloatArray
+        return float_type.empty(shape, exp_bits, man_bits, bias)
+    raise ValueError("empty: could not determine array type from bit-specifiers")
+
+
+@overload
 def zeros(
     shape: tuple[int, ...], *, spec: APyFixed | APyFixedArray
 ) -> APyFixedArray: ...

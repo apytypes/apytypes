@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `empty` constructors for all array types and `apytypes.empty` for creating
+  arrays with uninitialized elements.
 - `OverflowMode.ERROR` raises `OverflowError` on overflow in real and complex
   fixed-point casts and accumulators.
 - Specializations for complex-real fixed-point multiplication and division.
