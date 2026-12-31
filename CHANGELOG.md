@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - ROM generators for (System)Verilog, Spade, Chisel, Amaranth, and Spinal HDL.
 - Getters for real and imaginary part of `APyCFloatArray`.
 - Support for logic NOT, AND, OR, and XOR in `APyCFloat`.
+- Bitwise AND, OR, and XOR for fixed-point scalars and all array types, and
+  bitwise NOT for `APyCFloatArray`. Binary operations extend both operands to
+  a common format before combining their bits.
 - Convenience cast functions to `APyCFloat` and `APyCFloatArray`.
 - Parameter for `seed` in `APyFloatAccumulatorContext`.
 - Utility function `from_bits`.

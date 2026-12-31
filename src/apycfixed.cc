@@ -149,12 +149,10 @@ APyCFixed::APyCFixed(int bits, int int_bits, std::initializer_list<apy_limb_t> l
  * *                            Arithmetic member functions                         * *
  * ********************************************************************************** */
 
-template <class base_op, class ripple_carry_op>
-inline APyCFixed APyCFixed::_apycfixed_base_add_sub(const APyCFixed& rhs) const
+template <class Op> APyCFixed APyCFixed::aligned_binary(const APyCFixed& rhs) const
 {
-    const int res_int_bits = std::max(rhs.int_bits(), int_bits()) + 1;
-    const int res_frac_bits = std::max(rhs.frac_bits(), frac_bits());
-    const int res_bits = res_int_bits + res_frac_bits;
+    const auto [res_bits, res_int_bits] = aligned_fixed_spec<Op>(spec(), rhs.spec());
+    const int res_frac_bits = res_bits - res_int_bits;
 
     APyCFixed result(res_bits, res_int_bits);
     auto lhs_shift = unsigned(res_frac_bits - frac_bits());
@@ -162,16 +160,16 @@ inline APyCFixed APyCFixed::_apycfixed_base_add_sub(const APyCFixed& rhs) const
 
     if (unsigned(res_bits) <= APY_LIMB_SIZE_BITS) {
         // Result bits fits in a single limb. Use native operation
-        result._data[0] = base_op {}( // real
+        result._data[0] = Op {}( // real
             _data[0] << lhs_shift,
             rhs._data[0] << rhs_shift
         );
-        result._data[1] = base_op {}( // imag
+        result._data[1] = Op {}( // imag
             _data[1] << lhs_shift,
             rhs._data[1] << rhs_shift
         );
     } else {
-        // Resulting number of bits is more than one limb. Use ripple-carry operation
+        // Align and combine the two components independently.
         APyCFixed op(res_bits, res_int_bits);
         _cast_no_quantize_no_overflow(
             real_begin(), real_end(), result.real_begin(), result.real_end(), lhs_shift
@@ -185,17 +183,10 @@ inline APyCFixed APyCFixed::_apycfixed_base_add_sub(const APyCFixed& rhs) const
         _cast_no_quantize_no_overflow(
             rhs.imag_begin(), rhs.imag_end(), op.imag_begin(), op.imag_end(), rhs_shift
         );
-        ripple_carry_op {}(
-            &*result.real_begin(),  // dst
-            &*result.real_begin(),  // src1
-            &*op.real_begin(),      // src2
-            result._data.size() / 2 // limb_vector_length
-        );
-        ripple_carry_op {}(
-            &*result.imag_begin(),  // dst
-            &*result.imag_begin(),  // src1
-            &*op.imag_begin(),      // src2
-            result._data.size() / 2 // limb_vector_length
+        const auto limbs = result._data.size() / 2;
+        combine_fixed_limbs<Op>(result._data.data(), op._data.data(), limbs);
+        combine_fixed_limbs<Op>(
+            result._data.data() + limbs, op._data.data() + limbs, limbs
         );
     }
 
@@ -204,12 +195,27 @@ inline APyCFixed APyCFixed::_apycfixed_base_add_sub(const APyCFixed& rhs) const
 
 APyCFixed APyCFixed::operator+(const APyCFixed& rhs) const
 {
-    return _apycfixed_base_add_sub<std::plus<>, apy_add_n_functor<>>(rhs);
+    return aligned_binary<std::plus<>>(rhs);
 }
 
 APyCFixed APyCFixed::operator-(const APyCFixed& rhs) const
 {
-    return _apycfixed_base_add_sub<std::minus<>, apy_sub_n_functor<>>(rhs);
+    return aligned_binary<std::minus<>>(rhs);
+}
+
+APyCFixed APyCFixed::operator&(const APyCFixed& rhs) const
+{
+    return aligned_binary<std::bit_and<>>(rhs);
+}
+
+APyCFixed APyCFixed::operator|(const APyCFixed& rhs) const
+{
+    return aligned_binary<std::bit_or<>>(rhs);
+}
+
+APyCFixed APyCFixed::operator^(const APyCFixed& rhs) const
+{
+    return aligned_binary<std::bit_xor<>>(rhs);
 }
 
 APyCFixed APyCFixed::operator*(const APyCFixed& rhs) const

@@ -198,7 +198,10 @@ public:
     //! Elementwise unary positive
     APY_INLINE APyFixedArray operator+() const { return *this; };
 
-    //! Elementwise logic not
+    //! Elementwise bitwise operations
+    APyFixedArray operator&(const APyFixedArray& rhs) const;
+    APyFixedArray operator|(const APyFixedArray& rhs) const;
+    APyFixedArray operator^(const APyFixedArray& rhs) const;
     APyFixedArray operator~() const;
 
     ThirdPartyArray<std::size_t> trailing_zeros() const;

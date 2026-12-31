@@ -1012,6 +1012,8 @@ public:
         ARRAY_TYPE result(binary_broadcast_shape(rhs, name), bits, int_bits);
         if constexpr (
             std::is_same_v<Op, std::plus<>> || std::is_same_v<Op, std::minus<>>
+            || std::is_same_v<Op, std::bit_and<>> || std::is_same_v<Op, std::bit_or<>>
+            || std::is_same_v<Op, std::bit_xor<>>
         ) {
             if (unsigned(bits) <= APY_LIMB_SIZE_BITS) {
                 constexpr std::size_t components
@@ -1043,6 +1045,25 @@ public:
         }
         broadcast_scalars(rhs, result, Op {});
         return result;
+    }
+
+    template <class Op>
+    ARRAY_TYPE bitwise_fixed(const ARRAY_TYPE& rhs, std::string_view name) const
+    {
+        const auto& lhs = *static_cast<const ARRAY_TYPE*>(this);
+        if (_shape == rhs._shape && lhs.is_same_spec(rhs)) {
+            auto result = lhs.create_array(_shape);
+            std::transform(
+                _data.begin(),
+                _data.end(),
+                rhs._data.begin(),
+                result._data.begin(),
+                Op {}
+            );
+            return result;
+        }
+        const auto [bits, int_bits] = aligned_fixed_spec<Op>(lhs.spec(), rhs.spec());
+        return broadcast_fixed<Op>(rhs, name, bits, int_bits);
     }
 
     template <

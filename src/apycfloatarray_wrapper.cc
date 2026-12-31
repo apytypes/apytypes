@@ -293,6 +293,8 @@ void bind_cfloat_array(nb::module_& m)
         .def("__mul__", L_OP<STD_MUL<>, nb::ndarray<nb::c_contig>>, NB_OP())
         .def("__truediv__", L_OP<STD_DIV<>, nb::ndarray<nb::c_contig>>, NB_OP())
 
+        .def(~nb::self)
+
         /*
          * Properties
          */
@@ -1839,6 +1841,7 @@ void bind_cfloat_array(nb::module_& m)
 
         ;
 
+    bind_array_bitwise(cls);
     bind_logical_reductions(cls);
 
     nb::class_<APyCFloatArrayIterator>(m, "APyCFloatArrayIterator")

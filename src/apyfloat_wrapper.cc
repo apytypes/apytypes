@@ -201,9 +201,9 @@ void bind_float(nb::module_& m)
         .def("__pow__", &APyFloat::pow)
         .def("__pow__", &APyFloat::pown)
 
-        .def("__and__", BIN_OP<std::bit_and<>, APyFloat, APyFloat>)
-        .def("__or__", BIN_OP<std::bit_or<>, APyFloat, APyFloat>)
-        .def("__xor__", BIN_OP<std::bit_xor<>, APyFloat, APyFloat>)
+        .def(nb::self & nb::self)
+        .def(nb::self | nb::self)
+        .def(nb::self ^ nb::self)
         .def("__invert__", UN_OP<std::bit_not<>, APyFloat>)
 
         /*

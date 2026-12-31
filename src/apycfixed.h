@@ -162,9 +162,8 @@ public:
      * ****************************************************************************** */
 
 private:
-    //! Base addition/subtraction routine for two `APyCFixed`
-    template <class base_op, class ripple_carry_op>
-    inline APyCFixed _apycfixed_base_add_sub(const APyCFixed& rhs) const;
+    //! Addition, subtraction and bitwise operations with aligned binary points.
+    template <class Op> APyCFixed aligned_binary(const APyCFixed& rhs) const;
     APyCFixed(APyFixedSpec spec, apy_limb_t real, apy_limb_t imag)
         : _bits(spec.bits)
         , _int_bits(spec.int_bits)
@@ -272,7 +271,10 @@ public:
     //! Unary positive
     APY_INLINE APyCFixed operator+() const { return *this; };
 
-    //! Logic not
+    //! Bitwise operations
+    APyCFixed operator&(const APyCFixed& rhs) const;
+    APyCFixed operator|(const APyCFixed& rhs) const;
+    APyCFixed operator^(const APyCFixed& rhs) const;
     APyCFixed operator~() const;
 
     //! Return real part

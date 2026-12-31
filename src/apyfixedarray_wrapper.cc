@@ -1938,6 +1938,7 @@ void bind_fixed_array(nb::module_& m)
 
         ;
 
+    bind_array_bitwise(cls);
     bind_logical_reductions(cls);
 
     nb::class_<APyFixedArrayIterator>(m, "APyFixedArrayIterator")

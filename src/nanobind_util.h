@@ -115,6 +115,30 @@ template <typename Array> void bind_logical_reductions(nb::class_<Array>& cls)
 //! on the operand (`NB_NARG()`).
 #define NB_OP(...) nb::is_operator(), NB_NARG(__VA_ARGS__)
 
+//! Bitwise operations are commutative. Broadcast scalars as one-element arrays
+//! so that their format is preserved until the common format is determined.
+template <class Array> void bind_array_bitwise(nb::class_<Array>& cls)
+{
+    using Scalar = scalar_variant_t<Array>;
+    auto bind = [&](const char* name, const char* reflected, auto op) {
+        auto with_scalar = [op](const Array& lhs, const Scalar& rhs) {
+            auto value = Array::create_array_static({ 1 }, rhs);
+            rhs.copy_n_to(value._data.begin(), value._itemsize);
+            return op(lhs, value);
+        };
+        cls.def(
+               name,
+               [op](const Array& lhs, const Array& rhs) { return op(lhs, rhs); },
+               NB_OP()
+        )
+            .def(name, with_scalar, NB_OP())
+            .def(reflected, with_scalar, NB_OP());
+    };
+    bind("__and__", "__rand__", std::bit_and<> {});
+    bind("__or__", "__ror__", std::bit_or<> {});
+    bind("__xor__", "__rxor__", std::bit_xor<> {});
+}
+
 //! Short-hand C++ arithmetic functors with Python dunder-function naming scheme.
 #define STD_ADD std::plus
 #define STD_SUB std::minus

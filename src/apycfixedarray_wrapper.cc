@@ -1737,6 +1737,7 @@ void bind_cfixed_array(nb::module_& m)
 
         ;
 
+    bind_array_bitwise(cls);
     bind_logical_reductions(cls);
 
     nb::class_<APyCFixedArrayIterator>(m, "APyCFixedArrayIterator")

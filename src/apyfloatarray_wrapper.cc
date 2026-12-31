@@ -1953,6 +1953,7 @@ void bind_float_array(nb::module_& m)
             )pbdoc"
         );
 
+    bind_array_bitwise(cls);
     bind_logical_reductions(cls);
 
     nb::class_<APyFloatArrayIterator>(m, "APyFloatArrayIterator")

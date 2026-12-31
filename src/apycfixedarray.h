@@ -175,7 +175,10 @@ public:
     //! Elementwise unary positive
     APY_INLINE APyCFixedArray operator+() const { return *this; };
 
-    //! Elementwise logic not
+    //! Elementwise bitwise operations
+    APyCFixedArray operator&(const APyCFixedArray& rhs) const;
+    APyCFixedArray operator|(const APyCFixedArray& rhs) const;
+    APyCFixedArray operator^(const APyCFixedArray& rhs) const;
     APyCFixedArray operator~() const;
 
     /*!

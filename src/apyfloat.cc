@@ -977,72 +977,23 @@ APyFloat APyFloat::pown(const APyFloat& x, int n)
 
 APyFloat APyFloat::operator&(const APyFloat& rhs) const
 {
-    if (is_same_spec(rhs)) {
-        return APyFloat(
-            sign & rhs.sign, exp & rhs.exp, man & rhs.man, exp_bits, man_bits, bias
-        );
-    }
-
-    const auto max_exp_bits = std::max(exp_bits, rhs.exp_bits);
-    const auto max_man_bits = std::max(man_bits, rhs.man_bits);
-    const exp_t res_bias = calc_bias(max_exp_bits, spec(), rhs.spec());
-    const auto lhs_big = cast_no_quant(max_exp_bits, max_man_bits, res_bias);
-    const auto rhs_big = rhs.cast_no_quant(max_exp_bits, max_man_bits, res_bias);
-
-    return APyFloat(
-        lhs_big.sign & rhs_big.sign,
-        lhs_big.exp & rhs_big.exp,
-        lhs_big.man & rhs_big.man,
-        max_exp_bits,
-        max_man_bits,
-        res_bias
-    );
+    const FloatingPointLogic<floating_point_logic_and> op(spec(), rhs.spec());
+    const auto [e, m, b] = op.result;
+    return APyFloat(op(get_data(), rhs.get_data()), e, m, b);
 }
 
 APyFloat APyFloat::operator|(const APyFloat& rhs) const
 {
-    if (is_same_spec(rhs)) {
-        return APyFloat(
-            sign | rhs.sign, exp | rhs.exp, man | rhs.man, exp_bits, man_bits, bias
-        );
-    }
-    const auto max_exp_bits = std::max(exp_bits, rhs.exp_bits);
-    const auto max_man_bits = std::max(man_bits, rhs.man_bits);
-    const exp_t res_bias = calc_bias(max_exp_bits, spec(), rhs.spec());
-    const auto lhs_big = cast_no_quant(max_exp_bits, max_man_bits, res_bias);
-    const auto rhs_big = rhs.cast_no_quant(max_exp_bits, max_man_bits, res_bias);
-
-    return APyFloat(
-        lhs_big.sign | rhs_big.sign,
-        lhs_big.exp | rhs_big.exp,
-        lhs_big.man | rhs_big.man,
-        max_exp_bits,
-        max_man_bits,
-        res_bias
-    );
+    const FloatingPointLogic<floating_point_logic_or> op(spec(), rhs.spec());
+    const auto [e, m, b] = op.result;
+    return APyFloat(op(get_data(), rhs.get_data()), e, m, b);
 }
 
 APyFloat APyFloat::operator^(const APyFloat& rhs) const
 {
-    if (is_same_spec(rhs)) {
-        return APyFloat(
-            sign ^ rhs.sign, exp ^ rhs.exp, man ^ rhs.man, exp_bits, man_bits, bias
-        );
-    }
-    const auto max_exp_bits = std::max(exp_bits, rhs.exp_bits);
-    const auto max_man_bits = std::max(man_bits, rhs.man_bits);
-    const exp_t res_bias = calc_bias(max_exp_bits, spec(), rhs.spec());
-    const auto lhs_big = cast_no_quant(max_exp_bits, max_man_bits, res_bias);
-    const auto rhs_big = rhs.cast_no_quant(max_exp_bits, max_man_bits, res_bias);
-
-    return APyFloat(
-        lhs_big.sign ^ rhs_big.sign,
-        lhs_big.exp ^ rhs_big.exp,
-        lhs_big.man ^ rhs_big.man,
-        max_exp_bits,
-        max_man_bits,
-        res_bias
-    );
+    const FloatingPointLogic<floating_point_logic_xor> op(spec(), rhs.spec());
+    const auto [e, m, b] = op.result;
+    return APyFloat(op(get_data(), rhs.get_data()), e, m, b);
 }
 
 APyFloat APyFloat::operator~() const

@@ -30,6 +30,20 @@
  * *    Fixed-point iterator based in-place quantization with multi-limb support    * *
  * ********************************************************************************** */
 
+//! Combine two aligned limb vectors in place, carrying only for arithmetic.
+template <class Op>
+static APY_INLINE void
+combine_fixed_limbs(apy_limb_t* dst, const apy_limb_t* rhs, std::size_t limbs)
+{
+    if constexpr (std::is_same_v<Op, std::plus<>>) {
+        apy_addition_same_length(dst, dst, rhs, limbs);
+    } else if constexpr (std::is_same_v<Op, std::minus<>>) {
+        apy_subtraction_same_length(dst, dst, rhs, limbs);
+    } else {
+        std::transform(dst, dst + limbs, rhs, dst, Op {});
+    }
+}
+
 //! Sign-extension limb of a nonempty two's-complement value.
 template <class It> static APY_INLINE apy_limb_t fixed_sign_extension(It end)
 {

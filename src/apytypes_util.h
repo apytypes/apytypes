@@ -47,6 +47,17 @@ template <typename T> struct remove_cvref {
  */
 template <typename T> using remove_cvref_t = typename remove_cvref<T>::type;
 
+//! Align binary points and sign-extend both operands. Only add/sub need a carry bit.
+template <class Op>
+static APY_INLINE APyFixedSpec aligned_fixed_spec(APyFixedSpec lhs, APyFixedSpec rhs)
+{
+    constexpr bool carry
+        = std::is_same_v<Op, std::plus<>> || std::is_same_v<Op, std::minus<>>;
+    const int int_bits = std::max(lhs.int_bits, rhs.int_bits) + carry;
+    const int frac_bits = std::max(lhs.bits - lhs.int_bits, rhs.bits - rhs.int_bits);
+    return { int_bits + frac_bits, int_bits };
+}
+
 /*!
  * Macro for splitting a single `std::uint64_t` into comma-separated limbs
  */
