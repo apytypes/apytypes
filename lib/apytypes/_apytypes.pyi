@@ -9165,6 +9165,21 @@ class APyFloatQuantizationContext(ContextManager):
         traceback: object | None = None,
     ) -> None: ...
 
+class DotSize(enum.Enum):
+    FMA = 1
+
+    FULL = "full"
+
+class AccumulatorDistribution(enum.StrEnum):
+    INTERLEAVED = "interleaved"
+
+    BLOCKED = "blocked"
+
+class AccumulatorReduction(enum.StrEnum):
+    SEQUENTIAL = "sequential"
+
+    TREE = "tree"
+
 class APyFixedAccumulatorContext(ContextManager):
     def __init__(
         self,
@@ -9184,12 +9199,23 @@ class APyFixedAccumulatorContext(ContextManager):
 
 class APyFloatAccumulatorContext(ContextManager):
     """
-    Context for using custom accumulators when performing inner products and matrix
-    multiplications.
+    Context for floating-point inner products, matrix multiplication and convolution.
 
     Inner products and matrix multiplications will by default perform the summation in the
     resulting format of the operands, but with :class:`APyFloatAccumulatorContext` a custom
     accumulator can be simulated as seen in the example below.
+
+    The keyword-only scheduling settings are validated and stored as read-only
+    properties. They do not yet change the arithmetic performed by the kernels.
+
+    * ``dot_size``: ``None`` (separate operations), a positive integer width, or
+      ``"full"``. ``"fma"`` and ``DotSize.FMA`` normalize to 1; ``DotSize.FULL``
+      normalizes to ``"full"``.
+    * ``accumulators``: positive number of independent sums (default 1).
+    * ``distribution``: ``"interleaved"`` (default), ``"blocked"`` or the corresponding
+      ``AccumulatorDistribution`` member.
+    * ``reduction``: ``"sequential"`` (default), ``"tree"`` or the corresponding
+      ``AccumulatorReduction`` member.
 
     Examples
     --------
@@ -9226,7 +9252,21 @@ class APyFloatAccumulatorContext(ContextManager):
         bias: int | None = None,
         quantization: QuantizationMode | None = None,
         seed: int | None = None,
+        *,
+        dot_size: DotSize | int | Literal["fma", "full"] | None = None,
+        accumulators: int = 1,
+        distribution: AccumulatorDistribution
+        | Literal["interleaved", "blocked"] = "interleaved",
+        reduction: AccumulatorReduction | Literal["sequential", "tree"] = "sequential",
     ) -> None: ...
+    @property
+    def dot_size(self) -> int | Literal["full"] | None: ...
+    @property
+    def accumulators(self) -> int: ...
+    @property
+    def distribution(self) -> AccumulatorDistribution: ...
+    @property
+    def reduction(self) -> AccumulatorReduction: ...
     def __enter__(self) -> None: ...
     def __exit__(
         self,

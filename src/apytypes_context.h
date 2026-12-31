@@ -44,8 +44,13 @@ public:
         std::optional<int> = std::nullopt,
         std::optional<exp_t> = std::nullopt,
         std::optional<QuantizationMode> quantization = std::nullopt,
-        std::optional<std::uint64_t> seed = std::nullopt
+        std::optional<std::uint64_t> seed = std::nullopt,
+        DotSize dot_size = DotProductMode::SEPARATE,
+        std::size_t accumulators = 1,
+        AccumulatorDistribution distribution = AccumulatorDistribution::INTERLEAVED,
+        AccumulatorReduction reduction = AccumulatorReduction::SEQUENTIAL
     );
+    const APyFloatAccumulatorOption& options() const { return context_mode.value(); }
     void enter_context() override;
     void exit_context() override;
 

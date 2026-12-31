@@ -1,6 +1,8 @@
 import pytest
 
 from apytypes import (
+    AccumulatorDistribution,
+    AccumulatorReduction,
     APyCFixedArray,
     APyFixed,
     APyFixedAccumulatorContext,
@@ -8,6 +10,7 @@ from apytypes import (
     APyFixedCastContext,
     APyFloatAccumulatorContext,
     APyFloatQuantizationContext,
+    DotSize,
     OverflowMode,
     QuantizationMode,
     fp,
@@ -352,6 +355,101 @@ class TestAccumulatorContext:
     This test class doesn't test if the accumulation itself works,
     just that the context manager acts correctly.
     """
+
+    def test_float_schedule_defaults(self):
+        ctx = APyFloatAccumulatorContext(8, 23, 127, QuantizationMode.TIES_EVEN, 42)
+        assert ctx.dot_size is None
+        assert ctx.accumulators == 1
+        assert ctx.distribution is AccumulatorDistribution.INTERLEAVED
+        assert ctx.reduction is AccumulatorReduction.SEQUENTIAL
+        with pytest.raises(TypeError):
+            APyFloatAccumulatorContext(8, 23, None, None, None, 4)
+
+    @pytest.mark.parametrize(
+        ("width", "expected"),
+        [
+            (None, None),
+            (1, 1),
+            ("fma", 1),
+            (DotSize.FMA, 1),
+            (3, 3),
+            ("full", "full"),
+            (DotSize.FULL, "full"),
+        ],
+    )
+    def test_dot_size(self, width, expected):
+        ctx = APyFloatAccumulatorContext(8, 23, dot_size=width, accumulators=5)
+        assert ctx.dot_size == expected
+        assert ctx.accumulators == 5
+
+    def test_schedule_enum_values(self):
+        assert DotSize.FMA.value == 1
+        assert DotSize.FULL.value == "full"
+        assert AccumulatorDistribution.INTERLEAVED.value == "interleaved"
+        assert AccumulatorDistribution.BLOCKED.value == "blocked"
+        assert AccumulatorReduction.SEQUENTIAL.value == "sequential"
+        assert AccumulatorReduction.TREE.value == "tree"
+
+    @pytest.mark.parametrize("distribution", list(AccumulatorDistribution))
+    @pytest.mark.parametrize("reduction", list(AccumulatorReduction))
+    def test_schedule_modes(self, distribution, reduction):
+        for dist, red in [
+            (distribution, reduction),
+            (distribution.value, reduction.value),
+        ]:
+            ctx = APyFloatAccumulatorContext(8, 23, distribution=dist, reduction=red)
+            assert ctx.distribution is distribution
+            assert ctx.reduction is reduction
+
+    @pytest.mark.parametrize("name", ["dot_size", "accumulators"])
+    @pytest.mark.parametrize("size", [0, -1, 1 << 100])
+    def test_invalid_size(self, name, size):
+        with pytest.raises(ValueError, match=name):
+            APyFloatAccumulatorContext(8, 23, **{name: size})
+
+    @pytest.mark.parametrize(
+        ("name", "value"),
+        [
+            ("dot_size", "FMA"),
+            ("dot_size", "3"),
+            ("distribution", "sequential"),
+            ("reduction", "TREE"),
+        ],
+    )
+    def test_unknown_schedule_mode(self, name, value):
+        with pytest.raises(ValueError, match=name):
+            APyFloatAccumulatorContext(8, 23, **{name: value})
+
+    @pytest.mark.parametrize(
+        ("name", "value"),
+        [
+            ("dot_size", True),
+            ("dot_size", 1.0),
+            ("dot_size", AccumulatorReduction.TREE),
+            ("accumulators", False),
+            ("accumulators", 2.0),
+            ("accumulators", DotSize.FMA),
+            ("distribution", AccumulatorReduction.TREE),
+            ("reduction", AccumulatorDistribution.BLOCKED),
+            ("reduction", None),
+        ],
+    )
+    def test_invalid_schedule_type(self, name, value):
+        with pytest.raises(TypeError):
+            APyFloatAccumulatorContext(8, 23, **{name: value})
+
+    def test_nested_float_schedules(self):
+        previous = get_float_quantization_seed()
+        inner = APyFloatAccumulatorContext(
+            5, 10, seed=18, dot_size=3, accumulators=2, reduction="tree"
+        )
+        with APyFloatAccumulatorContext(8, 23, seed=17, dot_size="fma"):
+            with inner:
+                assert get_float_quantization_seed() == 18
+            with pytest.raises(RuntimeError, match="nested"), inner:
+                raise RuntimeError("nested")
+            assert get_float_quantization_seed() == 17
+        assert get_float_quantization_seed() == previous
 
     def test_raises(self):
         with pytest.raises(ValueError, match=r"Both.*must be specified"):
