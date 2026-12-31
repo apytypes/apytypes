@@ -41,6 +41,31 @@ SrcIt matmul_rhs_column(
     return packed;
 }
 
+//! Consume the caller's RNG in output order, independent of the worker count.
+template <class InnerProduct>
+void matmul_row_major(
+    const InnerProduct& inner_product,
+    const APyFloatData* lhs,
+    const APyFloatData* rhs,
+    APyFloatData* dst,
+    std::size_t rows,
+    std::size_t n,
+    std::size_t cols,
+    std::size_t itemsize
+)
+{
+    std::vector<APyFloatData> column(cols > 1 ? n * itemsize : 0);
+    for (std::size_t row = 0; row < rows; ++row) {
+        for (std::size_t col = 0; col < cols; ++col) {
+            const auto b
+                = matmul_rhs_column(rhs, column.data(), col, n, cols, itemsize, 0);
+            inner_product(
+                lhs + row * n * itemsize, b, dst + (row * cols + col) * itemsize, n
+            );
+        }
+    }
+}
+
 //! Typed Python tuple, used as key when slicing an APyTypes array using a `tuple`.
 //! Python signature: `tuple[int | slice | types.EllipsisType, ...]`
 using PyArrayKeyTuple_t = nb::

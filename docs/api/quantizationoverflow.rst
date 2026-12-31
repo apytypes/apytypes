@@ -21,8 +21,13 @@ inputs like these, the mean error approaches half a unit for
 :attr:`~apytypes.QuantizationMode.TRN` and minus half a unit for
 :attr:`~apytypes.QuantizationMode.TRN_INF` as more fractional bits are discarded.
 
+For :ref:`stochastic-rounding`, each non-integer input has two possible
+outputs. The area of each dot is proportional to its probability. The
+histograms weight both outcomes by their probabilities rather than showing
+a single random trial.
+
 .. image:: ../_static/quantization.png
-   :alt: Illustration of the different quantization modes.
+   :alt: Fixed-point quantization and error distributions for all 15 modes.
 
 .. autoclass:: apytypes.QuantizationMode
 
@@ -121,15 +126,24 @@ inputs like these, the mean error approaches half a unit for
 
    .. autoattribute:: STOCH_WEIGHTED
 
-      Stochastic rounding with weighted probability of rounding up or down.
-      The exact value will be returned if possible.
+      Round to either adjacent representable value, favouring the closer one.
+      Exact values are unchanged. When rounding to integers, :math:`1.25` rounds
+      to :math:`1` with probability :math:`3/4` and to :math:`2` with probability
+      :math:`1/4`.
       See :ref:`stochastic-rounding` for details.
+
+   .. image:: ../_static/STOCH_WEIGHTED.png
+      :alt: Larger dots mark the closer integer. The error distribution peaks at zero.
 
    .. autoattribute:: STOCH_EQUAL
 
-      Stochastic rounding with equal probability of rounding up or down.
-      The exact value will be returned if possible.
+      Round to either adjacent representable value with equal probability.
+      Exact values are unchanged. When rounding to integers, :math:`1.25`
+      rounds to :math:`1` or :math:`2` with probability :math:`1/2` each.
       See :ref:`stochastic-rounding` for details.
+
+   .. image:: ../_static/STOCH_EQUAL.png
+      :alt: Equal-sized dots show the two equally likely outcomes for each non-integer input.
 
    Aliases
    -------

@@ -1,6 +1,7 @@
 #include "apycfloatarray.h"
 #include "apycfixed.h"
 #include "apycfloat_util.h"
+#include "apyfloat_fused_dot.h"
 #include "apyfloat_util.h"
 #include "apyfloatarray.h"
 #include "apytypes_common.h"
@@ -1562,6 +1563,20 @@ APyCFloatArray APyCFloatArray::outer_product(const APyCFloatArray& rhs) const
     return res;
 }
 
+void ComplexFloatingPointInnerProduct::fused_update(
+    const APyFloatData* a, const APyFloatData* b, std::size_t n, APyFloatData* sum
+) const
+{
+    // Include both cross terms and the incoming value before each rounding.
+    // The order also determines the stochastic draws for a complex update.
+    sum[0] = floating_point_fused_dot<DotComponent::COMPLEX_REAL>(
+        a, lhs, b, rhs, n, sum[0], result, result, quantization
+    );
+    sum[1] = floating_point_fused_dot<DotComponent::COMPLEX_IMAG>(
+        a, lhs, b, rhs, n, sum[1], result, result, quantization
+    );
+}
+
 // Evaluate the inner between two vectors. This method assumes that the shape of
 // both `*this` and `rhs` are equally long. Anything else is undefined behaviour.
 APyCFloat APyCFloatArray::checked_inner_product(const APyCFloatArray& rhs) const
@@ -1584,8 +1599,9 @@ APyCFloat APyCFloatArray::checked_inner_product(const APyCFloatArray& rhs) const
 
     APyCFloat result(res_exp_bits, res_man_bits, res_bias);
 
-    auto inner_product
-        = ComplexFloatingPointInnerProduct(spec(), rhs.spec(), result.spec(), qntz);
+    auto inner_product = ComplexFloatingPointInnerProduct(
+        spec(), rhs.spec(), result.spec(), qntz, mode
+    );
 
     // dst = A x b
     inner_product(
@@ -1628,15 +1644,29 @@ APyCFloatArray APyCFloatArray::checked_2d_matmul(const APyCFloatArray& rhs) cons
         res_bias = calc_bias(res_exp_bits, spec(), rhs.spec());
     }
 
-    // Determine if threadpool should be used or not.
-    const bool use_threadpool = is_mac_with_threadpool_justified(M * N * res_cols);
-    const std::size_t n_threads = use_threadpool ? thread_pool.get_thread_count() : 1;
-
     // Resulting tensor
     APyCFloatArray res(res_shape, res_exp_bits, res_man_bits, res_bias);
 
     // Specialized inner product functor
-    ComplexFloatingPointInnerProduct inner_prod(spec(), rhs.spec(), res.spec(), qntz);
+    ComplexFloatingPointInnerProduct inner_prod(
+        spec(), rhs.spec(), res.spec(), qntz, mode
+    );
+    if (inner_prod.requires_row_major_order()) {
+        matmul_row_major(
+            inner_prod,
+            _data.data(),
+            rhs._data.data(),
+            res._data.data(),
+            M,
+            N,
+            res_cols,
+            rhs._itemsize
+        );
+        return res;
+    }
+
+    const bool use_threadpool = is_mac_with_threadpool_justified(M * N * res_cols);
+    const std::size_t n_threads = use_threadpool ? thread_pool.get_thread_count() : 1;
     ComplexFloatingPointInnerProduct* inner_prod_ptr = &inner_prod;
 
     // RHS column cache
@@ -1736,7 +1766,7 @@ APyCFloatArray APyCFloatArray::convolve(
     const APyFloatSpec& rhs_spec = swap ? spec() : rhs.spec();
     const APyFloatSpec& res_spec = result.spec();
     auto inner_product
-        = ComplexFloatingPointInnerProduct(lhs_spec, rhs_spec, res_spec, qntz);
+        = ComplexFloatingPointInnerProduct(lhs_spec, rhs_spec, res_spec, qntz, mode);
 
     // `b` limits length of the inner product length
     for (std::size_t i = 0; i < n_left; i++) {

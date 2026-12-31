@@ -1777,12 +1777,12 @@ APyFloatArray APyFloatArray::_cast(
     return result;
 }
 
-APyFloatData FloatingPointInnerProduct::fused_update(
-    const APyFloatData* a, const APyFloatData* b, std::size_t n, const APyFloatData& sum
+void FloatingPointInnerProduct::fused_update(
+    const APyFloatData* a, const APyFloatData* b, std::size_t n, APyFloatData* sum
 ) const
 {
-    return floating_point_fused_dot(
-        a, lhs, b, rhs, n, sum, result, result, quantization
+    *sum = floating_point_fused_dot(
+        a, lhs, b, rhs, n, *sum, result, result, quantization
     );
 }
 
@@ -1860,21 +1860,16 @@ APyFloatArray APyFloatArray::checked_2d_matmul(const APyFloatArray& rhs) const
     // Specialized inner product functor
     FloatingPointInnerProduct inner_prod(spec(), rhs.spec(), res.spec(), qntz, mode);
     if (inner_prod.requires_row_major_order()) {
-        // Consume the caller's RNG in output order, independent of the worker count.
-        std::vector<APyFloatData> column(res_cols > 1 ? N : 0);
-        for (std::size_t row = 0; row < M; ++row) {
-            for (std::size_t col = 0; col < res_cols; ++col) {
-                const auto b = matmul_rhs_column(
-                    rhs._data.data(), column.data(), col, N, res_cols, rhs._itemsize, 0
-                );
-                inner_prod(
-                    _data.data() + row * N,
-                    b,
-                    res._data.data() + row * res_cols + col,
-                    N
-                );
-            }
-        }
+        matmul_row_major(
+            inner_prod,
+            _data.data(),
+            rhs._data.data(),
+            res._data.data(),
+            M,
+            N,
+            res_cols,
+            rhs._itemsize
+        );
         return res;
     }
 

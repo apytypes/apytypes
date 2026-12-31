@@ -3217,30 +3217,28 @@ using FloatingPointAdder = _FloatingPointAddSub<false, SRC1_INC, SRC2_INC, DST_I
 template <std::size_t SRC1_INC = 1, std::size_t SRC2_INC = 1, std::size_t DST_INC = 1>
 using FloatingPointSubtractor = _FloatingPointAddSub<true, SRC1_INC, SRC2_INC, DST_INC>;
 
-class FloatingPointInnerProduct {
-public:
-    explicit FloatingPointInnerProduct(
+// One schedule for real and interleaved complex arrays. Widths, lane counts
+// and strides are in elements, not the number of real components.
+template <class Kernel, std::size_t Components> class FloatingPointDotSchedule {
+protected:
+    // Return false for the kernel's existing single-accumulator fast path.
+    bool configure(
         const APyFloatSpec& src1_spec,
         const APyFloatSpec& src2_spec,
         const APyFloatSpec& dst_spec,
-        const QuantizationMode& qntz,
-        const std::optional<APyFloatAccumulatorOption>& options = std::nullopt
+        QuantizationMode qntz,
+        const std::optional<APyFloatAccumulatorOption>& options,
+        bool is_short_mul,
+        bool is_short_add
     )
     {
-        using F = FloatingPointInnerProduct;
-        using MUL_F_SHORT = _FloatingPointMultiplierShort;
-        using MUL_F_GENERAL = _FloatingPointMultiplierGeneral;
-        using ADD_F_GENERAL = _FloatingPointAddSubGeneral</*IS_SUBTRACT=*/false>;
-        using ADD_F_SHORT = _FloatingPointAddSubSameWl</*IS_SUBTRACT=*/false>;
-
-        bool is_short_mul = src1_spec.man_bits + src2_spec.man_bits <= _MAN_LIMIT_BITS;
-        bool is_short_add = qntz != QuantizationMode::STOCH_WEIGHTED
-            && std::size_t(dst_spec.man_bits + 5) <= _MAN_T_SIZE_BITS;
-
         if (is_short_add) {
-            add_same_wl = ADD_F_SHORT(dst_spec, dst_spec, dst_spec, qntz);
+            add_same_wl
+                = _FloatingPointAddSubSameWl<false>(dst_spec, dst_spec, dst_spec, qntz);
         } else {
-            add_general = ADD_F_GENERAL(dst_spec, dst_spec, dst_spec, qntz);
+            add_general = _FloatingPointAddSubGeneral<false>(
+                dst_spec, dst_spec, dst_spec, qntz
+            );
         }
 
         if (options && options->dot_size != DotSize(DotProductMode::SEPARATE)) {
@@ -3251,13 +3249,15 @@ public:
             const auto* size = std::get_if<std::size_t>(&options->dot_size);
             width = size ? *size : std::numeric_limits<std::size_t>::max();
             select_schedule<Update::FUSED>(*options, is_short_add);
-            return;
+            return true;
         }
 
         if (is_short_mul) {
-            mul_short = MUL_F_SHORT(src1_spec, src2_spec, dst_spec, qntz);
+            mul_short
+                = _FloatingPointMultiplierShort(src1_spec, src2_spec, dst_spec, qntz);
         } else {
-            mul_general = MUL_F_GENERAL(src1_spec, src2_spec, dst_spec, qntz);
+            mul_general
+                = _FloatingPointMultiplierGeneral(src1_spec, src2_spec, dst_spec, qntz);
         }
         if (options && options->accumulators > 1) {
             if (is_short_mul) {
@@ -3265,23 +3265,13 @@ public:
             } else {
                 select_schedule<Update::GENERAL>(*options, is_short_add);
             }
-            return;
+            return true;
         }
 
-        // Keep the original quantization-specialized loop for one separate sum.
-        dispatch_quantization_mode(qntz, [&](auto mode) {
-            constexpr auto Q = decltype(mode)::value;
-            if (is_short_mul) {
-                f = is_short_add ? &F::inner_product<true, true, Q>
-                                 : &F::inner_product<true, false, Q>;
-            } else {
-                // Neither general functor needs a mode-specific loop.
-                f = is_short_add ? &F::inner_product<false, true, Q>
-                                 : &F::inner_product<false, false>;
-            }
-        });
+        return false;
     }
 
+public:
     bool requires_row_major_order() const { return serial; }
 
     void operator()(
@@ -3293,10 +3283,12 @@ public:
         std::size_t DST_STEP = 1
     ) const
     {
-        std::invoke(f, this, src1, src2, dst, N, M, DST_STEP);
+        std::invoke(f, &kernel(), src1, src2, dst, N, M, DST_STEP);
     }
 
 private:
+    const Kernel& kernel() const { return static_cast<const Kernel&>(*this); }
+
     enum class Update { SHORT, GENERAL, FUSED };
 
     template <Update U>
@@ -3307,7 +3299,7 @@ private:
             || options.quantization == QuantizationMode::STOCH_WEIGHTED;
         const bool blocked = options.distribution == AccumulatorDistribution::BLOCKED;
         const bool tree = options.reduction == AccumulatorReduction::TREE;
-        using F = FloatingPointInnerProduct;
+        using F = FloatingPointDotSchedule;
         if (short_add) {
             f = blocked ? &F::scheduled<U, true, true> : &F::scheduled<U, true, false>;
             reduce = tree ? &F::reduce_sums<true, true> : &F::reduce_sums<true, false>;
@@ -3320,12 +3312,14 @@ private:
     }
 
     template <bool SHORT_ADD>
-    void add_to(APyFloatData& sum, const APyFloatData& term) const
+    void add_to(APyFloatData* sum, const APyFloatData* term) const
     {
-        if constexpr (SHORT_ADD) {
-            add_same_wl(&sum, &term, &sum);
-        } else {
-            add_general(&sum, &term, &sum);
+        for (std::size_t k = 0; k < Components; ++k) {
+            if constexpr (SHORT_ADD) {
+                add_same_wl(sum + k, term + k, sum + k);
+            } else {
+                add_general(sum + k, term + k, sum + k);
+            }
         }
     }
 
@@ -3335,22 +3329,18 @@ private:
             // Leave an unpaired node in place for the next level.
             for (std::size_t step = 1; step < active; step *= 2) {
                 for (std::size_t i = 0; i + step < active; i += 2 * step) {
-                    add_to<SHORT_ADD>(sums[i], sums[i + step]);
+                    add_to<SHORT_ADD>(
+                        sums.data() + i * Components,
+                        sums.data() + (i + step) * Components
+                    );
                 }
             }
         } else {
             for (std::size_t i = 1; i < active; ++i) {
-                add_to<SHORT_ADD>(sums[0], sums[i]);
+                add_to<SHORT_ADD>(sums.data(), sums.data() + i * Components);
             }
         }
     }
-
-    APyFloatData fused_update(
-        const APyFloatData* a,
-        const APyFloatData* b,
-        std::size_t n,
-        const APyFloatData& sum
-    ) const;
 
     template <Update U, bool SHORT_ADD, bool BLOCKED>
     void scheduled(
@@ -3364,7 +3354,9 @@ private:
     {
         if (!n) {
             for (std::size_t row = 0; row < rows; ++row) {
-                dst[row * dst_step] = {};
+                std::fill_n(
+                    dst + row * dst_step * Components, Components, APyFloatData {}
+                );
             }
             return;
         }
@@ -3375,22 +3367,23 @@ private:
         const auto per_block = groups / active;
         const auto extra = groups % active;
         for (std::size_t row = 0; row < rows; ++row) {
-            sums.assign(active, APyFloatData {});
+            sums.assign(active * Components, APyFloatData {});
             std::size_t lane = 0, block_end = per_block + (extra != 0);
             for (std::size_t j = 0; j < groups; ++j) {
-                auto& sum = sums[lane];
+                auto* sum = sums.data() + lane * Components;
                 if constexpr (U == Update::FUSED) {
                     const auto start = j * width;
-                    sum = fused_update(
-                        a + start, b + start, std::min(width, n - start), sum
+                    kernel().fused_update(
+                        a + Components * start,
+                        b + Components * start,
+                        std::min(width, n - start),
+                        sum
                     );
                 } else {
-                    APyFloatData product;
-                    if constexpr (U == Update::SHORT) {
-                        mul_short(a + j, b + j, &product);
-                    } else {
-                        mul_general(a + j, b + j, &product);
-                    }
+                    APyFloatData product[Components];
+                    kernel().template separate_product<U == Update::SHORT, SHORT_ADD>(
+                        a + Components * j, b + Components * j, product
+                    );
                     add_to<SHORT_ADD>(sum, product);
                 }
                 if constexpr (BLOCKED) {
@@ -3406,8 +3399,94 @@ private:
             if (active > 1) {
                 (this->*reduce)(active);
             }
-            dst[row * dst_step] = sums[0];
-            a += n;
+            std::copy_n(sums.data(), Components, dst + row * dst_step * Components);
+            a += n * Components;
+        }
+    }
+
+protected:
+    // Pointer `f` to the correct function based on the floating-point specs
+    void (Kernel::*f)(
+        const APyFloatData* src1,
+        const APyFloatData* src2,
+        APyFloatData* dst,
+        std::size_t N,
+        std::size_t M,
+        std::size_t DST_STEP
+    ) const;
+
+    _FloatingPointAddSubSameWl<false> add_same_wl;
+    _FloatingPointAddSubGeneral<false> add_general;
+    _FloatingPointMultiplierShort mul_short;
+    _FloatingPointMultiplierGeneral mul_general;
+
+    // Keep scheduled-only state after the default loop's arithmetic functors.
+    APyFloatSpec lhs {}, rhs {}, result {};
+    QuantizationMode quantization {};
+    std::size_t width = 1, accumulators = 1;
+    bool serial = false;
+    void (FloatingPointDotSchedule::*reduce)(std::size_t) const = nullptr;
+    // Matrix workers each own a functor copy. Reuse its capacity across outputs.
+    mutable std::vector<APyFloatData> sums;
+};
+
+class FloatingPointInnerProduct
+    : public FloatingPointDotSchedule<FloatingPointInnerProduct, 1> {
+    friend class FloatingPointDotSchedule<FloatingPointInnerProduct, 1>;
+
+public:
+    explicit FloatingPointInnerProduct(
+        const APyFloatSpec& src1_spec,
+        const APyFloatSpec& src2_spec,
+        const APyFloatSpec& dst_spec,
+        const QuantizationMode& qntz,
+        const std::optional<APyFloatAccumulatorOption>& options = std::nullopt
+    )
+    {
+        using F = FloatingPointInnerProduct;
+        bool is_short_mul = src1_spec.man_bits + src2_spec.man_bits <= _MAN_LIMIT_BITS;
+        bool is_short_add = qntz != QuantizationMode::STOCH_WEIGHTED
+            && std::size_t(dst_spec.man_bits + 5) <= _MAN_T_SIZE_BITS;
+
+        if (configure(
+                src1_spec,
+                src2_spec,
+                dst_spec,
+                qntz,
+                options,
+                is_short_mul,
+                is_short_add
+            )) {
+            return;
+        }
+        // Keep the original quantization-specialized loop for one separate sum.
+        dispatch_quantization_mode(qntz, [&](auto mode) {
+            constexpr auto Q = decltype(mode)::value;
+            if (is_short_mul) {
+                f = is_short_add ? &F::inner_product<true, true, Q>
+                                 : &F::inner_product<true, false, Q>;
+            } else {
+                // Neither general functor needs a mode-specific loop.
+                f = is_short_add ? &F::inner_product<false, true, Q>
+                                 : &F::inner_product<false, false>;
+            }
+        });
+    }
+
+private:
+    void fused_update(
+        const APyFloatData* a, const APyFloatData* b, std::size_t n, APyFloatData* sum
+    ) const;
+
+    template <bool SHORT_MUL, bool SHORT_ADD>
+    void separate_product(
+        const APyFloatData* a, const APyFloatData* b, APyFloatData* product
+    ) const
+    {
+        if constexpr (SHORT_MUL) {
+            mul_short(a, b, product);
+        } else {
+            mul_general(a, b, product);
         }
     }
 
@@ -3446,30 +3525,6 @@ private:
             *(dst + DST_STEP * m) = sum;
         }
     }
-
-    // Pointer `f` to the correct function based on the floating-point specs
-    void (FloatingPointInnerProduct::*f)(
-        const APyFloatData* src1,
-        const APyFloatData* src2,
-        APyFloatData* dst,
-        std::size_t N,
-        std::size_t M,
-        std::size_t DST_STEP
-    ) const;
-
-    _FloatingPointAddSubSameWl<false> add_same_wl;
-    _FloatingPointAddSubGeneral<false> add_general;
-    _FloatingPointMultiplierShort mul_short;
-    _FloatingPointMultiplierGeneral mul_general;
-
-    // Keep scheduled-only state after the default loop's arithmetic functors.
-    APyFloatSpec lhs {}, rhs {}, result {};
-    QuantizationMode quantization {};
-    std::size_t width = 1, accumulators = 1;
-    bool serial = false;
-    void (FloatingPointInnerProduct::*reduce)(std::size_t) const = nullptr;
-    // Matrix workers each own a functor copy. Reuse its capacity across outputs.
-    mutable std::vector<APyFloatData> sums;
 };
 
 #undef APYTYPES_HAS_MSVC_UDIV128
