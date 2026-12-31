@@ -460,19 +460,19 @@ private:
     }
 };
 
-struct ComplexFloatingPointInnerProduct {
+struct ComplexFloatingPointInnerProduct
+    : FloatingPointDotSchedule<ComplexFloatingPointInnerProduct, 2> {
+    friend class FloatingPointDotSchedule<ComplexFloatingPointInnerProduct, 2>;
+
     explicit ComplexFloatingPointInnerProduct(
         const APyFloatSpec& src1_spec,
         const APyFloatSpec& src2_spec,
         const APyFloatSpec& dst_spec,
-        const QuantizationMode& qntz
+        const QuantizationMode& qntz,
+        const std::optional<APyFloatAccumulatorOption>& options = std::nullopt
     )
     {
         using F = ComplexFloatingPointInnerProduct;
-        using MUL_F_SHORT = _FloatingPointMultiplierShort;
-        using MUL_F_GENERAL = _FloatingPointMultiplierGeneral;
-        using ADD_F_GENERAL = _FloatingPointAddSubGeneral</*IS_SUBTRACT=*/false>;
-        using ADD_F_SHORT = _FloatingPointAddSubSameWl</*IS_SUBTRACT=*/false>;
         using SUB_F_GENERAL = _FloatingPointAddSubGeneral</*IS_SUBTRACT=*/true>;
         using SUB_F_SHORT = _FloatingPointAddSubSameWl</*IS_SUBTRACT=*/true>;
 
@@ -481,16 +481,20 @@ struct ComplexFloatingPointInnerProduct {
             && std::size_t(dst_spec.man_bits + 5) <= _MAN_T_SIZE_BITS;
 
         if (is_short_add) {
-            add_same_wl = ADD_F_SHORT(dst_spec, dst_spec, dst_spec, qntz);
             sub_same_wl = SUB_F_SHORT(dst_spec, dst_spec, dst_spec, qntz);
         } else {
-            add_general = ADD_F_GENERAL(dst_spec, dst_spec, dst_spec, qntz);
             sub_general = SUB_F_GENERAL(dst_spec, dst_spec, dst_spec, qntz);
         }
-        if (is_short_mul) {
-            mul_short = MUL_F_SHORT(src1_spec, src2_spec, dst_spec, qntz);
-        } else {
-            mul_general = MUL_F_GENERAL(src1_spec, src2_spec, dst_spec, qntz);
+        if (configure(
+                src1_spec,
+                src2_spec,
+                dst_spec,
+                qntz,
+                options,
+                is_short_mul,
+                is_short_add
+            )) {
+            return;
         }
 
         if (!is_short_mul && !is_short_add) {
@@ -511,19 +515,40 @@ struct ComplexFloatingPointInnerProduct {
         });
     }
 
-    void operator()(
-        const APyFloatData* src1,
-        const APyFloatData* src2,
-        APyFloatData* dst,
-        std::size_t N,
-        std::size_t M = 1,
-        std::size_t DST_STEP = 1
+private:
+    void fused_update(
+        const APyFloatData* a, const APyFloatData* b, std::size_t n, APyFloatData* sum
+    ) const;
+
+    // Separate mode rounds all four products, then the real and imaginary
+    // parts, before the schedule adds them to the selected accumulator.
+    template <bool SHORT_MUL, bool SHORT_ADD>
+    void separate_product(
+        const APyFloatData* x, const APyFloatData* y, APyFloatData* product
     ) const
     {
-        std::invoke(f, this, src1, src2, dst, N, M, DST_STEP);
+        const auto multiply = [&](const APyFloatData* a, const APyFloatData* b) {
+            APyFloatData p;
+            if constexpr (SHORT_MUL) {
+                mul_short(a, b, &p);
+            } else {
+                mul_general(a, b, &p);
+            }
+            return p;
+        };
+        const auto ac = multiply(x, y);
+        const auto ad = multiply(x, y + 1);
+        const auto bc = multiply(x + 1, y);
+        const auto bd = multiply(x + 1, y + 1);
+        if constexpr (SHORT_ADD) {
+            sub_same_wl(&ac, &bd, product);
+            add_same_wl(&ad, &bc, product + 1);
+        } else {
+            sub_general(&ac, &bd, product);
+            add_general(&ad, &bc, product + 1);
+        }
     }
 
-private:
     // Keep the four short multiplies and the rounded sums in one loop. Otherwise
     // sharing multiply specializations with elementwise kernels can prevent inlining.
     template <QuantizationMode Q, bool ALLOW_WIDENING>
@@ -632,22 +657,8 @@ private:
         }
     }
 
-    // Pointer `f` to the correct function based on the floating-point specs
-    void (ComplexFloatingPointInnerProduct::*f)(
-        const APyFloatData* src1,
-        const APyFloatData* src2,
-        APyFloatData* dst,
-        std::size_t N,
-        std::size_t M,
-        std::size_t DST_STEP
-    ) const;
-
-    _FloatingPointAddSubSameWl<false> add_same_wl;
-    _FloatingPointAddSubGeneral<false> add_general;
     _FloatingPointAddSubSameWl<true> sub_same_wl;
     _FloatingPointAddSubGeneral<true> sub_general;
-    _FloatingPointMultiplierShort mul_short;
-    _FloatingPointMultiplierGeneral mul_general;
 };
 
 template <typename RANDOM_ACCESS_IT> struct ComplexFloatingPointToDouble {

@@ -139,9 +139,20 @@ public:
     }
 };
 
+// Both components run in sequence, so they can reuse the same worker storage.
+inline GroupSum& group_scratch()
+{
+    static thread_local GroupSum sum;
+    return sum;
+}
+
 } // namespace apyfloat_fma_detail
 
-//! One fused update: R(c + sum(a[i] * b[i])). Inputs retain their own formats.
+enum class DotComponent { REAL, COMPLEX_REAL, COMPLEX_IMAG };
+
+//! One rounded component, including the incoming sum. For complex pairs the
+//! interleaved inputs already give ac, bd; swap the RHS indices for ad, bc.
+template <DotComponent Component = DotComponent::REAL>
 static inline APyFloatData floating_point_fused_dot(
     const APyFloatData* a,
     const APyFloatSpec& a_spec,
@@ -155,8 +166,12 @@ static inline APyFloatData floating_point_fused_dot(
 )
 {
     using namespace apyfloat_fma_detail;
-    if (n == 1) {
-        return floating_point_fma(*a, a_spec, *b, b_spec, c, c_spec, dst, qntz);
+    if constexpr (Component == DotComponent::REAL) {
+        if (n == 1) {
+            return floating_point_fma(*a, a_spec, *b, b_spec, c, c_spec, dst, qntz);
+        }
+    } else {
+        n *= 2; // Two signed products per complex pair, even for width one.
     }
     if (!n && c_spec == dst) {
         return c;
@@ -172,16 +187,23 @@ static inline APyFloatData floating_point_fused_dot(
     bool nonzero = !is_zero(c);
     auto base = scale(c, c_spec);
     auto highest = base;
+    const auto rhs = [&](std::size_t i) -> const APyFloatData& {
+        return b[Component == DotComponent::COMPLEX_IMAG ? (i ^ 1) : i];
+    };
+    const auto product_sign = [&](std::size_t i) {
+        const bool subtract = Component == DotComponent::COMPLEX_REAL && (i & 1);
+        return (a[i].sign != rhs(i).sign) != subtract;
+    };
     const auto product_scale
-        = [&](std::size_t i) { return scale(a[i], a_spec) + scale(b[i], b_spec); };
+        = [&](std::size_t i) { return scale(a[i], a_spec) + scale(rhs(i), b_spec); };
     // Classify all contributions before returning an infinity. A later
     // invalid product or opposite infinity still turns the group into NaN.
     for (std::size_t i = 0; i < n; ++i) {
-        const bool sign = a[i].sign != b[i].sign;
+        const bool sign = product_sign(i);
         same_sign &= sign == c.sign;
-        const bool zero = is_zero(a[i]) || is_zero(b[i]);
-        if (is_max_exponent(a[i], a_spec) || is_max_exponent(b[i], b_spec)) {
-            if (zero || is_nan(a[i], a_spec) || is_nan(b[i], b_spec)
+        const bool zero = is_zero(a[i]) || is_zero(rhs(i));
+        if (is_max_exponent(a[i], a_spec) || is_max_exponent(rhs(i), b_spec)) {
+            if (zero || is_nan(a[i], a_spec) || is_nan(rhs(i), b_spec)
                 || (infinite && inf_sign != sign)) {
                 return { sign, max_exp, 1 };
             }
@@ -204,10 +226,10 @@ static inline APyFloatData floating_point_fused_dot(
     }
 
     // Workers retain capacity across groups, but never share partial sums.
-    static thread_local GroupSum sum;
+    auto& sum = group_scratch();
     const auto addend = is_zero(c) ? -1 : scale(c, c_spec) - base;
     const auto offset = [&](std::size_t i) -> std::int64_t {
-        return is_zero(a[i]) || is_zero(b[i]) ? -1 : product_scale(i) - base;
+        return is_zero(a[i]) || is_zero(rhs(i)) ? -1 : product_scale(i) - base;
     };
     sum.reset(highest - base, addend, n, offset);
     if (addend >= 0) {
@@ -217,10 +239,7 @@ static inline APyFloatData floating_point_fused_dot(
         const auto shift = offset(i);
         if (shift >= 0) {
             sum.add(
-                a[i].sign != b[i].sign,
-                shift,
-                true_man(a[i], a_spec),
-                true_man(b[i], b_spec)
+                product_sign(i), shift, true_man(a[i], a_spec), true_man(rhs(i), b_spec)
             );
         }
     }

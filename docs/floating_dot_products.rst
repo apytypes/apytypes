@@ -26,7 +26,7 @@ fuse the multiplication and addition.
 
 Matrix multiplication applies this rule to each row and column pair.
 :func:`apytypes.convolve` uses the same arithmetic for each overlap.
-For :class:`apytypes.APyCFloatArray`, APyTypes rounds the four real
+For :class:`apytypes.APyCFloatArray`, APyTypes normally rounds the four real
 multiplications in each complex product separately, forms the real and
 imaginary parts, then accumulates the two parts independently.
 
@@ -99,7 +99,7 @@ just the final dot product.
 Choosing an accumulation schedule
 ---------------------------------
 
-For real arrays, ``dot_size`` selects how many consecutive products to fuse
+For real and complex arrays, ``dot_size`` selects how many consecutive products to fuse
 with the incoming sum. The default, ``None``, keeps the two rounding steps.
 With a positive width, APyTypes computes the following update in software
 for each group :math:`G`, rounding only once:
@@ -140,6 +140,32 @@ Both separate and fused operations support multiple running sums:
 With one active sum, including ``dot_size="full"``, there is no reduction.
 For stochastic rounding, the new schedules process matrix outputs in
 row-major order and convolution outputs in increasing index order.
+
+Complex dot products
+--------------------
+
+For complex arrays, the group width counts **complex pairs**, not real
+multiplications. Each update uses the same group for both components.
+With inputs :math:`a_i + j b_i` and :math:`c_i + j d_i`, a fused update is
+
+.. math::
+
+    \begin{aligned}
+    s_{\mathrm{re}} &\leftarrow R\left(s_{\mathrm{re}} +
+      \sum_{i \in G} \left(a_i c_i - b_i d_i\right)\right), \\
+    s_{\mathrm{im}} &\leftarrow R\left(s_{\mathrm{im}} +
+      \sum_{i \in G} \left(a_i d_i + b_i c_i\right)\right).
+    \end{aligned}
+
+Even with ``dot_size="fma"``, both real products in each component are
+combined with its incoming sum **before** rounding. For example, in
+binary16, multiplying :math:`32768 + j32768` by :math:`2 + j2` gives a
+real part of zero with fusion. Separate rounding gives NaN because the
+two products overflow before subtraction. The imaginary part overflows
+to positive infinity in both cases.
+
+Distribution assigns both components to the same accumulator. Each
+reduction addition rounds the components separately, real before imaginary.
 
 Matching NumPy's half-precision calculation
 -------------------------------------------

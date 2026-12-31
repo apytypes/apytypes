@@ -3,6 +3,7 @@ import pytest
 from apytypes import (
     AccumulatorDistribution,
     AccumulatorReduction,
+    APyCFloatArray,
     APyFloat,
     APyFloatAccumulatorContext,
     APyFloatArray,
@@ -22,6 +23,26 @@ def _round(value: int) -> int:
 def _reference(a, b, width, count, distribution, reduction):
     # These inputs are exact integers with no exponent overflow or underflow.
     products = [x * y for x, y in zip(a, b, strict=True)]
+    return _accumulate(products, width, count, distribution, reduction)
+
+
+def _complex_reference(x, y, width, count, distribution, reduction):
+    real, imag = [], []
+    for lhs, rhs in zip(x, y, strict=True):
+        a, b = int(lhs.real), int(lhs.imag)
+        c, d = int(rhs.real), int(rhs.imag)
+        ac, bd, ad, bc = a * c, b * d, a * d, b * c
+        if width is None:
+            ac, bd, ad, bc = map(_round, (ac, bd, ad, bc))
+        real.append(ac - bd)
+        imag.append(ad + bc)
+    return complex(
+        _accumulate(real, width, count, distribution, reduction),
+        _accumulate(imag, width, count, distribution, reduction),
+    )
+
+
+def _accumulate(products, width, count, distribution, reduction):
     if width is None:
         updates = list(map(_round, products))
     else:
@@ -90,6 +111,85 @@ def test_dot_rounding_and_nested_contexts():
     with APyFloatAccumulatorContext(5, 10, dot_size=2):
         assert a[1:3] @ b[1:3] == -h
         assert a[1:3] @ APyFloatArray.from_float([2, 2], 5, 10) == 0
+
+
+@pytest.mark.parametrize("width", [None, 1, 2, 3, "full"])
+@pytest.mark.parametrize("count", [1, 3, 5, 100])
+@pytest.mark.parametrize("distribution", ["interleaved", "blocked"])
+@pytest.mark.parametrize("reduction", ["sequential", "tree"])
+def test_complex_dot_schedules(width, count, distribution, reduction):
+    rows = [
+        [17 - 9j, 7j, -9 + 3j, 1, 4j, 33 - 5j, 5 + 3j, -12, -63j, 2, 11 - 7j],
+        [3j, -21, 17 + 5j, 11j, 2 - 7j, 1, 4, -7j, 19, -13j, 1 + 1j],
+    ]
+    cols = [
+        [5j, -11 + 3j, 8, 3j, -17, 5, 1 - 4j, 13, -2j, 9 + 3j, -4],
+        [9, 3j, -2, 6, 4j, -5, 1, 5, 3j, 2, -1 + 3j],
+        [1 - 1j] * 11,
+    ]
+    expected = APyCFloatArray.from_complex(
+        [
+            [
+                _complex_reference(x, y, width, count, distribution, reduction)
+                for y in cols
+            ]
+            for x in rows
+        ],
+        8,
+        3,
+        bias=120,
+    )
+    a = APyCFloatArray.from_complex(rows, 6, 10, bias=27)
+    b = APyCFloatArray.from_complex(cols, 5, 7, bias=14).T
+    with APyFloatAccumulatorContext(
+        8,
+        3,
+        bias=120,
+        dot_size=width,
+        accumulators=count,
+        distribution=distribution,
+        reduction=reduction,
+    ):
+        assert (a @ b).is_identical(expected)
+        assert (a @ b[:, 0]).is_identical(expected[:, 0])
+        assert (a[1] @ b).is_identical(expected[1])
+        assert (a[0] @ b[:, 1]).is_identical(expected[0, 1])
+
+
+@pytest.mark.parametrize("width", [None, 1, 2, 3, "full"])
+@pytest.mark.parametrize("distribution", ["interleaved", "blocked"])
+def test_complex_convolution_regroups_each_overlap(width, distribution):
+    x = [33j, 3, -13 - 3j, -21j, 17, 9j, 8, -31, 1, 7 - 5j, 9]
+    y = [3 - 1j, 9j, -11, -7j, 5j, 1, 11, 2, -3]
+    a = APyCFloatArray.from_complex(x, 6, 61, bias=25)
+    b = APyCFloatArray.from_complex(y, 5, 7, bias=14)
+    expected = []
+    for k in range(len(x) + len(y) - 1):
+        indices = range(max(0, k - len(y) + 1), min(len(x), k + 1))
+        expected.append(
+            _complex_reference(
+                [x[i] for i in indices],
+                [y[k - i] for i in indices],
+                width,
+                3,
+                distribution,
+                "tree",
+            )
+        )
+    with APyFloatAccumulatorContext(
+        8,
+        3,
+        dot_size=width,
+        accumulators=3,
+        distribution=distribution,
+        reduction="tree",
+    ):
+        for mode, skip in [("full", 0), ("same", 4), ("valid", 8)]:
+            ref = APyCFloatArray.from_complex(
+                expected[skip : len(expected) - skip], 8, 3
+            )
+            assert convolve(a, b, mode=mode).is_identical(ref)
+            assert convolve(b, a, mode=mode).is_identical(ref)
 
 
 def test_separate_products_can_be_distributed_and_reduced():
