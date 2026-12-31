@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798748273984,
+  "lastUpdate": 1798748296873,
   "repoUrl": "https://github.com/apytypes/apytypes",
   "entries": {
     "APyTypes Fixed-Point Array Benchmarks": [
@@ -582551,6 +582551,114 @@ window.BENCHMARK_DATA = {
             "unit": "iter/sec",
             "range": "stddev: 9.191910434240169e-9",
             "extra": "mean: 90.83117299764857 nsec\nrounds: 110205"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "oscar.gustafsson@gmail.com",
+            "name": "Oscar Gustafsson",
+            "username": "oscargus"
+          },
+          "committer": {
+            "email": "oscar.gustafsson@gmail.com",
+            "name": "Oscar Gustafsson",
+            "username": "oscargus"
+          },
+          "distinct": true,
+          "id": "fc42aa472e0b5181ba054df6c12fdf376d4f1ccb",
+          "message": "Fix SIMD for scalar machines",
+          "timestamp": "2026-12-31T21:02:02+01:00",
+          "tree_id": "df2f4ae44b25090d88e70cca5eff63c60978de1d",
+          "url": "https://github.com/apytypes/apytypes/commit/fc42aa472e0b5181ba054df6c12fdf376d4f1ccb"
+        },
+        "date": 1798748296193,
+        "tool": "pytest",
+        "benches": [
+          {
+            "name": "benchmark/ci_cfloat_scalar_benchmarks.py::test_cfloat_scalar_multiplication_short",
+            "value": 3888407.071075234,
+            "unit": "iter/sec",
+            "range": "stddev: 5.2945205794238453e-8",
+            "extra": "mean: 257.1747200643468 nsec\nrounds: 193462"
+          },
+          {
+            "name": "benchmark/ci_cfloat_scalar_benchmarks.py::test_cfloat_scalar_multiplication_long",
+            "value": 2716497.4182782844,
+            "unit": "iter/sec",
+            "range": "stddev: 4.7035918229069663e-8",
+            "extra": "mean: 368.1210934607845 nsec\nrounds: 193051"
+          },
+          {
+            "name": "benchmark/ci_cfloat_scalar_benchmarks.py::test_cfloat_scalar_multiplication_mixed",
+            "value": 2791034.7461212142,
+            "unit": "iter/sec",
+            "range": "stddev: 4.531723675205517e-8",
+            "extra": "mean: 358.2900576174232 nsec\nrounds: 191205"
+          },
+          {
+            "name": "benchmark/ci_cfloat_scalar_benchmarks.py::test_cfloat_scalar_division_short",
+            "value": 2376791.6740254727,
+            "unit": "iter/sec",
+            "range": "stddev: 5.4547279978803254e-8",
+            "extra": "mean: 420.7352335202107 nsec\nrounds: 184843"
+          },
+          {
+            "name": "benchmark/ci_cfloat_scalar_benchmarks.py::test_cfloat_scalar_division_long",
+            "value": 1839272.2723505523,
+            "unit": "iter/sec",
+            "range": "stddev: 7.130279832828344e-8",
+            "extra": "mean: 543.6932938275748 nsec\nrounds: 180506"
+          },
+          {
+            "name": "benchmark/ci_cfloat_scalar_benchmarks.py::test_cfloat_scalar_division_mixed",
+            "value": 1828351.6964085647,
+            "unit": "iter/sec",
+            "range": "stddev: 7.73274173723626e-8",
+            "extra": "mean: 546.9407236935334 nsec\nrounds: 174795"
+          },
+          {
+            "name": "benchmark/ci_cfloat_scalar_benchmarks.py::test_cfloat_scalar_addition_short",
+            "value": 5149068.353160047,
+            "unit": "iter/sec",
+            "range": "stddev: 1.4018227841150627e-8",
+            "extra": "mean: 194.2098902972006 nsec\nrounds: 52233"
+          },
+          {
+            "name": "benchmark/ci_cfloat_scalar_benchmarks.py::test_cfloat_scalar_addition_long",
+            "value": 4112387.073953335,
+            "unit": "iter/sec",
+            "range": "stddev: 2.9825619137780007e-8",
+            "extra": "mean: 243.16777142251743 nsec\nrounds: 190115"
+          },
+          {
+            "name": "benchmark/ci_cfloat_scalar_benchmarks.py::test_cfloat_scalar_addition_mixed",
+            "value": 4182830.097857109,
+            "unit": "iter/sec",
+            "range": "stddev: 1.6655681920421494e-8",
+            "extra": "mean: 239.07258401729163 nsec\nrounds: 42728"
+          },
+          {
+            "name": "benchmark/ci_cfloat_scalar_benchmarks.py::test_cfloat_scalar_creation_short",
+            "value": 5317216.5500340015,
+            "unit": "iter/sec",
+            "range": "stddev: 1.824005470262085e-8",
+            "extra": "mean: 188.06832307659266 nsec\nrounds: 53634"
+          },
+          {
+            "name": "benchmark/ci_cfloat_scalar_benchmarks.py::test_cfloat_scalar_creation_long",
+            "value": 5612545.811925405,
+            "unit": "iter/sec",
+            "range": "stddev: 2.1555307867412168e-8",
+            "extra": "mean: 178.17226504863865 nsec\nrounds: 54873"
+          },
+          {
+            "name": "benchmark/ci_cfloat_scalar_benchmarks.py::test_cfloat_scalar_to_complex_short",
+            "value": 5168659.40791268,
+            "unit": "iter/sec",
+            "range": "stddev: 1.9217967516540514e-8",
+            "extra": "mean: 193.4737658413135 nsec\nrounds: 53810"
           }
         ]
       }
