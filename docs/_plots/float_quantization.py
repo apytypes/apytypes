@@ -4,6 +4,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.lines import Line2D
 from matplotlib.ticker import PercentFormatter
+from plot_theme import THEMES
 
 from apytypes import APyFloatArray, QuantizationMode
 
@@ -25,8 +26,6 @@ MODES = {
     "STOCH_WEIGHTED": "Weighted stochastic rounding",
     "STOCH_EQUAL": "Equal-probability stochastic rounding",
 }
-BLUE, RED, GOLD, GREEN = "#226fba", "#ce3642", "#ffcb35", "#27825e"
-MUTED = "#486076"
 
 
 def samples(magnitudes, bits, removed, mode):
@@ -53,18 +52,18 @@ def samples(magnitudes, bits, removed, mode):
     )
 
 
-def legend(fig, top):
+def legend(fig, top, theme):
     handles = [
         Line2D([], [], marker="o", ls="", color=c, mec=edge, ms=7, label=name)
         for c, edge, name in [
-            (RED, "white", "Exact in target format"),
-            (GOLD, "#866407", "Midpoint (tie)"),
-            (BLUE, "white", "Other input"),
+            (theme.red, theme.background, "Exact in target format"),
+            (theme.gold, theme.gold_edge, "Midpoint (tie)"),
+            (theme.blue, theme.background, "Other input"),
         ]
     ]
     handles += [
-        Line2D([], [], color=GREEN, label="Q(x) = x"),
-        Line2D([], [], color=RED, ls="--", label="Mean error"),
+        Line2D([], [], color=theme.green, label="Q(x) = x"),
+        Line2D([], [], color=theme.red, ls="--", label="Mean error"),
     ]
     fig.legend(
         handles=handles,
@@ -77,38 +76,20 @@ def legend(fig, top):
     )
 
 
-def dots(ax, x, y, ulp, probability, size):
-    ax.grid(True)
-    # Classify the input, not the result: JAM can change an exact value.
-    fraction = (x / ulp) % 1
-    for mask, color, edge in [
-        ((fraction != 0) & (fraction != 0.5), BLUE, "white"),
-        (fraction == 0, RED, "white"),
-        (fraction == 0.5, GOLD, "#866407"),
-    ]:
-        ax.scatter(
-            x[mask],
-            y[mask],
-            s=size * probability[mask],
-            color=color,
-            edgecolors=edge,
-            linewidths=0.5,
-            zorder=3,
-        )
-
-
-def histogram(ax, errors, probability, removed, bound):
+def histogram(ax, errors, probability, theme, removed, bound):
     values, inverse = np.unique(errors, return_inverse=True)
     mass = np.bincount(inverse, weights=probability) / probability.sum()
-    ax.bar(values, mass, width=0.7 / 2**removed, color=BLUE)
-    ax.axvline(np.average(errors, weights=probability), color=RED, ls="--", lw=1.8)
+    ax.bar(values, mass, width=0.7 / 2**removed, color=theme.blue)
+    ax.axvline(
+        np.average(errors, weights=probability), color=theme.red, ls="--", lw=1.8
+    )
     ax.set(xlim=(-bound, bound), ylim=(0, 1.2 / 2**removed))
     ax.yaxis.set_major_formatter(PercentFormatter(1, decimals=0))
     ax.grid(axis="y")
     ax.set_xlabel("Signed error (local ULPs)")
 
 
-def detail_row(fig, bottom, sign, data):
+def detail_row(fig, theme, bottom, sign, data):
     mask = np.sign(data[0]) == sign
     x, y, ulp, probability = (values[mask] for values in data)
     limits = (0.94, 4.06) if sign > 0 else (-4.06, -0.94)
@@ -117,11 +98,11 @@ def detail_row(fig, bottom, sign, data):
     signed = fig.add_axes([0.565, bottom + 0.218, 0.395, 0.152])
     hist = fig.add_axes([0.565, bottom, 0.395, 0.129])
     for ax in (transfer, signed):
-        ax.axvspan(sign * 2, sign * 4, color="#eff5fb", zorder=-3)
-        ax.axvline(sign * 2, color="#91a8bd", lw=1.2)
+        ax.axvspan(sign * 2, sign * 4, color=theme.band, zorder=-3)
+        ax.axvline(sign * 2, color=theme.axis, lw=1.2)
         ax.set(xlim=limits, xticks=ticks)
-    transfer.plot([sign, sign * 4], [sign, sign * 4], color=GREEN, lw=1.5)
-    dots(transfer, x, y, ulp, probability, 42)
+    transfer.plot([sign, sign * 4], [sign, sign * 4], color=theme.green, lw=1.5)
+    theme.dots(transfer, x, y, probability, size=42, ulp=ulp)
     transfer.set(ylim=limits, yticks=ticks, xlabel="x", ylabel="Q(x)")
     if np.all(probability == 1):
         for v, dx, dy in [(1.875, -37, 45), (2.25, 42, -42)]:
@@ -135,11 +116,11 @@ def detail_row(fig, bottom, sign, data):
                 ha="center",
                 va="center",
                 weight="bold",
-                bbox={"fc": "white", "ec": "none", "pad": 2},
-                arrowprops={"arrowstyle": "-", "color": MUTED, "shrinkB": 5},
+                bbox={"fc": theme.background, "ec": "none", "pad": 2},
+                arrowprops={"arrowstyle": "-", "color": theme.muted, "shrinkB": 5},
             )
-    signed.axhline(0, color="#91a8bd", lw=1)
-    dots(signed, x, x - y, ulp, probability, 34)
+    signed.axhline(0, color=theme.axis, lw=1)
+    theme.dots(signed, x, x - y, probability, size=34, ulp=ulp)
     errors = (x - y) / ulp
     nearest = np.max(abs(errors)) <= 0.5
     step = 0.125 if nearest else 0.25
@@ -159,7 +140,9 @@ def detail_row(fig, bottom, sign, data):
             weight="bold",
             fontsize=9,
         )
-    histogram(hist, errors, probability, removed=3, bound=0.59 if nearest else 1.1)
+    histogram(
+        hist, errors, probability, theme, removed=3, bound=0.59 if nearest else 1.1
+    )
     hist.set(xticks=np.arange(-2, 3) * 2 * step, ylabel="Share")
     interval = "1 ≤ x < 4" if sign > 0 else "\N{MINUS SIGN}4 < x ≤ \N{MINUS SIGN}1"
     hist.set_title(
@@ -167,7 +150,7 @@ def detail_row(fig, bottom, sign, data):
     )
 
 
-def detail(name, label, mode):
+def detail(name, label, mode, theme):
     # All source values in two complete exponent ranges, excluding ±4.
     magnitudes = np.r_[np.arange(1, 2, 1 / 32), np.arange(2, 4, 1 / 16)]
     data = samples(magnitudes, 2, 3, mode)
@@ -180,14 +163,13 @@ def detail(name, label, mode):
         fontsize=12,
         weight="bold",
     )
-    legend(fig, 0.948)
-    detail_row(fig, bottom=0.53, sign=1, data=data)
-    detail_row(fig, bottom=0.065, sign=-1, data=data)
-    fig.savefig(f"float_{name}.png")
-    plt.close(fig)
+    legend(fig, 0.948, theme)
+    detail_row(fig, theme, bottom=0.53, sign=1, data=data)
+    detail_row(fig, theme, bottom=0.065, sign=-1, data=data)
+    theme.save(fig, f"float_{name}")
 
 
-def comparison():
+def comparison(theme):
     magnitudes = np.r_[
         np.arange(0.5, 1, 1 / 16), np.arange(1, 2, 1 / 8), np.arange(2, 4, 1 / 4)
     ]
@@ -199,9 +181,9 @@ def comparison():
         ax, hist = axes[2 * row : 2 * row + 2, col]
         mode = getattr(QuantizationMode, name)
         x, y, ulp, probability = samples(magnitudes, 1, 2, mode)
-        ax.axvspan(-0.5, 0.5, color="#f0f3f6")
-        ax.plot([-4, 4], [-4, 4], color=GREEN, lw=1.4)
-        dots(ax, x, y, ulp, probability, 21)
+        ax.axvspan(-0.5, 0.5, color=theme.omitted)
+        ax.plot([-4, 4], [-4, 4], color=theme.green, lw=1.4)
+        theme.dots(ax, x, y, probability, size=21, ulp=ulp)
         ax.set(
             xlim=(-4.25, 4.25),
             ylim=(-4.25, 4.25),
@@ -212,34 +194,17 @@ def comparison():
         )
         ax.set_title(name, weight="bold")
         errors = (x - y) / ulp
-        histogram(hist, errors, probability, removed=2, bound=1.15)
+        histogram(hist, errors, probability, theme, removed=2, bound=1.15)
         hist.set_xticks([-1, -0.5, 0, 0.5, 1])
         if col == 0:
             ax.set_ylabel("Q(x)")
             hist.set_ylabel("Share")
-    fig.savefig("float_quantization.png")
-    plt.close(fig)
+    theme.save(fig, "float_quantization")
 
 
 if __name__ == "__main__":
-    plt.rcParams.update(
-        {
-            "font.size": 10,
-            "text.color": "#182d45",
-            "axes.labelcolor": "#182d45",
-            "axes.edgecolor": "#a6b8c8",
-            "axes.spines.top": False,
-            "axes.spines.right": False,
-            "xtick.color": MUTED,
-            "ytick.color": MUTED,
-            "axes.axisbelow": True,
-            "grid.color": "#dce4ec",
-            "grid.linewidth": 0.65,
-            "xtick.major.size": 3,
-            "ytick.major.size": 3,
-            "savefig.dpi": 140,
-        }
-    )
-    comparison()
-    for name, label in MODES.items():
-        detail(name, label, getattr(QuantizationMode, name))
+    for theme in THEMES:
+        with theme.style():
+            comparison(theme)
+            for name, label in MODES.items():
+                detail(name, label, getattr(QuantizationMode, name), theme)
