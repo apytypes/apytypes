@@ -238,15 +238,18 @@ namespace HWY_NAMESPACE { // required: unique per target
         const std::size_t size
     )
     {
+        // HWY_SCALAR has no odd lane. Use the scalar tail for all complex pairs.
+        std::size_t i = 0;
+#if HWY_TARGET != HWY_SCALAR
         constexpr const hn::ScalableTag<apy_limb_signed_t> d;
         const std::size_t size_simd = size - size % hn::Lanes(d);
 
-        std::size_t i = 0;
         for (; i < size_simd; i += hn::Lanes(d)) {
             auto a = hn::LoadU(d, src + i);
             const auto res = hn::OddEven(hn::Neg(a), a);
             hn::StoreU(res, d, dst + i);
         }
+#endif
         for (; i < size; i += 2) {
             dst[i] = src[i];
             dst[i + 1] = -src[i + 1];
@@ -359,6 +362,7 @@ namespace HWY_NAMESPACE { // required: unique per target
         return hn::Mul(a, b);
     }
 
+#if HWY_TARGET != HWY_SCALAR
     template <class D, class V>
     HWY_ATTR HWY_INLINE V mul_complex_limb(D d, V a, V b, int operand_bits)
     {
@@ -368,6 +372,7 @@ namespace HWY_NAMESPACE { // required: unique per target
         const auto cross = mul_limb(d, hn::DupOdd(a), hn::Reverse2(d, b), operand_bits);
         return hn::OddEven(hn::Add(direct, cross), hn::Sub(direct, cross));
     }
+#endif
 
     HWY_ATTR void _hwy_vector_mul(
         apy_limb_t* HWY_RESTRICT dst,
@@ -397,23 +402,25 @@ namespace HWY_NAMESPACE { // required: unique per target
         const apy_limb_t* HWY_RESTRICT src1,
         const apy_limb_t* HWY_RESTRICT src2,
         const std::size_t size,
-        int operand_bits
+        [[maybe_unused]] int operand_bits
     )
     {
-        constexpr const hn::ScalableTag<apy_limb_signed_t> d;
         const auto* signed_src1 = reinterpret_cast<const apy_limb_signed_t*>(src1);
         const auto* signed_src2 = reinterpret_cast<const apy_limb_signed_t*>(src2);
         auto* signed_dst = reinterpret_cast<apy_limb_signed_t*>(dst);
+        std::size_t i = 0;
+#if HWY_TARGET != HWY_SCALAR
+        constexpr const hn::ScalableTag<apy_limb_signed_t> d;
         const std::size_t lanes = hn::Lanes(d);
         const std::size_t size_simd = size - size % lanes;
 
-        std::size_t i = 0;
         for (; i < size_simd; i += lanes) {
             const auto v1 = hn::LoadU(d, signed_src1 + i);
             const auto v2 = hn::LoadU(d, signed_src2 + i);
             const auto res = mul_complex_limb(d, v1, v2, operand_bits);
             hn::StoreU(res, d, signed_dst + i);
         }
+#endif
         for (; i < size; i += 2) {
             const auto real = signed_src1[i] * signed_src2[i]
                 - signed_src1[i + 1] * signed_src2[i + 1];
@@ -430,12 +437,14 @@ namespace HWY_NAMESPACE { // required: unique per target
         apy_limb_t real_constant,
         apy_limb_t imag_constant,
         const std::size_t size,
-        int operand_bits
+        [[maybe_unused]] int operand_bits
     )
     {
-        constexpr const hn::ScalableTag<apy_limb_signed_t> d;
         const auto* signed_src = reinterpret_cast<const apy_limb_signed_t*>(src);
         auto* signed_dst = reinterpret_cast<apy_limb_signed_t*>(dst);
+        std::size_t i = 0;
+#if HWY_TARGET != HWY_SCALAR
+        constexpr const hn::ScalableTag<apy_limb_signed_t> d;
         const std::size_t lanes = hn::Lanes(d);
         const std::size_t size_simd = size - size % lanes;
         const auto constants = hn::OddEven(
@@ -443,12 +452,12 @@ namespace HWY_NAMESPACE { // required: unique per target
             hn::Set(d, apy_limb_signed_t(real_constant))
         );
 
-        std::size_t i = 0;
         for (; i < size_simd; i += lanes) {
             const auto v = hn::LoadU(d, signed_src + i);
             const auto res = mul_complex_limb(d, v, constants, operand_bits);
             hn::StoreU(res, d, signed_dst + i);
         }
+#endif
         for (; i < size; i += 2) {
             const auto real = signed_src[i] * apy_limb_signed_t(real_constant)
                 - signed_src[i + 1] * apy_limb_signed_t(imag_constant);
@@ -464,20 +473,21 @@ namespace HWY_NAMESPACE { // required: unique per target
         const apy_limb_t* HWY_RESTRICT src,
         const apy_limb_t* HWY_RESTRICT real_src,
         const std::size_t size,
-        int operand_bits
+        [[maybe_unused]] int operand_bits
     )
     {
-        constexpr const hn::ScalableTag<apy_limb_signed_t> d;
         const auto* signed_src = reinterpret_cast<const apy_limb_signed_t*>(src);
         const auto* signed_real_src
             = reinterpret_cast<const apy_limb_signed_t*>(real_src);
         auto* signed_dst = reinterpret_cast<apy_limb_signed_t*>(dst);
+        std::size_t i = 0;
+#if HWY_TARGET != HWY_SCALAR
+        constexpr const hn::ScalableTag<apy_limb_signed_t> d;
         const std::size_t lanes = hn::Lanes(d);
         const std::size_t n_complex = size / 2;
         const std::size_t size_simd
             = n_complex < lanes ? 0 : 2 * (n_complex - lanes + 1);
 
-        std::size_t i = 0;
         for (; i < size_simd; i += lanes) {
             const auto values = hn::LoadU(d, signed_src + i);
             const auto real_values = hn::LoadU(d, signed_real_src + i / 2);
@@ -486,6 +496,7 @@ namespace HWY_NAMESPACE { // required: unique per target
             const auto res = mul_limb(d, values, duplicated_real_values, operand_bits);
             hn::StoreU(res, d, signed_dst + i);
         }
+#endif
         for (; i < size; i += 2) {
             const auto real = signed_real_src[i / 2];
             signed_dst[i] = signed_src[i] * real;
@@ -559,16 +570,17 @@ namespace HWY_NAMESPACE { // required: unique per target
         const std::size_t size
     )
     {
-        constexpr const hn::ScalableTag<apy_limb_signed_t> d;
-        const std::size_t lanes = hn::Lanes(d);
         const apy_limb_signed_t denominator
             = real_constant * real_constant + imag_constant * imag_constant;
+        std::size_t i = 0;
+#if HWY_TARGET != HWY_SCALAR
+        constexpr const hn::ScalableTag<apy_limb_signed_t> d;
+        const std::size_t lanes = hn::Lanes(d);
         const auto constants
             = hn::OddEven(hn::Set(d, imag_constant), hn::Set(d, real_constant));
         const auto denominator_vector = hn::Set(d, denominator);
         const std::size_t size_simd = size - size % lanes;
 
-        std::size_t i = 0;
 #if HWY_TARGET == HWY_AVX2 && HWY_NATIVE_FMA && COMPILER_LIMB_SIZE == 64
         i = divide_complex_binary64(
             dst,
@@ -585,6 +597,7 @@ namespace HWY_NAMESPACE { // required: unique per target
             const auto shifted = hn::ShiftLeftSame(product, src_shift_amount);
             hn::StoreU(hn::Div(shifted, denominator_vector), d, dst + i);
         }
+#endif
         for (; i < size; i += 2) {
             const auto numerator_real
                 = src[i] * real_constant + src[i + 1] * imag_constant;
@@ -604,11 +617,12 @@ namespace HWY_NAMESPACE { // required: unique per target
         const std::size_t size
     )
     {
+        std::size_t i = 0;
+#if HWY_TARGET != HWY_SCALAR
         constexpr const hn::ScalableTag<apy_limb_signed_t> d;
         const std::size_t lanes = hn::Lanes(d);
         const std::size_t size_simd = size - size % lanes;
 
-        std::size_t i = 0;
 #if HWY_TARGET == HWY_AVX2 && HWY_NATIVE_FMA && COMPILER_LIMB_SIZE == 64
         i = divide_complex_binary64(
             dst,
@@ -634,6 +648,7 @@ namespace HWY_NAMESPACE { // required: unique per target
             const auto shifted_product = hn::ShiftLeftSame(product, src_shift_amount);
             hn::StoreU(hn::Div(shifted_product, norm), d, dst + i);
         }
+#endif
         for (; i < size; i += 2) {
             const auto denominator = src2[i] * src2[i] + src2[i + 1] * src2[i + 1];
             const auto real = src1[i] * src2[i] + src1[i + 1] * src2[i + 1];
@@ -653,13 +668,14 @@ namespace HWY_NAMESPACE { // required: unique per target
         const std::size_t size
     )
     {
+        std::size_t i = 0;
+#if HWY_TARGET != HWY_SCALAR
         constexpr const hn::ScalableTag<apy_limb_signed_t> d;
         const std::size_t lanes = hn::Lanes(d);
         const auto numerator
             = hn::OddEven(hn::Set(d, imag_constant), hn::Set(d, real_constant));
         const std::size_t size_simd = size - size % lanes;
 
-        std::size_t i = 0;
 #if HWY_TARGET == HWY_AVX2 && HWY_NATIVE_FMA && COMPILER_LIMB_SIZE == 64
         i = divide_complex_binary64(
             dst,
@@ -682,6 +698,7 @@ namespace HWY_NAMESPACE { // required: unique per target
             const auto shifted_product = hn::ShiftLeftSame(product, src_shift_amount);
             hn::StoreU(hn::Div(shifted_product, norm), d, dst + i);
         }
+#endif
         for (; i < size; i += 2) {
             const auto norm = src[i] * src[i] + src[i + 1] * src[i + 1];
             const auto numerator_real
@@ -990,13 +1007,14 @@ namespace HWY_NAMESPACE { // required: unique per target
         const apy_limb_t* HWY_RESTRICT src, const std::size_t size
     )
     {
+        const std::size_t size_pairwise = size - size % 2;
+        std::size_t i = 0;
+#if HWY_TARGET != HWY_SCALAR
         constexpr const hn::ScalableTag<apy_limb_t> d;
         const std::size_t lanes = hn::Lanes(d);
-        const std::size_t size_pairwise = size - size % 2;
         const std::size_t size_simd = size_pairwise - size_pairwise % lanes;
         const auto zeros = hn::Zero(d);
 
-        std::size_t i = 0;
         for (; i < size_simd; i += lanes) {
             const auto v = hn::LoadU(d, src + i);
             const auto even = hn::DupEven(v);
@@ -1006,7 +1024,7 @@ namespace HWY_NAMESPACE { // required: unique per target
                 return true;
             }
         }
-
+#endif
         for (; i < size_pairwise; i += 2) {
             if (src[i] == 0 && src[i + 1] == 0) {
                 return true;
