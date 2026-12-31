@@ -538,6 +538,17 @@ def test_from_float_with_non_floats(apyfloat: type[APyCFloat]):
     )
 
 
+@pytest.mark.parametrize("sign", [0, 1])
+@pytest.mark.parametrize("man_bits", [11, 23])
+def test_cast_widen_subnormal_mantissa(sign, man_bits):
+    for man in range(1 << 10):
+        source = APyFloat(sign, 0, man, exp_bits=5, man_bits=10)
+        expected = APyFloat(
+            sign, 0, man << (man_bits - 10), exp_bits=5, man_bits=man_bits
+        )
+        assert source.cast(man_bits=man_bits).is_identical(expected)
+
+
 def test_cast_special_cases():
     # Only change the number of exponent bits
     a = APyFloat(1, 15, 4, 5, 3)
