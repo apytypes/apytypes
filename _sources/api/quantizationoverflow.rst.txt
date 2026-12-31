@@ -26,7 +26,7 @@ outputs. The area of each dot is proportional to its probability. The
 histograms weight both outcomes by their probabilities rather than showing
 a single random trial.
 
-.. image:: ../_static/quantization.png
+.. themed-plot:: quantization
    :alt: Fixed-point quantization and error distributions for all 15 modes.
 
 .. autoclass:: apytypes.QuantizationMode
@@ -35,42 +35,42 @@ a single random trial.
 
       Round to nearest, ties toward positive infinity.
 
-   .. image:: ../_static/RND.png
+   .. themed-plot:: RND
       :alt: Illustration of round to nearest, ties toward positive infinity
 
    .. autoattribute:: RND_CONV
 
       Round to nearest, ties to even.
 
-   .. image:: ../_static/RND_CONV.png
+   .. themed-plot:: RND_CONV
       :alt: Illustration of round to nearest, ties to even
 
    .. autoattribute:: RND_CONV_ODD
 
       Round to nearest, ties to odd.
 
-   .. image:: ../_static/RND_CONV_ODD.png
+   .. themed-plot:: RND_CONV_ODD
       :alt: Illustration of round to nearest, ties to odd
 
    .. autoattribute:: RND_INF
 
       Round to nearest, ties away from zero.
 
-   .. image:: ../_static/RND_INF.png
+   .. themed-plot:: RND_INF
       :alt: Illustration of round to nearest, ties away from zero
 
    .. autoattribute:: RND_MIN_INF
 
       Round to nearest, ties toward negative infinity.
 
-   .. image:: ../_static/RND_MIN_INF.png
+   .. themed-plot:: RND_MIN_INF
       :alt: Illustration of round to nearest, ties toward negative infinity
 
    .. autoattribute:: RND_ZERO
 
       Round to nearest, ties towards zero.
 
-   .. image:: ../_static/RND_ZERO.png
+   .. themed-plot:: RND_ZERO
       :alt: Illustration of round to nearest, ties toward zero
 
    .. autoattribute:: TRN
@@ -79,49 +79,49 @@ a single random trial.
 
       Implementation: remove additional bits.
 
-   .. image:: ../_static/TRN.png
+   .. themed-plot:: TRN
       :alt: Illustration of rounding towards negative infinity (truncation)
 
    .. autoattribute:: TRN_INF
 
       Round towards positive infinity.
 
-   .. image:: ../_static/TRN_INF.png
+   .. themed-plot:: TRN_INF
       :alt: Illustration of rounding towards positive infinity
 
    .. autoattribute:: TRN_ZERO
 
       Round towards zero (unbiased magnitude truncation).
 
-   .. image:: ../_static/TRN_ZERO.png
+   .. themed-plot:: TRN_ZERO
       :alt: Illustration of round towards zero (unbiased magnitude truncation)
 
    .. autoattribute:: TRN_AWAY
 
       Round away from zero.
 
-   .. image:: ../_static/TRN_AWAY.png
+   .. themed-plot:: TRN_AWAY
       :alt: Illustration of round away from zero
 
    .. autoattribute:: TRN_MAG
 
       Fixed-point magnitude truncation (add sign-bit).
 
-   .. image:: ../_static/TRN_MAG.png
+   .. themed-plot:: TRN_MAG
       :alt: Illustration of magnitude truncation
 
    .. autoattribute:: JAM
 
       Jamming/von Neumann rounding.
 
-   .. image:: ../_static/JAM.png
+   .. themed-plot:: JAM
       :alt: Illustration of jamming/von Neumann rounding
 
    .. autoattribute:: JAM_UNBIASED
 
       Unbiased jamming/von Neumann rounding.
 
-   .. image:: ../_static/JAM_UNBIASED.png
+   .. themed-plot:: JAM_UNBIASED
       :alt: Illustration of unbiased jamming/von Neumann rounding
 
    .. autoattribute:: STOCH_WEIGHTED
@@ -132,7 +132,7 @@ a single random trial.
       :math:`1/4`.
       See :ref:`stochastic-rounding` for details.
 
-   .. image:: ../_static/STOCH_WEIGHTED.png
+   .. themed-plot:: STOCH_WEIGHTED
       :alt: Larger dots mark the closer integer. The error distribution peaks at zero.
 
    .. autoattribute:: STOCH_EQUAL
@@ -142,7 +142,7 @@ a single random trial.
       rounds to :math:`1` or :math:`2` with probability :math:`1/2` each.
       See :ref:`stochastic-rounding` for details.
 
-   .. image:: ../_static/STOCH_EQUAL.png
+   .. themed-plot:: STOCH_EQUAL
       :alt: Equal-sized dots show the two equally likely outcomes for each non-integer input.
 
    Aliases
@@ -250,7 +250,7 @@ To compare errors across exponents, the histograms show :math:`x - Q(x)` in
 units in the last place (ULPs) of the target format at :math:`x`. Each input
 has equal weight. The dashed red line marks the mean signed error.
 
-.. image:: ../_static/float_quantization.png
+.. themed-plot:: float_quantization
    :alt: Floating-point quantization and error distributions for all 15 modes.
 
 The individual plots reduce the mantissa from five bits to two. The top row
@@ -264,7 +264,7 @@ RND
 
 Round to nearest, breaking ties toward positive infinity.
 
-.. image:: ../_static/float_RND.png
+.. themed-plot:: float_RND
    :alt: Floating-point quantization and signed errors for nearest, ties toward +∞.
 
 RND_CONV
@@ -272,7 +272,7 @@ RND_CONV
 
 Round to nearest, breaking ties toward the even mantissa.
 
-.. image:: ../_static/float_RND_CONV.png
+.. themed-plot:: float_RND_CONV
    :alt: Floating-point quantization and signed errors for nearest, ties to even.
 
 RND_CONV_ODD
@@ -280,7 +280,7 @@ RND_CONV_ODD
 
 Round to nearest, breaking ties toward the odd mantissa.
 
-.. image:: ../_static/float_RND_CONV_ODD.png
+.. themed-plot:: float_RND_CONV_ODD
    :alt: Floating-point quantization and signed errors for nearest, ties to odd.
 
 RND_INF
@@ -288,7 +288,7 @@ RND_INF
 
 Round to nearest, breaking ties away from zero.
 
-.. image:: ../_static/float_RND_INF.png
+.. themed-plot:: float_RND_INF
    :alt: Floating-point quantization and signed errors for nearest, ties away from zero.
 
 RND_MIN_INF
@@ -296,7 +296,7 @@ RND_MIN_INF
 
 Round to nearest, breaking ties toward negative infinity.
 
-.. image:: ../_static/float_RND_MIN_INF.png
+.. themed-plot:: float_RND_MIN_INF
    :alt: Floating-point quantization and signed errors for nearest, ties toward −∞.
 
 RND_ZERO
@@ -304,7 +304,7 @@ RND_ZERO
 
 Round to nearest, breaking ties toward zero.
 
-.. image:: ../_static/float_RND_ZERO.png
+.. themed-plot:: float_RND_ZERO
    :alt: Floating-point quantization and signed errors for nearest, ties toward zero.
 
 TRN
@@ -312,7 +312,7 @@ TRN
 
 Round toward negative infinity. The signed error is nonnegative for both signs.
 
-.. image:: ../_static/float_TRN.png
+.. themed-plot:: float_TRN
    :alt: Rounding toward negative infinity gives nonnegative errors for both signs.
 
 TRN_INF
@@ -320,7 +320,7 @@ TRN_INF
 
 Round toward positive infinity. The signed error is nonpositive for both signs.
 
-.. image:: ../_static/float_TRN_INF.png
+.. themed-plot:: float_TRN_INF
    :alt: Rounding toward positive infinity gives nonpositive errors for both signs.
 
 TRN_ZERO
@@ -328,7 +328,7 @@ TRN_ZERO
 
 Round toward zero by dropping the low mantissa bits.
 
-.. image:: ../_static/float_TRN_ZERO.png
+.. themed-plot:: float_TRN_ZERO
    :alt: Rounding toward zero gives positive errors for positive inexact inputs and negative errors for negative ones.
 
 TRN_AWAY
@@ -336,7 +336,7 @@ TRN_AWAY
 
 Round away from zero, leaving exactly representable inputs unchanged.
 
-.. image:: ../_static/float_TRN_AWAY.png
+.. themed-plot:: float_TRN_AWAY
    :alt: Rounding away from zero gives negative errors for positive inexact inputs and positive errors for negative ones.
 
 TRN_MAG
@@ -347,7 +347,7 @@ inputs, it increases the magnitude by one local ULP after truncation, even for
 exactly representable inputs. Use :attr:`~apytypes.QuantizationMode.TRN_ZERO`
 to round toward zero.
 
-.. image:: ../_static/float_TRN_MAG.png
+.. themed-plot:: float_TRN_MAG
    :alt: Floating-point quantization and signed errors for magnitude truncation.
 
 JAM
@@ -356,7 +356,7 @@ JAM
 Set the least significant retained mantissa bit to one, even for exactly
 representable inputs.
 
-.. image:: ../_static/float_JAM.png
+.. themed-plot:: float_JAM
    :alt: Floating-point quantization and signed errors for jamming.
 
 JAM_UNBIASED
@@ -365,7 +365,7 @@ JAM_UNBIASED
 Set the least significant retained mantissa bit to one only if a nonzero bit is
 discarded.
 
-.. image:: ../_static/float_JAM_UNBIASED.png
+.. themed-plot:: float_JAM_UNBIASED
    :alt: Floating-point quantization and signed errors for unbiased jamming.
 
 STOCH_WEIGHTED
@@ -374,7 +374,7 @@ STOCH_WEIGHTED
 Choose between adjacent values with probabilities proportional to the distance
 to the opposite value. The expected signed error is zero for each input.
 
-.. image:: ../_static/float_STOCH_WEIGHTED.png
+.. themed-plot:: float_STOCH_WEIGHTED
    :alt: Floating-point quantization and signed errors for weighted stochastic rounding.
 
 STOCH_EQUAL
@@ -383,7 +383,7 @@ STOCH_EQUAL
 Choose either adjacent value with equal probability for inexact inputs. Unlike
 weighted rounding, the expected error at a particular input need not be zero.
 
-.. image:: ../_static/float_STOCH_EQUAL.png
+.. themed-plot:: float_STOCH_EQUAL
    :alt: Floating-point quantization and signed errors for equal-probability stochastic rounding.
 
 Utility functions
@@ -443,14 +443,14 @@ Overflow modes
 
       Two's complement wrapping.
 
-   .. image:: ../_static/WRAP.png
+   .. themed-plot:: WRAP
       :alt: Illustration of two's complement wrapping
 
    .. autoattribute:: SAT
 
       Two's complement saturation.
 
-   .. image:: ../_static/SAT.png
+   .. themed-plot:: SAT
       :alt: Illustration of two's complement saturation
 
    .. autoattribute:: NUMERIC_STD
@@ -459,7 +459,7 @@ Overflow modes
 
       As ``resize`` for ``signed`` in ``ieee.numeric_std``.
 
-   .. image:: ../_static/NUMERIC_STD.png
+   .. themed-plot:: NUMERIC_STD
       :alt: Illustration of numeric_std overflowing
 
    .. autoattribute:: ERROR
@@ -480,7 +480,7 @@ Overflow modes
       Shading starts one LSB (:math:`0.125`) beyond each endpoint, at the
       first inputs that raise :exc:`OverflowError`: :math:`-1.125` and :math:`1`.
 
-   .. image:: ../_static/ERROR.png
+   .. themed-plot:: ERROR
       :alt: On this grid, inputs at or below -1.125 or at or above 1 raise OverflowError.
 
 .. autofunction:: apytypes.get_fixed_overflow_mode

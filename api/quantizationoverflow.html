@@ -330,7 +330,8 @@ inputs like these, the mean error approaches half a unit for
 outputs. The area of each dot is proportional to its probability. The
 histograms weight both outcomes by their probabilities rather than showing
 a single random trial.</p>
-<img alt="Fixed-point quantization and error distributions for all 15 modes." src="../_images/quantization.png" />
+<img alt="Fixed-point quantization and error distributions for all 15 modes." class="only-light" src="../_images/quantization.png" />
+<img alt="Fixed-point quantization and error distributions for all 15 modes." class="only-dark" src="../_images/quantization-dark.png" />
 <dl class="py class">
 <dt class="sig sig-object py" id="apytypes.QuantizationMode">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">apytypes.</span></span><span class="sig-name descname"><span class="pre">QuantizationMode</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">values</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#apytypes.QuantizationMode" title="Link to this definition">¶</a></dt>
@@ -340,42 +341,48 @@ a single random trial.</p>
 <dd><p>Round to nearest, ties toward positive infinity.</p>
 </dd></dl>
 
-<img alt="Illustration of round to nearest, ties toward positive infinity" src="../_images/RND.png" />
+<img alt="Illustration of round to nearest, ties toward positive infinity" class="only-light" src="../_images/RND.png" />
+<img alt="Illustration of round to nearest, ties toward positive infinity" class="only-dark" src="../_images/RND-dark.png" />
 <dl class="py attribute">
 <dt class="sig sig-object py" id="apytypes.QuantizationMode.RND_CONV">
 <span class="sig-name descname"><span class="pre">RND_CONV</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">9</span></span><a class="headerlink" href="#apytypes.QuantizationMode.RND_CONV" title="Link to this definition">¶</a></dt>
 <dd><p>Round to nearest, ties to even.</p>
 </dd></dl>
 
-<img alt="Illustration of round to nearest, ties to even" src="../_images/RND_CONV.png" />
+<img alt="Illustration of round to nearest, ties to even" class="only-light" src="../_images/RND_CONV.png" />
+<img alt="Illustration of round to nearest, ties to even" class="only-dark" src="../_images/RND_CONV-dark.png" />
 <dl class="py attribute">
 <dt class="sig sig-object py" id="apytypes.QuantizationMode.RND_CONV_ODD">
 <span class="sig-name descname"><span class="pre">RND_CONV_ODD</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">10</span></span><a class="headerlink" href="#apytypes.QuantizationMode.RND_CONV_ODD" title="Link to this definition">¶</a></dt>
 <dd><p>Round to nearest, ties to odd.</p>
 </dd></dl>
 
-<img alt="Illustration of round to nearest, ties to odd" src="../_images/RND_CONV_ODD.png" />
+<img alt="Illustration of round to nearest, ties to odd" class="only-light" src="../_images/RND_CONV_ODD.png" />
+<img alt="Illustration of round to nearest, ties to odd" class="only-dark" src="../_images/RND_CONV_ODD-dark.png" />
 <dl class="py attribute">
 <dt class="sig sig-object py" id="apytypes.QuantizationMode.RND_INF">
 <span class="sig-name descname"><span class="pre">RND_INF</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">7</span></span><a class="headerlink" href="#apytypes.QuantizationMode.RND_INF" title="Link to this definition">¶</a></dt>
 <dd><p>Round to nearest, ties away from zero.</p>
 </dd></dl>
 
-<img alt="Illustration of round to nearest, ties away from zero" src="../_images/RND_INF.png" />
+<img alt="Illustration of round to nearest, ties away from zero" class="only-light" src="../_images/RND_INF.png" />
+<img alt="Illustration of round to nearest, ties away from zero" class="only-dark" src="../_images/RND_INF-dark.png" />
 <dl class="py attribute">
 <dt class="sig sig-object py" id="apytypes.QuantizationMode.RND_MIN_INF">
 <span class="sig-name descname"><span class="pre">RND_MIN_INF</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">8</span></span><a class="headerlink" href="#apytypes.QuantizationMode.RND_MIN_INF" title="Link to this definition">¶</a></dt>
 <dd><p>Round to nearest, ties toward negative infinity.</p>
 </dd></dl>
 
-<img alt="Illustration of round to nearest, ties toward negative infinity" src="../_images/RND_MIN_INF.png" />
+<img alt="Illustration of round to nearest, ties toward negative infinity" class="only-light" src="../_images/RND_MIN_INF.png" />
+<img alt="Illustration of round to nearest, ties toward negative infinity" class="only-dark" src="../_images/RND_MIN_INF-dark.png" />
 <dl class="py attribute">
 <dt class="sig sig-object py" id="apytypes.QuantizationMode.RND_ZERO">
 <span class="sig-name descname"><span class="pre">RND_ZERO</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">6</span></span><a class="headerlink" href="#apytypes.QuantizationMode.RND_ZERO" title="Link to this definition">¶</a></dt>
 <dd><p>Round to nearest, ties towards zero.</p>
 </dd></dl>
 
-<img alt="Illustration of round to nearest, ties toward zero" src="../_images/RND_ZERO.png" />
+<img alt="Illustration of round to nearest, ties toward zero" class="only-light" src="../_images/RND_ZERO.png" />
+<img alt="Illustration of round to nearest, ties toward zero" class="only-dark" src="../_images/RND_ZERO-dark.png" />
 <dl class="py attribute">
 <dt class="sig sig-object py" id="apytypes.QuantizationMode.TRN">
 <span class="sig-name descname"><span class="pre">TRN</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">0</span></span><a class="headerlink" href="#apytypes.QuantizationMode.TRN" title="Link to this definition">¶</a></dt>
@@ -383,49 +390,56 @@ a single random trial.</p>
 <p>Implementation: remove additional bits.</p>
 </dd></dl>
 
-<img alt="Illustration of rounding towards negative infinity (truncation)" src="../_images/TRN.png" />
+<img alt="Illustration of rounding towards negative infinity (truncation)" class="only-light" src="../_images/TRN.png" />
+<img alt="Illustration of rounding towards negative infinity (truncation)" class="only-dark" src="../_images/TRN-dark.png" />
 <dl class="py attribute">
 <dt class="sig sig-object py" id="apytypes.QuantizationMode.TRN_INF">
 <span class="sig-name descname"><span class="pre">TRN_INF</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">1</span></span><a class="headerlink" href="#apytypes.QuantizationMode.TRN_INF" title="Link to this definition">¶</a></dt>
 <dd><p>Round towards positive infinity.</p>
 </dd></dl>
 
-<img alt="Illustration of rounding towards positive infinity" src="../_images/TRN_INF.png" />
+<img alt="Illustration of rounding towards positive infinity" class="only-light" src="../_images/TRN_INF.png" />
+<img alt="Illustration of rounding towards positive infinity" class="only-dark" src="../_images/TRN_INF-dark.png" />
 <dl class="py attribute">
 <dt class="sig sig-object py" id="apytypes.QuantizationMode.TRN_ZERO">
 <span class="sig-name descname"><span class="pre">TRN_ZERO</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">2</span></span><a class="headerlink" href="#apytypes.QuantizationMode.TRN_ZERO" title="Link to this definition">¶</a></dt>
 <dd><p>Round towards zero (unbiased magnitude truncation).</p>
 </dd></dl>
 
-<img alt="Illustration of round towards zero (unbiased magnitude truncation)" src="../_images/TRN_ZERO.png" />
+<img alt="Illustration of round towards zero (unbiased magnitude truncation)" class="only-light" src="../_images/TRN_ZERO.png" />
+<img alt="Illustration of round towards zero (unbiased magnitude truncation)" class="only-dark" src="../_images/TRN_ZERO-dark.png" />
 <dl class="py attribute">
 <dt class="sig sig-object py" id="apytypes.QuantizationMode.TRN_AWAY">
 <span class="sig-name descname"><span class="pre">TRN_AWAY</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">3</span></span><a class="headerlink" href="#apytypes.QuantizationMode.TRN_AWAY" title="Link to this definition">¶</a></dt>
 <dd><p>Round away from zero.</p>
 </dd></dl>
 
-<img alt="Illustration of round away from zero" src="../_images/TRN_AWAY.png" />
+<img alt="Illustration of round away from zero" class="only-light" src="../_images/TRN_AWAY.png" />
+<img alt="Illustration of round away from zero" class="only-dark" src="../_images/TRN_AWAY-dark.png" />
 <dl class="py attribute">
 <dt class="sig sig-object py" id="apytypes.QuantizationMode.TRN_MAG">
 <span class="sig-name descname"><span class="pre">TRN_MAG</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">4</span></span><a class="headerlink" href="#apytypes.QuantizationMode.TRN_MAG" title="Link to this definition">¶</a></dt>
 <dd><p>Fixed-point magnitude truncation (add sign-bit).</p>
 </dd></dl>
 
-<img alt="Illustration of magnitude truncation" src="../_images/TRN_MAG.png" />
+<img alt="Illustration of magnitude truncation" class="only-light" src="../_images/TRN_MAG.png" />
+<img alt="Illustration of magnitude truncation" class="only-dark" src="../_images/TRN_MAG-dark.png" />
 <dl class="py attribute">
 <dt class="sig sig-object py" id="apytypes.QuantizationMode.JAM">
 <span class="sig-name descname"><span class="pre">JAM</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">11</span></span><a class="headerlink" href="#apytypes.QuantizationMode.JAM" title="Link to this definition">¶</a></dt>
 <dd><p>Jamming/von Neumann rounding.</p>
 </dd></dl>
 
-<img alt="Illustration of jamming/von Neumann rounding" src="../_images/JAM.png" />
+<img alt="Illustration of jamming/von Neumann rounding" class="only-light" src="../_images/JAM.png" />
+<img alt="Illustration of jamming/von Neumann rounding" class="only-dark" src="../_images/JAM-dark.png" />
 <dl class="py attribute">
 <dt class="sig sig-object py" id="apytypes.QuantizationMode.JAM_UNBIASED">
 <span class="sig-name descname"><span class="pre">JAM_UNBIASED</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">12</span></span><a class="headerlink" href="#apytypes.QuantizationMode.JAM_UNBIASED" title="Link to this definition">¶</a></dt>
 <dd><p>Unbiased jamming/von Neumann rounding.</p>
 </dd></dl>
 
-<img alt="Illustration of unbiased jamming/von Neumann rounding" src="../_images/JAM_UNBIASED.png" />
+<img alt="Illustration of unbiased jamming/von Neumann rounding" class="only-light" src="../_images/JAM_UNBIASED.png" />
+<img alt="Illustration of unbiased jamming/von Neumann rounding" class="only-dark" src="../_images/JAM_UNBIASED-dark.png" />
 <dl class="py attribute">
 <dt class="sig sig-object py" id="apytypes.QuantizationMode.STOCH_WEIGHTED">
 <span class="sig-name descname"><span class="pre">STOCH_WEIGHTED</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">13</span></span><a class="headerlink" href="#apytypes.QuantizationMode.STOCH_WEIGHTED" title="Link to this definition">¶</a></dt>
@@ -436,7 +450,8 @@ to <span class="math notranslate nohighlight">\(1\)</span> with probability <spa
 See <a class="reference internal" href="#stochastic-rounding"><span class="std std-ref">Stochastic rounding</span></a> for details.</p>
 </dd></dl>
 
-<img alt="Larger dots mark the closer integer. The error distribution peaks at zero." src="../_images/STOCH_WEIGHTED.png" />
+<img alt="Larger dots mark the closer integer. The error distribution peaks at zero." class="only-light" src="../_images/STOCH_WEIGHTED.png" />
+<img alt="Larger dots mark the closer integer. The error distribution peaks at zero." class="only-dark" src="../_images/STOCH_WEIGHTED-dark.png" />
 <dl class="py attribute">
 <dt class="sig sig-object py" id="apytypes.QuantizationMode.STOCH_EQUAL">
 <span class="sig-name descname"><span class="pre">STOCH_EQUAL</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">14</span></span><a class="headerlink" href="#apytypes.QuantizationMode.STOCH_EQUAL" title="Link to this definition">¶</a></dt>
@@ -446,7 +461,8 @@ rounds to <span class="math notranslate nohighlight">\(1\)</span> or <span class
 See <a class="reference internal" href="#stochastic-rounding"><span class="std std-ref">Stochastic rounding</span></a> for details.</p>
 </dd></dl>
 
-<img alt="Equal-sized dots show the two equally likely outcomes for each non-integer input." src="../_images/STOCH_EQUAL.png" />
+<img alt="Equal-sized dots show the two equally likely outcomes for each non-integer input." class="only-light" src="../_images/STOCH_EQUAL.png" />
+<img alt="Equal-sized dots show the two equally likely outcomes for each non-integer input." class="only-dark" src="../_images/STOCH_EQUAL-dark.png" />
 <section id="aliases">
 <h4>Aliases<a class="headerlink" href="#aliases" title="Link to this heading">¶</a></h4>
 <dl class="py attribute">
@@ -563,7 +579,8 @@ to its probability.</p>
 To compare errors across exponents, the histograms show <span class="math notranslate nohighlight">\(x - Q(x)\)</span> in
 units in the last place (ULPs) of the target format at <span class="math notranslate nohighlight">\(x\)</span>. Each input
 has equal weight. The dashed red line marks the mean signed error.</p>
-<img alt="Floating-point quantization and error distributions for all 15 modes." src="../_images/float_quantization.png" />
+<img alt="Floating-point quantization and error distributions for all 15 modes." class="only-light" src="../_images/float_quantization.png" />
+<img alt="Floating-point quantization and error distributions for all 15 modes." class="only-dark" src="../_images/float_quantization-dark.png" />
 <p>The individual plots reduce the mantissa from five bits to two. The top row
 shows positive inputs and the bottom row shows negative inputs. One ULP is
 <span class="math notranslate nohighlight">\(0.25\)</span> for <span class="math notranslate nohighlight">\(1 \leq |x| &lt; 2\)</span> and <span class="math notranslate nohighlight">\(0.5\)</span> for
@@ -572,52 +589,62 @@ the signed error before scaling by the local ULP.</p>
 <section id="rnd">
 <h4>RND<a class="headerlink" href="#rnd" title="Link to this heading">¶</a></h4>
 <p>Round to nearest, breaking ties toward positive infinity.</p>
-<img alt="Floating-point quantization and signed errors for nearest, ties toward +∞." src="../_images/float_RND.png" />
+<img alt="Floating-point quantization and signed errors for nearest, ties toward +∞." class="only-light" src="../_images/float_RND.png" />
+<img alt="Floating-point quantization and signed errors for nearest, ties toward +∞." class="only-dark" src="../_images/float_RND-dark.png" />
 </section>
 <section id="rnd-conv">
 <h4>RND_CONV<a class="headerlink" href="#rnd-conv" title="Link to this heading">¶</a></h4>
 <p>Round to nearest, breaking ties toward the even mantissa.</p>
-<img alt="Floating-point quantization and signed errors for nearest, ties to even." src="../_images/float_RND_CONV.png" />
+<img alt="Floating-point quantization and signed errors for nearest, ties to even." class="only-light" src="../_images/float_RND_CONV.png" />
+<img alt="Floating-point quantization and signed errors for nearest, ties to even." class="only-dark" src="../_images/float_RND_CONV-dark.png" />
 </section>
 <section id="rnd-conv-odd">
 <h4>RND_CONV_ODD<a class="headerlink" href="#rnd-conv-odd" title="Link to this heading">¶</a></h4>
 <p>Round to nearest, breaking ties toward the odd mantissa.</p>
-<img alt="Floating-point quantization and signed errors for nearest, ties to odd." src="../_images/float_RND_CONV_ODD.png" />
+<img alt="Floating-point quantization and signed errors for nearest, ties to odd." class="only-light" src="../_images/float_RND_CONV_ODD.png" />
+<img alt="Floating-point quantization and signed errors for nearest, ties to odd." class="only-dark" src="../_images/float_RND_CONV_ODD-dark.png" />
 </section>
 <section id="rnd-inf">
 <h4>RND_INF<a class="headerlink" href="#rnd-inf" title="Link to this heading">¶</a></h4>
 <p>Round to nearest, breaking ties away from zero.</p>
-<img alt="Floating-point quantization and signed errors for nearest, ties away from zero." src="../_images/float_RND_INF.png" />
+<img alt="Floating-point quantization and signed errors for nearest, ties away from zero." class="only-light" src="../_images/float_RND_INF.png" />
+<img alt="Floating-point quantization and signed errors for nearest, ties away from zero." class="only-dark" src="../_images/float_RND_INF-dark.png" />
 </section>
 <section id="rnd-min-inf">
 <h4>RND_MIN_INF<a class="headerlink" href="#rnd-min-inf" title="Link to this heading">¶</a></h4>
 <p>Round to nearest, breaking ties toward negative infinity.</p>
-<img alt="Floating-point quantization and signed errors for nearest, ties toward −∞." src="../_images/float_RND_MIN_INF.png" />
+<img alt="Floating-point quantization and signed errors for nearest, ties toward −∞." class="only-light" src="../_images/float_RND_MIN_INF.png" />
+<img alt="Floating-point quantization and signed errors for nearest, ties toward −∞." class="only-dark" src="../_images/float_RND_MIN_INF-dark.png" />
 </section>
 <section id="rnd-zero">
 <h4>RND_ZERO<a class="headerlink" href="#rnd-zero" title="Link to this heading">¶</a></h4>
 <p>Round to nearest, breaking ties toward zero.</p>
-<img alt="Floating-point quantization and signed errors for nearest, ties toward zero." src="../_images/float_RND_ZERO.png" />
+<img alt="Floating-point quantization and signed errors for nearest, ties toward zero." class="only-light" src="../_images/float_RND_ZERO.png" />
+<img alt="Floating-point quantization and signed errors for nearest, ties toward zero." class="only-dark" src="../_images/float_RND_ZERO-dark.png" />
 </section>
 <section id="trn">
 <h4>TRN<a class="headerlink" href="#trn" title="Link to this heading">¶</a></h4>
 <p>Round toward negative infinity. The signed error is nonnegative for both signs.</p>
-<img alt="Rounding toward negative infinity gives nonnegative errors for both signs." src="../_images/float_TRN.png" />
+<img alt="Rounding toward negative infinity gives nonnegative errors for both signs." class="only-light" src="../_images/float_TRN.png" />
+<img alt="Rounding toward negative infinity gives nonnegative errors for both signs." class="only-dark" src="../_images/float_TRN-dark.png" />
 </section>
 <section id="trn-inf">
 <h4>TRN_INF<a class="headerlink" href="#trn-inf" title="Link to this heading">¶</a></h4>
 <p>Round toward positive infinity. The signed error is nonpositive for both signs.</p>
-<img alt="Rounding toward positive infinity gives nonpositive errors for both signs." src="../_images/float_TRN_INF.png" />
+<img alt="Rounding toward positive infinity gives nonpositive errors for both signs." class="only-light" src="../_images/float_TRN_INF.png" />
+<img alt="Rounding toward positive infinity gives nonpositive errors for both signs." class="only-dark" src="../_images/float_TRN_INF-dark.png" />
 </section>
 <section id="trn-zero">
 <h4>TRN_ZERO<a class="headerlink" href="#trn-zero" title="Link to this heading">¶</a></h4>
 <p>Round toward zero by dropping the low mantissa bits.</p>
-<img alt="Rounding toward zero gives positive errors for positive inexact inputs and negative errors for negative ones." src="../_images/float_TRN_ZERO.png" />
+<img alt="Rounding toward zero gives positive errors for positive inexact inputs and negative errors for negative ones." class="only-light" src="../_images/float_TRN_ZERO.png" />
+<img alt="Rounding toward zero gives positive errors for positive inexact inputs and negative errors for negative ones." class="only-dark" src="../_images/float_TRN_ZERO-dark.png" />
 </section>
 <section id="trn-away">
 <h4>TRN_AWAY<a class="headerlink" href="#trn-away" title="Link to this heading">¶</a></h4>
 <p>Round away from zero, leaving exactly representable inputs unchanged.</p>
-<img alt="Rounding away from zero gives negative errors for positive inexact inputs and positive errors for negative ones." src="../_images/float_TRN_AWAY.png" />
+<img alt="Rounding away from zero gives negative errors for positive inexact inputs and positive errors for negative ones." class="only-light" src="../_images/float_TRN_AWAY.png" />
+<img alt="Rounding away from zero gives negative errors for positive inexact inputs and positive errors for negative ones." class="only-dark" src="../_images/float_TRN_AWAY-dark.png" />
 </section>
 <section id="trn-mag">
 <h4>TRN_MAG<a class="headerlink" href="#trn-mag" title="Link to this heading">¶</a></h4>
@@ -625,31 +652,36 @@ the signed error before scaling by the local ULP.</p>
 inputs, it increases the magnitude by one local ULP after truncation, even for
 exactly representable inputs. Use <a class="reference internal" href="#apytypes.QuantizationMode.TRN_ZERO" title="apytypes.QuantizationMode.TRN_ZERO"><code class="xref py py-attr docutils literal notranslate"><span class="pre">TRN_ZERO</span></code></a>
 to round toward zero.</p>
-<img alt="Floating-point quantization and signed errors for magnitude truncation." src="../_images/float_TRN_MAG.png" />
+<img alt="Floating-point quantization and signed errors for magnitude truncation." class="only-light" src="../_images/float_TRN_MAG.png" />
+<img alt="Floating-point quantization and signed errors for magnitude truncation." class="only-dark" src="../_images/float_TRN_MAG-dark.png" />
 </section>
 <section id="jam">
 <h4>JAM<a class="headerlink" href="#jam" title="Link to this heading">¶</a></h4>
 <p>Set the least significant retained mantissa bit to one, even for exactly
 representable inputs.</p>
-<img alt="Floating-point quantization and signed errors for jamming." src="../_images/float_JAM.png" />
+<img alt="Floating-point quantization and signed errors for jamming." class="only-light" src="../_images/float_JAM.png" />
+<img alt="Floating-point quantization and signed errors for jamming." class="only-dark" src="../_images/float_JAM-dark.png" />
 </section>
 <section id="jam-unbiased">
 <h4>JAM_UNBIASED<a class="headerlink" href="#jam-unbiased" title="Link to this heading">¶</a></h4>
 <p>Set the least significant retained mantissa bit to one only if a nonzero bit is
 discarded.</p>
-<img alt="Floating-point quantization and signed errors for unbiased jamming." src="../_images/float_JAM_UNBIASED.png" />
+<img alt="Floating-point quantization and signed errors for unbiased jamming." class="only-light" src="../_images/float_JAM_UNBIASED.png" />
+<img alt="Floating-point quantization and signed errors for unbiased jamming." class="only-dark" src="../_images/float_JAM_UNBIASED-dark.png" />
 </section>
 <section id="stoch-weighted">
 <h4>STOCH_WEIGHTED<a class="headerlink" href="#stoch-weighted" title="Link to this heading">¶</a></h4>
 <p>Choose between adjacent values with probabilities proportional to the distance
 to the opposite value. The expected signed error is zero for each input.</p>
-<img alt="Floating-point quantization and signed errors for weighted stochastic rounding." src="../_images/float_STOCH_WEIGHTED.png" />
+<img alt="Floating-point quantization and signed errors for weighted stochastic rounding." class="only-light" src="../_images/float_STOCH_WEIGHTED.png" />
+<img alt="Floating-point quantization and signed errors for weighted stochastic rounding." class="only-dark" src="../_images/float_STOCH_WEIGHTED-dark.png" />
 </section>
 <section id="stoch-equal">
 <h4>STOCH_EQUAL<a class="headerlink" href="#stoch-equal" title="Link to this heading">¶</a></h4>
 <p>Choose either adjacent value with equal probability for inexact inputs. Unlike
 weighted rounding, the expected error at a particular input need not be zero.</p>
-<img alt="Floating-point quantization and signed errors for equal-probability stochastic rounding." src="../_images/float_STOCH_EQUAL.png" />
+<img alt="Floating-point quantization and signed errors for equal-probability stochastic rounding." class="only-light" src="../_images/float_STOCH_EQUAL.png" />
+<img alt="Floating-point quantization and signed errors for equal-probability stochastic rounding." class="only-dark" src="../_images/float_STOCH_EQUAL-dark.png" />
 </section>
 </section>
 </section>
@@ -830,14 +862,16 @@ Using this table one can derive the sign for subtraction as well.</p>
 <dd><p>Two’s complement wrapping.</p>
 </dd></dl>
 
-<img alt="Illustration of two's complement wrapping" src="../_images/WRAP.png" />
+<img alt="Illustration of two's complement wrapping" class="only-light" src="../_images/WRAP.png" />
+<img alt="Illustration of two's complement wrapping" class="only-dark" src="../_images/WRAP-dark.png" />
 <dl class="py attribute">
 <dt class="sig sig-object py" id="apytypes.OverflowMode.SAT">
 <span class="sig-name descname"><span class="pre">SAT</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">1</span></span><a class="headerlink" href="#apytypes.OverflowMode.SAT" title="Link to this definition">¶</a></dt>
 <dd><p>Two’s complement saturation.</p>
 </dd></dl>
 
-<img alt="Illustration of two's complement saturation" src="../_images/SAT.png" />
+<img alt="Illustration of two's complement saturation" class="only-light" src="../_images/SAT.png" />
+<img alt="Illustration of two's complement saturation" class="only-dark" src="../_images/SAT-dark.png" />
 <dl class="py attribute">
 <dt class="sig sig-object py" id="apytypes.OverflowMode.NUMERIC_STD">
 <span class="sig-name descname"><span class="pre">NUMERIC_STD</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">2</span></span><a class="headerlink" href="#apytypes.OverflowMode.NUMERIC_STD" title="Link to this definition">¶</a></dt>
@@ -845,7 +879,8 @@ Using this table one can derive the sign for subtraction as well.</p>
 <p>As <code class="docutils literal notranslate"><span class="pre">resize</span></code> for <code class="docutils literal notranslate"><span class="pre">signed</span></code> in <code class="docutils literal notranslate"><span class="pre">ieee.numeric_std</span></code>.</p>
 </dd></dl>
 
-<img alt="Illustration of numeric_std overflowing" src="../_images/NUMERIC_STD.png" />
+<img alt="Illustration of numeric_std overflowing" class="only-light" src="../_images/NUMERIC_STD.png" />
+<img alt="Illustration of numeric_std overflowing" class="only-dark" src="../_images/NUMERIC_STD-dark.png" />
 <dl class="py attribute">
 <dt class="sig sig-object py" id="apytypes.OverflowMode.ERROR">
 <span class="sig-name descname"><span class="pre">ERROR</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">3</span></span><a class="headerlink" href="#apytypes.OverflowMode.ERROR" title="Link to this definition">¶</a></dt>
@@ -864,7 +899,8 @@ Shading starts one LSB (<span class="math notranslate nohighlight">\(0.125\)</sp
 first inputs that raise <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#OverflowError" title="(in Python v3.15)"><code class="xref py py-exc docutils literal notranslate"><span class="pre">OverflowError</span></code></a>: <span class="math notranslate nohighlight">\(-1.125\)</span> and <span class="math notranslate nohighlight">\(1\)</span>.</p>
 </dd></dl>
 
-<img alt="On this grid, inputs at or below -1.125 or at or above 1 raise OverflowError." src="../_images/ERROR.png" />
+<img alt="On this grid, inputs at or below -1.125 or at or above 1 raise OverflowError." class="only-light" src="../_images/ERROR.png" />
+<img alt="On this grid, inputs at or below -1.125 or at or above 1 raise OverflowError." class="only-dark" src="../_images/ERROR-dark.png" />
 </dd></dl>
 
 <dl class="py function">
