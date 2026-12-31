@@ -15,6 +15,7 @@ namespace nb = nanobind;
 #include <cassert>
 #include <cmath>
 #include <fmt/format.h>
+#include <limits>
 
 /* **********************************************************************************
  * * Constructors                                                                   *
@@ -160,8 +161,23 @@ APyFloat APyFloat::from_integer(
     check_exponent_format(exp_bits, "APyFloat.from_integer");
     check_mantissa_format(man_bits, "APyFloat.from_integer");
 
-    APyFixed apyfixed = APyFixed::from_unspecified_integer(value);
     const exp_t bias = opt_bias ? *opt_bias : ieee_bias(exp_bits);
+    // Binary64 represents this entire integer interval exactly. Round only once,
+    // to the destination format, without allocating an intermediate APyFixed.
+    int overflow;
+    const auto n = PyLong_AsLongLongAndOverflow(value.ptr(), &overflow);
+    if (n == -1 && PyErr_Occurred()) {
+        throw nb::python_error();
+    }
+    constexpr auto exact = 1LL << 53;
+    if (!overflow && n >= -exact && n <= exact && man_bits > 0) {
+        const APyFloatSpec dst { std::uint8_t(exp_bits), std::uint8_t(man_bits), bias };
+        APyFloatData data;
+        floating_point_from_double(double(n), dst, data);
+        return APyFloat(data, dst.exp_bits, dst.man_bits, bias);
+    }
+
+    APyFixed apyfixed = APyFixed::from_unspecified_integer(value);
     APyFloatData data = floating_point_from_fixed_point(
         std::begin(apyfixed._data), // src_cbegin
         std::end(apyfixed._data),   // src_cend_it
@@ -744,36 +760,91 @@ void APyFloat::python_unpickle(
  * ******************************************************************************
  */
 
+namespace {
+constexpr auto ties_even = QuantizationMode::RND_CONV;
+
+template <bool Subtract>
+APyFloatData
+scalar_add_sub(const APyFloatSpec& s, const APyFloatData& x, const APyFloatData& y)
+{
+    APyFloatData z;
+    _FloatingPointAddSubSameWl<Subtract>(s, s, s, ties_even)
+        .template add_rounded<ties_even>(&x, &y, &z);
+    return z;
+}
+
+APyFloatData
+scalar_multiply(const APyFloatSpec& s, const APyFloatData& x, const APyFloatData& y)
+{
+    const man_t one = man_t(1) << s.man_bits;
+    const exp_t max_exp = (1U << s.exp_bits) - 1;
+    if (x.exp && y.exp && x.exp < max_exp && y.exp < max_exp && (x.man | y.man) < one
+        && s.man_bits) {
+        // The exact product is in [1, 4). Remove its leading bit and round
+        // directly, without introducing the extra bits needed for subnormals.
+        const man_t product = (one | x.man) * (one | y.man);
+        const bool carry = product >= 2 * one * one;
+        const auto exp = std::int64_t(x.exp) + y.exp - s.bias + carry;
+        if (exp > 0 && exp < max_exp) {
+            const int shift = s.man_bits + carry;
+            man_t man = product - (one << shift);
+            exp_t rounded_exp = exp_t(exp);
+            _qntz_func<ties_even>(
+                man,
+                rounded_exp,
+                max_exp,
+                shift,
+                x.sign != y.sign,
+                one,
+                (man_t(1) << (shift - 1)) - 1
+            );
+            return { x.sign != y.sign, rounded_exp, man };
+        }
+    }
+
+    APyFloatData z;
+    _FloatingPointMultiplierShort(s, s, s, ties_even)
+        .multiply_rounded<ties_even>(&x, &y, &z);
+    return z;
+}
+
+template <class Kernel, unsigned MaxManBits, auto Compute>
+APyFloat scalar_binary(const APyFloat& lhs, const APyFloat& rhs)
+{
+    const auto a = lhs.spec();
+    const auto b = rhs.spec();
+    const auto qntz = get_float_quantization_mode();
+    // Only reuse the input bias when calc_bias's sum of two (bias + 1)
+    // terms fits in exp_t. Preserve the generic path for larger custom biases.
+    if (qntz == ties_even && a.man_bits <= MaxManBits && a == b
+        && a.bias < std::numeric_limits<exp_t>::max() / 2) {
+        const auto z = Compute(a, lhs.get_data(), rhs.get_data());
+        return APyFloat(z, a.exp_bits, a.man_bits, a.bias);
+    }
+
+    const auto e = std::max(a.exp_bits, b.exp_bits);
+    const auto m = std::max(a.man_bits, b.man_bits);
+    const APyFloatSpec dst { e, m, calc_bias(e, a, b) };
+    APyFloatData z;
+    Kernel(a, b, dst, qntz)(lhs.get_data(), rhs.get_data(), z);
+    return APyFloat(z, e, m, dst.bias);
+}
+} // namespace
+
 APyFloat APyFloat::operator+(const APyFloat& rhs) const
 {
-    const std::uint8_t res_exp_bits = std::max(exp_bits, rhs.exp_bits);
-    const std::uint8_t res_man_bits = std::max(man_bits, rhs.man_bits);
-    const exp_t res_bias = calc_bias(res_exp_bits, spec(), rhs.spec());
-    APyFloat res(res_exp_bits, res_man_bits, res_bias);
-    QuantizationMode qntz = get_float_quantization_mode();
-
-    APyFloatData res_data;
-    auto add = FloatingPointAdder<>(spec(), rhs.spec(), res.spec(), qntz);
-    add(get_data(), rhs.get_data(), res_data);
-    res.set_data(res_data);
-
-    return res;
+    return scalar_binary<
+        FloatingPointAdder<>,
+        _MAN_T_SIZE_BITS - 5,
+        scalar_add_sub<false>>(*this, rhs);
 }
 
 APyFloat APyFloat::operator-(const APyFloat& rhs) const
 {
-    const std::uint8_t res_exp_bits = std::max(exp_bits, rhs.exp_bits);
-    const std::uint8_t res_man_bits = std::max(man_bits, rhs.man_bits);
-    const exp_t res_bias = calc_bias(res_exp_bits, spec(), rhs.spec());
-    APyFloat res(res_exp_bits, res_man_bits, res_bias);
-    QuantizationMode qntz = get_float_quantization_mode();
-
-    APyFloatData res_data;
-    auto sub = FloatingPointSubtractor<>(spec(), rhs.spec(), res.spec(), qntz);
-    sub(get_data(), rhs.get_data(), res_data);
-    res.set_data(res_data);
-
-    return res;
+    return scalar_binary<
+        FloatingPointSubtractor<>,
+        _MAN_T_SIZE_BITS - 5,
+        scalar_add_sub<true>>(*this, rhs);
 }
 
 APyFloat& APyFloat::operator+=(const APyFloat& rhs)
@@ -788,19 +859,10 @@ APyFloat& APyFloat::operator+=(const APyFloat& rhs)
 
 APyFloat APyFloat::operator*(const APyFloat& rhs) const
 {
-    const std::uint8_t res_exp_bits = std::max(exp_bits, rhs.exp_bits);
-    const std::uint8_t res_man_bits = std::max(man_bits, rhs.man_bits);
-    const exp_t res_bias = calc_bias(res_exp_bits, spec(), rhs.spec());
-    APyFloat res(res_exp_bits, res_man_bits, res_bias);
-    QuantizationMode qntz = get_float_quantization_mode();
-
-    // Perform the product
-    APyFloatData res_data;
-    auto mul = FloatingPointMultiplier<>(spec(), rhs.spec(), res.spec(), qntz);
-    mul(get_data(), rhs.get_data(), res_data);
-    res.set_data(res_data);
-
-    return res;
+    return scalar_binary<
+        FloatingPointMultiplier<>,
+        _MAN_LIMIT_BITS / 2,
+        scalar_multiply>(*this, rhs);
 }
 
 APyFloat APyFloat::operator/(const APyFloat& rhs) const
