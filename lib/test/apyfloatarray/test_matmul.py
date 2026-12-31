@@ -14,6 +14,20 @@ from apytypes import (
 
 
 @pytest.mark.float_array
+@pytest.mark.parametrize(
+    ("lhs", "rhs", "expected"), [(5, 6, 8), (44, 45, 15 << 8), (1, 1, 0)]
+)
+def test_widened_dot_subnormal_and_overflow(lhs: int, rhs: int, expected: int):
+    # 5/256 * 6/256 is 7.5 output subnormal units; 16 * 20 overflows;
+    # 1/256 * 1/256 rounds to zero.
+    x = APyFloatArray.from_bits([lhs], 4, 2)
+    y = APyFloatArray.from_bits([rhs], 4, 2)
+    with APyFloatAccumulatorContext(exp_bits=4, man_bits=8, bias=7):
+        assert (x @ y).to_bits() == expected
+        assert (x.reshape((1, 1)) @ y).to_bits() == [expected]
+
+
+@pytest.mark.float_array
 @pytest.mark.parametrize("float_array", [APyFloatArray, APyCFloatArray])
 def test_dimension_mismatch_raises(float_array: type[APyCFloatArray]):
     ##

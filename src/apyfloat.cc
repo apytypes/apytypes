@@ -333,8 +333,7 @@ APyFloat APyFloat::from_bits(
 APyFloat
 APyFloat::one(std::uint8_t exp_bits, std::uint8_t man_bits, std::optional<exp_t> bias)
 {
-    const exp_t res_bias = bias ? *bias : APyFloat::ieee_bias(exp_bits);
-    return APyFloat(0, res_bias, 0, exp_bits, man_bits, res_bias);
+    return from_double(1.0, exp_bits, man_bits, bias);
 }
 
 APyFloat& APyFloat::update_from_bits(nb::int_ python_long_int_bit_pattern)
@@ -824,7 +823,7 @@ scalar_divide(const APyFloatSpec& s, const APyFloatData& x, const APyFloatData& 
             if (Narrow::try_divide_normal(z, mx, my, exp, max_exp, sign, s)) {
                 return z;
             }
-        } else if constexpr (has_wide_mantissa_division) {
+        } else {
             using Wide = WordMantissaDivision<true>;
             if (Wide::try_divide_normal(z, mx, my, exp, max_exp, sign, s)) {
                 return z;
@@ -842,10 +841,7 @@ APyFloat scalar_binary(const APyFloat& lhs, const APyFloat& rhs)
     const auto a = lhs.spec();
     const auto b = rhs.spec();
     const auto qntz = get_float_quantization_mode();
-    // Only reuse the input bias when calc_bias's sum of two (bias + 1)
-    // terms fits in exp_t. Preserve the generic path for larger custom biases.
-    if (qntz == ties_even && a.man_bits <= MaxManBits && a == b
-        && a.bias < std::numeric_limits<exp_t>::max() / 2) {
+    if (qntz == ties_even && a.man_bits <= MaxManBits && a == b) {
         const auto z = Compute(a, lhs.get_data(), rhs.get_data());
         return APyFloat(z, a.exp_bits, a.man_bits, a.bias);
     }
@@ -1081,27 +1077,7 @@ APyFloat APyFloat::operator~() const
 
 bool APyFloat::operator==(const APyFloat& rhs) const
 {
-    if (sign != rhs.sign && !(is_zero() && rhs.is_zero())) {
-        return false;
-    }
-
-    if (is_nan() || rhs.is_nan()) {
-        return false;
-    }
-
-    if (is_same_spec(rhs)) {
-        return (exp == rhs.exp) && (man == rhs.man);
-    } else {
-
-        // Cast operands to a larger format that can represent both numbers
-        const auto max_exp_bits = std::max(exp_bits, rhs.exp_bits);
-        const auto max_man_bits = std::max(man_bits, rhs.man_bits);
-        const auto ieee_bias = APyFloat::ieee_bias(max_exp_bits);
-        const auto lhs_big = cast_no_quant(max_exp_bits, max_man_bits, ieee_bias);
-        const auto rhs_big = rhs.cast_no_quant(max_exp_bits, max_man_bits, ieee_bias);
-
-        return (lhs_big.exp == rhs_big.exp) && (lhs_big.man == rhs_big.man);
-    }
+    return floating_point_equal(get_data(), spec(), rhs.get_data(), rhs.spec());
 }
 
 bool APyFloat::is_identical(const nb::object& other, bool ignore_zero_sign) const
@@ -1145,14 +1121,7 @@ bool APyFloat::operator>=(const APyFloat& rhs) const
     return (*this > rhs) || (*this == rhs);
 }
 
-bool APyFloat::operator>(const APyFloat& rhs) const
-{
-    if (is_nan() || rhs.is_nan() || (*this == rhs)) {
-        return false;
-    } else {
-        return !(*this < rhs);
-    }
-}
+bool APyFloat::operator>(const APyFloat& rhs) const { return rhs < *this; }
 
 bool APyFloat::operator==(const double rhs) const
 {

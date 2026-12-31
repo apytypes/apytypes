@@ -776,8 +776,7 @@ APyFloat APyCFloat::get_imag() const
 APyCFloat
 APyCFloat::one(std::uint8_t exp_bits, std::uint8_t man_bits, std::optional<exp_t> bias)
 {
-    const exp_t res_bias = bias ? *bias : ieee_bias(exp_bits);
-    return APyCFloat({ 0, res_bias, 0 }, { 0, 0, 0 }, exp_bits, man_bits, res_bias);
+    return from_double(1.0, exp_bits, man_bits, bias);
 }
 
 std::tuple<APyFloatSpec::Tuple, std::array<APyFloatData::Tuple, 2>>

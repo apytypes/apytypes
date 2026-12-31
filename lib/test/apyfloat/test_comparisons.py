@@ -215,6 +215,20 @@ def test_signed_zero_comparison():
 
 
 @pytest.mark.float_comp
+@pytest.mark.parametrize("cls", [APyFloat, APyCFloat])
+def test_mixed_bias_normal_equals_subnormal(cls):
+    x = cls(0, 2, 0, 4, 3, bias=9)
+    y = cls(0, 0, 1, 4, 3, bias=5)
+    assert x == y == 2**-7
+    assert x != cls(0, 0, 0, 4, 3, bias=5)
+    if cls is APyFloat:
+        assert x <= y
+        assert x >= y
+        assert not x > y
+        assert not y > x
+
+
+@pytest.mark.float_comp
 def test_mixed_bias_comparisons():
     """Comparisons where all fields are different."""
     # x and y are equal
