@@ -231,6 +231,18 @@ def test_fused_dot_integer_reference(mode: Q):
                 assert result.is_identical(expected), (a, b, c, result, expected)
 
 
+@pytest.mark.parametrize("mode", [Q.JAM, Q.JAM_UNBIASED])
+def test_jamming_without_explicit_mantissa(mode: Q):
+    zero = APyFloat(0, 0, 0, 4, 0)
+    one = APyFloat(0, 7, 0, 4, 0)
+    expected = APyFloat(0, int(mode == Q.JAM), 0, 4, 0)
+    with APyFloatQuantizationContext(mode):
+        assert _fma(one, one, -one, one).is_identical(expected)
+        for terms in ([one, -one], [zero, zero]):
+            result = _fused_dot(_vector(terms), _vector([one, one]), zero, one)
+            assert result.is_identical(expected)
+
+
 def test_fused_dot_one_rounding():
     zero = APyFloat(0, 0, 0, 5, 10)
     one = APyFloat(0, 15, 0, 5, 10)

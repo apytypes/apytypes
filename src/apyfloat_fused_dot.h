@@ -127,9 +127,7 @@ public:
             = limb_vector_leading_zeros(positive.begin(), positive.end());
         const auto width = positive.size() * APY_LIMB_SIZE_BITS;
         if (leading == width) {
-            return { qntz == QuantizationMode::TRN,
-                     0,
-                     man_t(qntz == QuantizationMode::JAM) };
+            return float_zero_sum(qntz == QuantizationMode::TRN, dst.man_bits, qntz);
         }
         const auto trailing
             = limb_vector_trailing_zeros(positive.begin(), positive.end());
@@ -220,9 +218,9 @@ static inline APyFloatData floating_point_fused_dot(
         return { inf_sign, max_exp, 0 };
     }
     if (!nonzero) {
-        return { same_sign ? c.sign : qntz == QuantizationMode::TRN,
-                 0,
-                 man_t(qntz == QuantizationMode::JAM) };
+        return float_zero_sum(
+            same_sign ? c.sign : qntz == QuantizationMode::TRN, dst.man_bits, qntz
+        );
     }
 
     // Workers retain capacity across groups, but never share partial sums.

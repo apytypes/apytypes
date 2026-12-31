@@ -115,10 +115,8 @@ APyFloat APyFloat::from_number(
     const nb::object& py_obj, int exp_bits, int man_bits, std::optional<exp_t> bias
 )
 {
-    if (nb::isinstance<nb::int_>(py_obj)) {
-        return APyFloat::from_integer(
-            nb::cast<nb::int_>(py_obj), exp_bits, man_bits, bias
-        );
+    if (auto integer = integer_scalar(py_obj)) {
+        return APyFloat::from_integer(*integer, exp_bits, man_bits, bias);
     } else if (nb::isinstance<nb::float_>(py_obj)) {
         const auto d = static_cast<double>(nb::cast<nb::float_>(py_obj));
         return APyFloat::from_double(d, exp_bits, man_bits, bias);
@@ -982,26 +980,33 @@ APyFloat APyFloat::pown(const APyFloat& x, int n)
     // The integer significand is scaled by 2**(true_exp - man_bits),
     // including for subnormals. Normalize its exact power only once.
     const std::int64_t base_exp = x.true_exp() * n + x.bias;
-    if (std::uint64_t(n) * bit_width(mx) <= _MAN_T_SIZE_BITS) {
+    if (!x.man_bits || std::uint64_t(n) * bit_width(mx) <= _MAN_T_SIZE_BITS) {
         const auto power = ipow(mx, n);
         const int top = int(bit_width(power)) - 1;
         const auto exp = base_exp + top - std::int64_t(n) * x.man_bits;
         if (exp >= max_exp) {
             return overflow();
         }
-        if (exp < -std::int64_t(x.man_bits)) {
-            return underflow();
+        if (exp <= 0) {
+            return result(round_subnormal(
+                sign,
+                power,
+                top - x.man_bits + 1 - exp,
+                max_exp,
+                x.man_bits,
+                mode,
+                get_qntz_func(mode)
+            ));
         }
-        const int discard = top - x.man_bits + (exp <= 0 ? 1 - int(exp) : 0);
-        APyFloatData out { sign, exp_t(std::max<std::int64_t>(0, exp)), power };
-        if (exp > 0) {
-            out.man ^= man_t(1) << top;
+        if (!x.man_bits) {
+            // The significand is exactly one. TRN_MAG still adds a local ULP
+            // for a negative result, carrying straight into the exponent.
+            return result(
+                { sign, exp_t(exp + (sign && mode == QuantizationMode::TRN_MAG)), 0 }
+            );
         }
-        // Keep a guard and sticky bit even when the entire word is discarded.
-        const int shift = std::min(discard, int(_MAN_T_SIZE_BITS) - 1);
-        if (shift < discard) {
-            out.man = shift_right_sticky(out.man, discard - shift);
-        }
+        APyFloatData out { sign, exp_t(exp), power ^ (man_t(1) << top) };
+        const int shift = top - x.man_bits;
         const auto sticky = shift > 0 ? (man_t(1) << (shift - 1)) - 1 : 0;
         get_qntz_func(mode, true)(
             out.man, out.exp, max_exp, shift, sign, one_bit, sticky
@@ -1016,8 +1021,15 @@ APyFloat APyFloat::pown(const APyFloat& x, int n)
     if (exp >= max_exp) {
         return overflow();
     }
-    if (exp < -std::int64_t(x.man_bits)) {
-        return underflow();
+    const auto half_min_exp = -std::int64_t(x.man_bits);
+    if (exp < half_min_exp) {
+        if (mode != QuantizationMode::STOCH_WEIGHTED) {
+            return underflow();
+        }
+        if (!weighted_passes_zeros(half_min_exp - exp)) {
+            return result({ sign, 0, 0 });
+        }
+        exp = half_min_exp;
     }
     power >>= shift + (exp <= 0 ? 1 - int(exp) : 0);
     quantize_apymantissa(power, sign, x.man_bits, mode);

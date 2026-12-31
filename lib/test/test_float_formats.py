@@ -70,6 +70,152 @@ def test_compare_exact_integer(value: int) -> None:
     assert (x == other) == (value == other)
 
 
+@pytest.mark.parametrize("cls", [APyFloatArray, APyCFloatArray])
+@pytest.mark.parametrize("dtype", ["int64", "uint64"])
+@pytest.mark.parametrize("m", [23, 61])
+def test_numpy_integer_rounds_once(
+    cls: type[APyFloatArray] | type[APyCFloatArray], dtype: str, m: int
+) -> None:
+    np = pytest.importorskip("numpy")
+    # The second value is just above a binary32 midpoint, but binary64
+    # rounds it to the midpoint. Both values are exact with 61 fraction bits.
+    values = [2**53 + 1, 2**53 + 2**29 + 1, 2**63 - 1]
+    if dtype == "int64":
+        values.extend([-(2**53 + 1), -(2**63)])
+    else:
+        values.extend([2**63 + 4, 2**64 - 1])
+    src = np.array(values, dtype=dtype)
+    expected = cls.from_float(values, 8, m)
+    assert cls.from_array(src, 8, m).is_identical(expected)
+    assert cls.from_float(src, 8, m).is_identical(expected)
+    assert cls.from_float(list(src), 8, m).is_identical(expected)
+
+
+@pytest.mark.parametrize("cls", [APyFloat, APyCFloat])
+@pytest.mark.parametrize(
+    ("dtype", "value"), [("int64", -(2**53 + 1)), ("uint64", 2**63 + 4)]
+)
+def test_numpy_integer_scalar(
+    cls: type[APyFloat] | type[APyCFloat], dtype: str, value: int
+) -> None:
+    np = pytest.importorskip("numpy")
+    scalar = np.dtype(dtype).type(value)
+    assert cls.from_float(scalar, 8, 61).is_identical(cls.from_float(value, 8, 61))
+
+
+@pytest.mark.parametrize("m", [31, 61])
+@pytest.mark.parametrize(
+    ("mode", "positive", "negative"),
+    [
+        (QuantizationMode.TIES_EVEN, 0, 0),
+        (QuantizationMode.TO_POS, 1, 0),
+        (QuantizationMode.TO_NEG, 0, 1),
+    ],
+)
+def test_wide_product_extreme_bias(
+    m: int, mode: QuantizationMode, positive: int, negative: int
+) -> None:
+    bias = 2**32 - 1
+    x = APyFloatArray([0, 1], [1, 1], [0, 0], 4, m, bias=bias)
+    expected = APyFloatArray([0, 1], [0, 0], [positive, negative], 4, m, bias=bias)
+    with APyFloatQuantizationContext(mode):
+        assert (x * x[0]).is_identical(expected)
+        assert (x[0] * x[0]).is_identical(expected[0])
+        assert (x[1] * x[0]).is_identical(expected[1])
+
+
+def test_wide_product_half_min_subnormal() -> None:
+    m = 31
+    x = APyFloat(0, 1, 0, 4, m, bias=m + 2)
+    y = APyFloat(0, 1, 1, 4, m, bias=m + 2)
+    assert (x * x).to_bits() == 0
+    assert (x * y).to_bits() == 1
+
+
+def test_wide_product_weighted_underflow() -> None:
+    m = 31
+    tiny = APyFloat(0, 1, 0, 4, m, bias=2**32 - 1)
+    x = APyFloat(0, 1, 0, 4, m, bias=m + 3)
+    with APyFloatQuantizationContext(QuantizationMode.STOCH_WEIGHTED, seed=13):
+        assert (tiny * tiny).to_bits() == 0
+        # A quarter of the minimum subnormal can still round up.
+        assert {(x * x).to_bits() for _ in range(128)} == {0, 1}
+
+
+@pytest.mark.parametrize("m", [30, 31, 61])
+def test_stoch_equal_product(m: int) -> None:
+    one = APyFloat(0, 7, 0, 4, m)
+    x = APyFloat(0, 7, 1, 4, m)
+    values = APyFloatArray.from_bits([1, x.to_bits()] * 64, 4, m)
+    with APyFloatQuantizationContext(QuantizationMode.STOCH_EQUAL, seed=13):
+        assert (values * one).is_identical(values)
+        assert all((x * one).is_identical(x) for _ in range(64))
+        # The very last product bit makes this square inexact.
+        assert {(x * x).man for _ in range(128)} == {2, 3}
+
+
+def test_stoch_equal_division() -> None:
+    x = APyFloatArray.from_float([1.5] * 2048, 4, 2)
+    y = APyFloat.from_float(1.25, 4, 2)
+    with APyFloatQuantizationContext(QuantizationMode.STOCH_EQUAL, seed=13):
+        assert (x / x).is_identical(APyFloatArray.from_float([1] * 2048, 4, 2))
+        # 1.2 lies closer to 1.25, but both neighbors are equally likely.
+        rounded = (x / y).to_bits()
+        upper = y.to_bits()
+        assert set(rounded) == {upper - 1, upper}
+        assert abs(rounded.count(upper) - 1024) < 100
+        assert {float(x[0] / y) for _ in range(128)} == {1.0, 1.25}
+        tiny = APyFloat(0, 1, 0, 11, 3)
+        huge = APyFloat(0, 1500, 0, 11, 3)
+        assert {(tiny / huge).to_bits() for _ in range(128)} == {0, 1}
+
+
+@pytest.mark.parametrize(("src_m", "shift"), [(2, 3), (3, 3), (5, 3), (61, 3), (61, 4)])
+@pytest.mark.parametrize("dst_m", [0, 3])
+def test_stoch_weighted_cast_underflow(src_m: int, shift: int, dst_m: int) -> None:
+    # 2**-shift times the minimum positive value. With 61 fraction bits
+    # this discards exactly 64 or 65 bits, respectively.
+    value = -(2.0 ** (-6 - dst_m - shift))
+    x = APyFloatArray.from_float([value] * 2048, 6, src_m)
+    zero = 1 << (4 + dst_m)
+    with APyFloatQuantizationContext(QuantizationMode.STOCH_WEIGHTED, seed=13):
+        rounded = x.cast(4, dst_m).to_bits()
+        assert set(rounded) == {zero, zero + 1}
+        assert abs(rounded.count(zero + 1) - (2048 >> shift)) < 75
+        assert {x[0].cast(4, dst_m).to_bits() for _ in range(128)} == {zero, zero + 1}
+
+
+@pytest.mark.parametrize("m", [3, 30, 31, 61])
+def test_stoch_weighted_product_underflow(m: int) -> None:
+    # The exact product is 1/8 of the minimum subnormal.
+    x = APyFloatArray.from_bits([1 << m] * 2048, 8, m, bias=m + 4)
+    with APyFloatQuantizationContext(QuantizationMode.STOCH_WEIGHTED, seed=13):
+        rounded = (x * x).to_bits()
+        assert set(rounded) == {0, 1}
+        assert abs(sum(rounded) - 256) < 75
+
+
+@pytest.mark.parametrize("m", [3, 31, 61])
+def test_stochastic_cube(m: int) -> None:
+    x = APyFloat(0, 127, 1, 8, m)
+    with APyFloatQuantizationContext(QuantizationMode.STOCH_EQUAL, seed=13):
+        assert {(x**3).man for _ in range(128)} == {3, 4}
+    tiny = APyFloat(0, 1, 0, 8, m, bias=(m + 5) // 2)
+    with APyFloatQuantizationContext(QuantizationMode.STOCH_WEIGHTED, seed=13):
+        assert {(tiny**3).to_bits() for _ in range(128)} == {0, 1}
+
+
+def test_stoch_weighted_product_preserves_tail() -> None:
+    # 1.5 * 2**-4 times 1.5 * 2**-3 is 9/16 of the minimum subnormal.
+    # Replacing the discarded tail by a sticky bit would give 5/8 instead.
+    x = APyFloatArray.from_float([1.5 * 2**-4] * 8192, 4, 1, bias=5)
+    y = APyFloat.from_float(1.5 * 2**-3, 4, 1, bias=5)
+    with APyFloatQuantizationContext(QuantizationMode.STOCH_WEIGHTED, seed=13):
+        rounded = (x * y).to_bits()
+    assert set(rounded) == {0, 1}
+    assert abs(sum(rounded) - 4608) < 200
+
+
 @pytest.mark.parametrize(("value", "power"), [(2, 0), (1, 3)])
 def test_power_bias_zero(value: int, power: int) -> None:
     x = APyFloat.from_float(value, 4, 3, bias=0)
@@ -117,6 +263,46 @@ def test_no_mantissa_midpoint(mode: QuantizationMode, expected: float) -> None:
     y = APyFloat.from_float(0.5, 3, 0)
     with APyFloatQuantizationContext(mode):
         assert float(x + y) == expected
+
+
+@pytest.mark.parametrize("mode", [QuantizationMode.JAM, QuantizationMode.JAM_UNBIASED])
+def test_no_mantissa_jamming(mode: QuantizationMode) -> None:
+    one = APyFloat.from_float(1, 4, 0)
+    quarter = APyFloat.from_float(0.25, 4, 0)
+    minimum = APyFloat(0, 1, 0, 4, 0)
+    wider = APyFloatArray.from_float([1.0, -1.75, 2**-8], 5, 3)
+    expected = APyFloatArray.from_float([1.0, -1.0, 2**-6], 4, 0)
+    with APyFloatQuantizationContext(mode):
+        # The implicit leading one already makes a normal significand odd.
+        assert (one * one).is_identical(one)
+        assert (one + quarter).is_identical(one)
+        assert (one - quarter).is_identical(APyFloat(0, 6, 0, 4, 0))
+        assert wider.cast(4, 0).is_identical(expected)
+        assert wider[1].cast(4, 0).is_identical(-one)
+        # Below the first normal, setting the retained bit promotes zero.
+        assert (minimum * quarter).is_identical(minimum)
+
+
+@pytest.mark.parametrize("mode", [QuantizationMode.JAM, QuantizationMode.JAM_UNBIASED])
+def test_no_mantissa_cancellation(mode: QuantizationMode) -> None:
+    x = APyFloatArray.from_float([1, 0], 4, 0)
+    y = APyFloatArray.from_float([1, 0], 5, 0)
+    exp = int(mode == QuantizationMode.JAM)
+    with APyFloatQuantizationContext(mode):
+        for result in (x - x, x - y):
+            expected = APyFloat(0, exp, 0, result.exp_bits, 0, result.bias)
+            assert result[0].is_identical(expected)
+            assert result[1].is_identical(expected)
+
+
+def test_no_mantissa_trn_mag_power() -> None:
+    x = APyFloat.from_float(-1, 4, 0)
+    with APyFloatQuantizationContext(QuantizationMode.TRN_MAG):
+        assert (x**3).is_identical(x * -x)
+        assert float(x**3) == -2
+        assert float(x**65) == -2
+        assert float(x**4) == 1
+        assert (APyFloat.from_float(-2, 4, 0) ** 7).is_inf
 
 
 @pytest.mark.parametrize("array", [False, True])

@@ -410,6 +410,22 @@ def test_from_float(apyfloat: type[APyCFloat]):
     assert a.is_identical(apyfloat(0, 15, 0, 4, 5))
 
 
+@pytest.mark.parametrize("apyfloat", [APyFloat, APyCFloat])
+@pytest.mark.parametrize("bits", [32, 64, 128])
+def test_from_fixed_signed_minimum(apyfloat, bits):
+    # The magnitude of -1 occupies the sign bit of the last limb.
+    x = APyFixed(1 << (bits - 1), bits=bits, int_bits=1)
+    assert apyfloat.from_float(x, 4, 3).is_identical(apyfloat(1, 7, 0, 4, 3))
+
+
+@pytest.mark.parametrize("sign", [0, 1])
+@pytest.mark.parametrize(("raw", "exp"), [(3, 0), (4, 0), (5, 1)])
+def test_from_fixed_no_mantissa_underflow(sign, raw, exp):
+    # The midpoint between zero and the smallest normal (1/4) rounds to zero.
+    x = APyFixed(-raw if sign else raw, bits=4, frac_bits=5)
+    assert APyFloat.from_float(x, 3, 0).is_identical(APyFloat(sign, exp, 0, 3, 0))
+
+
 @pytest.mark.parametrize("apyfloat", [APyFloat, APyFloatArray])
 @pytest.mark.parametrize("bits", [31, 63, 95, 127])
 @pytest.mark.parametrize("offset", [-1, 0, 1])

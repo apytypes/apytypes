@@ -1359,11 +1359,7 @@ void APyFloatArray::_set_values_from_ndarray(const nb::ndarray<nb::c_contig>& nd
     do {                                                                               \
         if (ndarray.dtype() == nb::dtype<__TYPE__>()) {                                \
             const auto* src = static_cast<const __TYPE__*>(ndarray.data());            \
-            for (std::size_t i = 0; i < _nitems; i++) {                                \
-                floating_point_from_double(                                            \
-                    static_cast<double>(src[i]), dst, _data[i]                         \
-                );                                                                     \
-            }                                                                          \
+            write_float_components<1>(src, _data.data(), _nitems, dst);                \
             return; /* Conversion completed, exit function */                          \
         }                                                                              \
     } while (0)

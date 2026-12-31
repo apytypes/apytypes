@@ -185,9 +185,9 @@ static inline APyFloatData floating_point_fma(
 
     const auto leading = limb_vector_leading_zeros(high.begin(), high.end());
     if (leading == storage_bits) {
-        return { subtract ? qntz == QuantizationMode::TRN : sign,
-                 0,
-                 man_t(qntz == QuantizationMode::JAM) };
+        return float_zero_sum(
+            subtract ? qntz == QuantizationMode::TRN : sign, dst.man_bits, qntz
+        );
     }
     // With a gap both terms are nonzero. Even for a borrow from a power of
     // two the leading bit is at least bit 127, and the low bit is below 128.
