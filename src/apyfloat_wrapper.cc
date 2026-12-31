@@ -1,3 +1,5 @@
+#include "apycfloat.h"
+#include "apycfloatarray.h"
 #include "apyfixed.h"
 #include "apyfloat.h"
 #include "apyfloat_fused_dot.h"
@@ -6,6 +8,7 @@
 
 #include <nanobind/nanobind.h>
 #include <nanobind/operators.h>
+#include <nanobind/stl/complex.h>
 #include <nanobind/stl/optional.h>
 
 #include <functional>
@@ -43,6 +46,15 @@ static auto L_OP(const APyFloat& lhs, const R_TYPE& rhs) -> decltype(OP()(lhs, l
     } else {
         return OP()(lhs, APyFloat::from_integer(rhs, exp_bits, man_bits, bias));
     }
+}
+
+template <typename OP, bool Reflected = false>
+static APyCFloat complex_op(const APyFloat& self, std::complex<double> other)
+{
+    const auto [exp_bits, man_bits, bias] = self.spec();
+    const APyCFloat x(self.get_data(), exp_bits, man_bits, bias);
+    const auto y = APyCFloat::from_complex(other, exp_bits, man_bits, bias);
+    return Reflected ? OP()(y, x) : OP()(x, y);
 }
 
 template <typename OP, typename TYPE>
@@ -294,6 +306,18 @@ void bind_float(nb::module_& m)
         .def("__rmul__", R_OP<STD_MUL<>, double>, NB_OP())
         .def("__truediv__", L_OP<STD_DIV<>, double>, NB_OP())
         .def("__rtruediv__", R_OP<STD_DIV<>, double>, NB_OP())
+
+        /*
+         * Arithmetic with Python complex
+         */
+        .def("__add__", complex_op<STD_ADD<>>, NB_OP())
+        .def("__radd__", complex_op<STD_ADD<>, true>, NB_OP())
+        .def("__sub__", complex_op<STD_SUB<>>, NB_OP())
+        .def("__rsub__", complex_op<STD_SUB<>, true>, NB_OP())
+        .def("__mul__", complex_op<STD_MUL<>>, NB_OP())
+        .def("__rmul__", complex_op<STD_MUL<>, true>, NB_OP())
+        .def("__truediv__", complex_op<STD_DIV<>>, NB_OP())
+        .def("__rtruediv__", complex_op<STD_DIV<>, true>, NB_OP())
 
         /*
          * Arithmetic operations with APyFixed
@@ -1069,6 +1093,8 @@ void bind_float(nb::module_& m)
 
             )pbdoc"
         );
+
+    bind_ndarray_arithmetic<APyFloatArray, APyCFloatArray>(cls);
 
 #if !defined(Py_LIMITED_API) && !defined(PYPY_VERSION) && !defined(GRAALVM_PYTHON)
     // Defining dunders installs CPython's generic slots. Replace them only after

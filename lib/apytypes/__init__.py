@@ -37,6 +37,7 @@ from apytypes._apytypes import (
     set_float_quantization_seed,
 )
 from apytypes._array_functions import (
+    _array_ufunc,
     arange,
     convolve,
     empty,
@@ -505,3 +506,16 @@ numbers.Complex.register(APyCFixed)
 numbers.Complex.register(APyCFloat)
 numbers.Real.register(APyFixed)
 numbers.Real.register(APyFloat)
+
+# NumPy would otherwise convert APyTypes operands before trying reflected operators.
+for _cls in (
+    APyFixed,
+    APyCFixed,
+    APyFloat,
+    APyCFloat,
+    APyFixedArray,
+    APyCFixedArray,
+    APyFloatArray,
+    APyCFloatArray,
+):
+    _cls.__array_ufunc__ = _array_ufunc

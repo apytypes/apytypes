@@ -1,4 +1,5 @@
 #include "apycfixed.h"
+#include "apycfixedarray.h"
 #include "apyfixed.h"
 #include "apyfixedarray.h" // Needed by: APyFixed::is_identical
 #include "nanobind_util.h"
@@ -54,8 +55,8 @@ static auto L_OP(const APyFixed& lhs, const R_TYPE& rhs) -> decltype(OP()(lhs, l
 
 void bind_fixed(nb::module_& m)
 {
-    bind_scalar_class<APyFixed>(m, "APyFixed")
-
+    auto cls = bind_scalar_class<APyFixed>(m, "APyFixed");
+    cls
         /*
          * Constructor: construct from a Python arbitrary long integer object
          */
@@ -781,4 +782,6 @@ void bind_fixed(nb::module_& m)
             :class:`APyFixed`
             )pbdoc"
         );
+
+    bind_ndarray_arithmetic<APyFixedArray, APyCFixedArray>(cls);
 }

@@ -2154,9 +2154,16 @@ struct FixedMantissaDivision {
     }
 };
 
+#if COMPILER_LIMB_SIZE == 64                                                           \
+    && (defined(__SIZEOF_INT128__) || defined(APYTYPES_HAS_MSVC_UDIV128))
+static constexpr bool has_wide_mantissa_division = true;
+#else
+static constexpr bool has_wide_mantissa_division = false;
+#endif
+
 // Deterministic rounding only needs a guard bit and a sticky bit. Stochastic
 // rounding uses more of the fractional quotient and stays on the fixed-point path.
-template <bool Wide> struct WordMantissaDivision {
+template <bool Wide, bool SameFormatTiesEven = false> struct WordMantissaDivision {
     using Mantissa = man_t;
 
     int numerator_shift;
@@ -2188,6 +2195,33 @@ template <bool Wide> struct WordMantissaDivision {
         }
     }
 
+    // Same format, ties to even, normalized significands. Leave subnormal
+    // results (where ties are possible) and overflow to the general divider.
+    static bool try_divide_normal(
+        APyFloatData& z,
+        man_t mx,
+        man_t my,
+        std::int64_t exp,
+        exp_t max_exp,
+        bool sign,
+        const APyFloatSpec& spec
+    )
+    {
+        const man_t one = man_t(1) << spec.man_bits;
+        const bool normalize = mx < my;
+        exp -= normalize;
+        if (exp <= 0 || exp >= max_exp) {
+            return false;
+        }
+
+        // Normalize before division. The numerator needs at most 2*m + 2 bits.
+        const auto [q, r] = divmod(mx, my, spec.man_bits + normalize);
+        // A tie would require 2*numerator = (2*q + 1)*my. The left side is
+        // divisible by 2^(m+1), but the (m+1)-bit divisor is not.
+        z = { sign, exp_t(exp), q - one + (2 * r > my) };
+        return true;
+    }
+
     void operator()(
         APyFloatData& z,
         man_t mx,
@@ -2200,6 +2234,13 @@ template <bool Wide> struct WordMantissaDivision {
     ) const
     {
         const man_t one = man_t(1) << spec.man_bits;
+        if constexpr (SameFormatTiesEven) {
+            if (mx >= one && my >= one && (mx | my) < 2 * one
+                && try_divide_normal(z, mx, my, exp, max_exp, sign, spec)) {
+                return;
+            }
+        }
+
         auto [quotient, remainder] = divmod(mx, my, numerator_shift);
 
         // Normalize a quotient in [0.5, 1) without doubling the scaled numerator:
@@ -3262,19 +3303,32 @@ public:
             const auto round = get_qntz_func(
                 qntz == QuantizationMode::TRN_MAG ? QuantizationMode::TRN_ZERO : qntz
             );
+            // Select once per array. The existing loops still handle special
+            // operands and hoist normalization of a broadcast scalar.
+            auto divide_words = [&](auto wide, int bits_below_guard = 0) {
+                constexpr bool Wide = decltype(wide)::value;
+                if (nitems > 1 && qntz == QuantizationMode::RND_CONV
+                    && src1_spec == dst_spec && src2_spec == dst_spec) {
+                    using SameFormat = WordMantissaDivision<Wide, true>;
+                    divide_array(SameFormat { shift, round, bits_below_guard });
+                } else {
+                    divide_array(
+                        WordMantissaDivision<Wide> { shift, round, bits_below_guard }
+                    );
+                }
+            };
             if (unsigned(dst_spec.man_bits + src2_spec.man_bits) < _MAN_T_SIZE_BITS) {
-                divide_array(WordMantissaDivision<false> { shift, round });
+                divide_words(std::false_type {});
                 return;
             }
-#if COMPILER_LIMB_SIZE == 64                                                           \
-    && (defined(__SIZEOF_INT128__) || defined(APYTYPES_HAS_MSVC_UDIV128))
-            static_assert(1 + 2 * _MAN_LIMIT_BITS <= 128);
-            const int bits_below_guard
-                = FixedMantissaDivision::width(src1_spec.man_bits) - dst_spec.man_bits
-                - 1;
-            divide_array(WordMantissaDivision<true> { shift, round, bits_below_guard });
-            return;
-#endif
+            if constexpr (has_wide_mantissa_division) {
+                static_assert(2 + 2 * _MAN_LIMIT_BITS <= 128);
+                const int bits_below_guard
+                    = FixedMantissaDivision::width(src1_spec.man_bits)
+                    - dst_spec.man_bits - 1;
+                divide_words(std::true_type {}, bits_below_guard);
+                return;
+            }
         }
         divide_array(FixedMantissaDivision {});
     }

@@ -67,12 +67,6 @@ static auto L_OP(const APyFixedArray& lhs, const R_TYPE& rhs)
         return OP()(lhs, APyFixed::from_double(rhs, lhs.int_bits(), lhs.frac_bits()));
     } else if constexpr (std::is_same_v<remove_cvref_t<R_TYPE>, APyFixed>) {
         return OP()(lhs, rhs);
-    } else if constexpr (
-        std::is_same_v<remove_cvref_t<R_TYPE>, nb::ndarray<nb::c_contig>>
-    ) {
-        return OP()(
-            lhs, APyFixedArray::from_array(rhs, lhs.int_bits(), lhs.frac_bits())
-        );
     } else {
         return OP()(lhs, APyFixed::from_integer(rhs, lhs.int_bits(), lhs.frac_bits()));
     }
@@ -313,16 +307,6 @@ void bind_fixed_array(nb::module_& m)
         .def("__le__", L_OP<std::less_equal<>, double>, CMP("__le__", "float"))
         .def("__gt__", L_OP<std::greater<>, double>, CMP("__gt__", "float"))
         .def("__ge__", L_OP<std::greater_equal<>, double>, CMP("__ge__", "float"))
-
-        /*
-         * Arithmetic operations with NumPy arrays
-         * The right-hand versions are not used since Numpy will convert the
-         * APyFixedArray to a Numpy array before they are invoked.
-         */
-        .def("__add__", L_OP<STD_ADD<>, nb::ndarray<nb::c_contig>>, NB_OP())
-        .def("__sub__", L_OP<STD_SUB<>, nb::ndarray<nb::c_contig>>, NB_OP())
-        .def("__mul__", L_OP<STD_MUL<>, nb::ndarray<nb::c_contig>>, NB_OP())
-        .def("__truediv__", L_OP<STD_DIV<>, nb::ndarray<nb::c_contig>>, NB_OP())
 
         /*
          * Logic operations
@@ -1955,6 +1939,7 @@ void bind_fixed_array(nb::module_& m)
 
         ;
 
+    bind_ndarray_arithmetic<APyFixedArray, APyCFixedArray>(cls);
     bind_array_bitwise(cls);
     bind_logical_reductions(cls);
 

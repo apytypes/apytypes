@@ -17,6 +17,44 @@ from apytypes._apytypes import (
 from apytypes.typing import APyArray, APyScalar
 
 
+def _array_ufunc(
+    self: APyArray | APyScalar,
+    ufunc: object,
+    method: str,
+    *inputs: object,
+    **kwargs: object,
+) -> object:
+    """Route mixed NumPy arithmetic to the corresponding APyTypes operator."""
+    import numpy as np  # noqa: PLC0415
+
+    if method == "__call__" and not kwargs and len(inputs) == 2:
+        operators = {
+            np.add: "add",
+            np.subtract: "sub",
+            np.multiply: "mul",
+            np.true_divide: "truediv",
+        }
+        name = operators.get(ufunc)
+        reflected = inputs[1] is self
+        other = inputs[0] if reflected else inputs[1]
+        if name and isinstance(other, np.ndarray | np.generic):
+            if other.ndim == 0:
+                other = other.item()
+            return getattr(self, f"__{'r' if reflected else ''}{name}__")(other)
+
+    # Keep NumPy's conversion semantics for comparisons, reductions, out=, etc.
+    # APyTypes objects cannot serve as writable NumPy outputs.
+    out = kwargs.get("out")
+    if isinstance(out, tuple) and any(isinstance(x, APyArray | APyScalar) for x in out):
+        return NotImplemented
+    if method == "at" and isinstance(inputs[0], APyArray | APyScalar):
+        return NotImplemented
+    args = tuple(
+        np.asarray(x) if isinstance(x, APyArray | APyScalar) else x for x in inputs
+    )
+    return getattr(ufunc, method)(*args, **kwargs)
+
+
 @overload
 def squeeze(
     a: APyFixedArray, axis: int | tuple[int, ...] | None = None
