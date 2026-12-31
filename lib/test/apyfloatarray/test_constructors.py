@@ -221,11 +221,12 @@ def test_numpy_array_creation(dt):
 def test_special_value_numpy_from_double():
     np = pytest.importorskip("numpy")
     a = np.asarray([[1e-323, float("inf")], [float("nan"), 0.0]])
+    payload = int(a.view(np.uint64)[1, 0]) & ((1 << 52) - 1)
     b = APyFloatArray.from_float(a, 14, 60)
     c = APyFloatArray(
         [[0, 0], [0, 0]],
         [[7118, 16383], [16383, 0]],
-        [[0, 0], [1, 0]],
+        [[0, 0], [payload, 0]],
         exp_bits=14,
         man_bits=60,
         bias=8191,

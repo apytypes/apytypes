@@ -57,6 +57,14 @@ static const APyFixed FX_ONE = APyFixed(2, 2, { 1 });
     return src.exp == 0 && src.man == 0;
 }
 
+// Infinity has a zero mantissa. Preserve a NaN payload as an integer if it fits,
+// otherwise use the default payload rather than risk truncating it to zero.
+[[maybe_unused]] static APY_INLINE man_t
+cast_special_mantissa(man_t man, man_t dst_leading_one)
+{
+    return man < dst_leading_one ? man : 1;
+}
+
 // Convert binary64 fields to a validated destination format, rounding ties to even.
 [[maybe_unused]] static APY_INLINE void floating_point_from_double_fields(
     bool sign, exp_t src_exp, man_t src_man, const APyFloatSpec& dst, APyFloatData& out
@@ -70,7 +78,7 @@ static const APyFixed FX_ONE = APyFixed(2, 2, { 1 });
 
     const exp_t max_exp = (1ULL << dst.exp_bits) - 1;
     if (src_exp == 2047) {
-        out = { sign, max_exp, man_t(src_man != 0) };
+        out = { sign, max_exp, cast_special_mantissa(src_man, 1ULL << dst.man_bits) };
         return;
     }
     if (src_exp == 0 && src_man == 0) {
@@ -507,7 +515,9 @@ template <typename QNTZ_FUNC_SIGNATURE>
     const exp_t MAX_EXP = (1ULL << dst_spec.exp_bits) - 1;
     // Handle special values first (zero handled later)
     if (is_max_exponent(src, src_spec)) {
-        return { src.sign, MAX_EXP, man_t(src.man == 0 ? 0 : 1) }; // inf or nan
+        return { src.sign,
+                 MAX_EXP,
+                 cast_special_mantissa(src.man, 1ULL << dst_spec.man_bits) };
     }
 
     // Initial values for cast data
@@ -597,7 +607,7 @@ template <typename QNTZ_FUNC_SIGNATURE>
 {
     // Handle special values first (zero handled later)
     if (src.exp == SRC_MAX_EXP) {
-        return { src.sign, DST_MAX_EXP, man_t(src.man == 0 ? 0 : 1) }; // inf or nan
+        return { src.sign, DST_MAX_EXP, src.man }; // Inf or NaN
     }
 
     // Initial values for cast data
@@ -678,7 +688,9 @@ template <typename QNTZ_FUNC_SIGNATURE>
 {
     // Handle special values first (zero handled later)
     if (src.exp == SRC_MAX_EXP) {
-        return { src.sign, DST_MAX_EXP, man_t(src.man == 0 ? 0 : 1) }; // inf or nan
+        return { src.sign,
+                 DST_MAX_EXP,
+                 cast_special_mantissa(src.man, DST_LEADING_ONE) };
     }
 
     // Initial values for cast data
@@ -749,7 +761,7 @@ template <typename QNTZ_FUNC_SIGNATURE>
     if (is_max_exponent(src, src_spec.exp_bits)) {
         return { src.sign,
                  exp_t((1ULL << dst_spec.exp_bits) - 1),
-                 man_t(src.man == 0 ? 0 : 1) }; // Int or NaN
+                 src.man }; // Inf or NaN
     }
 
     // Initial value for exponent
@@ -807,7 +819,7 @@ template <typename QNTZ_FUNC_SIGNATURE>
 {
     // Handle special values first
     if (src.exp == SRC_MAX_EXP) {
-        return { src.sign, DST_MAX_EXP, man_t(src.man == 0 ? 0 : 1) }; // Int or NaN
+        return { src.sign, DST_MAX_EXP, src.man }; // Inf or NaN
     }
 
     // Initial value for exponent
