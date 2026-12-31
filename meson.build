@@ -9,7 +9,9 @@ project(
       'warning_level=2',
     ],
     version : run_command(
-      find_program('python3'), '-m', 'setuptools_scm', check: true
+      # meson-python sets 'python' in its native file. On Windows, 'python3'
+      # on PATH can belong to cibuildwheel rather than the isolated build.
+      find_program('python', 'python3', native: true), '-m', 'setuptools_scm', check: true
     ).stdout().strip(),
     meson_version : '>=1.1',
 )
