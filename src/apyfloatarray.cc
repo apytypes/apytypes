@@ -808,244 +808,207 @@ APyFloatArray::convolve(const APyFloatArray& rhs, const ConvolutionMode conv_mod
     return result;
 }
 
+namespace {
+// Select a concrete arithmetic operation before traversing the array. In
+// particular, do not call the batch functors with nitems == 1 for every term.
+template <typename Run>
+auto dispatch_float_fold(APyFloatSpec spec, bool product, Run run)
+{
+    const auto qntz = get_float_quantization_mode();
+    if (product) {
+        if (2u * spec.man_bits > _MAN_LIMIT_BITS) {
+            const _FloatingPointMultiplierGeneral mul(spec, spec, spec, qntz);
+            return run([&](auto& acc, const auto& term) { mul(&acc, &term, &acc); });
+        }
+        const _FloatingPointMultiplierShort mul(spec, spec, spec, qntz);
+        if (qntz == QuantizationMode::RND_CONV && spec.man_bits > 0
+            && spec.man_bits <= 15) {
+            return run([&](auto& acc, const auto& term) {
+                mul.multiply_short_rne(acc, term, acc);
+            });
+        }
+        return dispatch_quantization_mode(qntz, [&](auto mode) {
+            return run([&](auto& acc, const auto& term) {
+                mul.multiply_rounded<decltype(mode)::value>(&acc, &term, &acc);
+            });
+        });
+    }
+
+    if (qntz == QuantizationMode::STOCH_WEIGHTED
+        || spec.man_bits + 5u > _MAN_T_SIZE_BITS) {
+        const _FloatingPointAddSubGeneral<false> add(spec, spec, spec, qntz);
+        return run([&](auto& acc, const auto& term) { add(&acc, &term, &acc); });
+    }
+    const _FloatingPointAddSubSameWl<false> add(spec, spec, spec, qntz);
+    if (supports_packed_add(spec, qntz)) {
+        return run([&](auto& acc, const auto& term) {
+            add.accumulate_packed(acc, term);
+        });
+    }
+    return dispatch_quantization_mode(qntz, [&](auto mode) {
+        return run([&](auto& acc, const auto& term) {
+            add.add_rounded<decltype(mode)::value>(&acc, &term, &acc);
+        });
+    });
+}
+
+using FloatFoldResult = std::variant<APyFloatArray, APyFloat>;
+
+APyFloat fold_identity(APyFloatSpec spec, bool product)
+{
+    // The bit pattern of 1 depends on the array's bias.
+    return APyFloat::from_double(
+        product ? 1.0 : 0.0, spec.exp_bits, spec.man_bits, spec.bias
+    );
+}
+
+FloatFoldResult reduce_float(
+    const APyFloatArray& src,
+    const std::optional<PyShapeParam_t>& py_axis,
+    bool product,
+    bool skip_nan
+)
+{
+    const auto axes = cpp_axes_from_python(py_axis, src._ndim);
+    const auto spec = src.spec();
+    const auto init = fold_identity(spec, product);
+    // Sorted, unique axes form a contiguous reduction if they cover a suffix.
+    if (!axes.empty() && axes.front() + axes.size() != src._ndim) {
+        return dispatch_float_fold(spec, product, [&](const auto& op) {
+            auto step = [&](auto acc, auto term) {
+                if (!skip_nan || !is_nan(*term, spec)) {
+                    op(*acc, *term);
+                }
+            };
+            return src.array_fold(
+                axes, step, init, spec.exp_bits, spec.man_bits, spec.bias
+            );
+        });
+    }
+
+    auto fold_rows = [&](APyFloatData* dst, std::size_t rows) {
+        const auto width = rows ? src._nitems / rows : 0;
+        dispatch_float_fold(spec, product, [&](const auto& op) {
+            const auto* term = src._data.data();
+            for (std::size_t row = 0; row < rows; ++row) {
+                auto acc = init.get_data();
+                for (std::size_t i = 0; i < width; ++i, ++term) {
+                    if (!skip_nan || !is_nan(*term, spec)) {
+                        op(acc, *term);
+                    }
+                }
+                dst[row] = acc;
+            }
+        });
+    };
+    if (axes.size() == src._ndim) {
+        APyFloatData value;
+        fold_rows(&value, 1);
+        return APyFloat(value, spec.exp_bits, spec.man_bits, spec.bias);
+    }
+    const std::vector<std::size_t> shape(
+        src._shape.begin(), src._shape.end() - axes.size()
+    );
+    auto result = src.create_array_for_overwrite(shape);
+    fold_rows(result._data.data(), result._nitems);
+    return result;
+}
+
+APyFloatArray scan_float(
+    const APyFloatArray& src,
+    std::optional<nb::int_> py_axis,
+    bool product,
+    bool skip_nan
+)
+{
+    const auto axis = py_axis ? nb::cast<std::size_t>(*py_axis) : 0;
+    if (py_axis && axis >= src._ndim) {
+        throw nb::index_error(
+            fmt::format(
+                "APyFloatArray.{}cum{}: axis {} out of range (ndim = {})",
+                skip_nan ? "nan" : "",
+                product ? "prod" : "sum",
+                axis,
+                src._ndim
+            )
+                .c_str()
+        );
+    }
+
+    const auto spec = src.spec();
+    const auto init = fold_identity(spec, product).get_data();
+    auto result = src.create_array_for_overwrite(
+        py_axis ? src._shape : std::vector<std::size_t> { src._nitems }
+    );
+    if (!src._nitems) {
+        return result;
+    }
+    const auto length = py_axis ? src._shape[axis] : src._nitems;
+    const auto stride = py_axis ? strides_from_shape(src._shape)[axis] : 1;
+    const auto block = length * stride;
+    dispatch_float_fold(spec, product, [&](const auto& op) {
+        const auto* data = src._data.data();
+        auto* out = result._data.data();
+        for (std::size_t start = 0; start < src._nitems; start += block) {
+            // Visit terms in row-major order, including for stochastic modes.
+            auto acc = init;
+            for (std::size_t i = start; i < start + block; ++i) {
+                if (stride != 1) {
+                    acc = i < start + stride ? init : out[i - stride];
+                }
+                if (!skip_nan || !is_nan(data[i], spec)) {
+                    op(acc, data[i]);
+                }
+                out[i] = acc;
+            }
+        }
+    });
+    return result;
+}
+} // namespace
+
 std::variant<APyFloatArray, APyFloat>
 APyFloatArray::sum(const std::optional<PyShapeParam_t>& py_axis) const
 {
-    // Extract axes to sum over
-    std::vector<std::size_t> axes = cpp_axes_from_python(py_axis, _ndim);
-
-    // Accumulation function
-    auto&& qntz = get_float_quantization_mode();
-    FloatingPointAdder<> add(spec(), spec(), spec(), qntz);
-    auto accumulate
-        = [&](auto acc_it, auto src_it) { add(&*acc_it, &*src_it, &*acc_it); };
-
-    return array_fold(
-        axes,         // axes
-        accumulate,   // fold function
-        std::nullopt, // initial fold data
-
-        /*  bit-specifier args: */
-        exp_bits,
-        man_bits,
-        bias
-    );
+    return reduce_float(*this, py_axis, false, false);
 }
 
 APyFloatArray APyFloatArray::cumsum(std::optional<nb::int_> py_axis) const
 {
-    std::optional<std::size_t> axis = py_axis.has_value()
-        ? std::optional<std::size_t>(nb::cast<std::size_t>(*py_axis))
-        : std::nullopt;
-
-    if (axis.has_value() && axis >= _ndim) {
-        std::string msg = fmt::format(
-            "APyFloatArray.cumsum: axis {} out of range (ndim = {})", *axis, _ndim
-        );
-        throw nb::index_error(msg.c_str());
-    }
-
-    // Accumulation function
-    auto&& qntz = get_float_quantization_mode();
-    FloatingPointAdder<> add(spec(), spec(), spec(), qntz);
-    auto accumulate
-        = [&](auto acc_it, auto src_it) { add(&*acc_it, &*src_it, &*acc_it); };
-
-    return array_fold_cumulative(
-        axis,               // axes
-        accumulate,         // fold function
-        [](auto, auto) { }, // post-processing function
-        std::nullopt,       // initial fold data
-
-        /*  bit-specifier args: */
-        exp_bits,
-        man_bits,
-        bias
-    );
+    return scan_float(*this, py_axis, false, false);
 }
 
 std::variant<APyFloatArray, APyFloat>
 APyFloatArray::nansum(const std::optional<PyShapeParam_t>& py_axis) const
 {
-    // Extract axes to sum over
-    std::vector<std::size_t> axes = cpp_axes_from_python(py_axis, _ndim);
-
-    // Accumulation function
-    auto&& qntz = get_float_quantization_mode();
-    FloatingPointAdder<> add(spec(), spec(), spec(), qntz);
-    auto accumulate = [&](auto acc_it, auto src_it) {
-        if (!is_nan(*src_it, spec())) {
-            add(&*acc_it, &*src_it, &*acc_it);
-        }
-    };
-
-    return array_fold(
-        axes,         // axes
-        accumulate,   // fold function
-        std::nullopt, // initial fold data
-
-        /*  bit-specifier args: */
-        exp_bits,
-        man_bits,
-        bias
-    );
+    return reduce_float(*this, py_axis, false, true);
 }
 
 APyFloatArray APyFloatArray::nancumsum(std::optional<nb::int_> py_axis) const
 {
-    std::optional<std::size_t> axis = py_axis.has_value()
-        ? std::optional<std::size_t>(nb::cast<std::size_t>(*py_axis))
-        : std::nullopt;
-
-    if (axis.has_value() && axis >= _ndim) {
-        std::string msg = fmt::format(
-            "APyFloatArray.nancumsum: axis {} out of range (ndim = {})", *axis, _ndim
-        );
-        throw nb::index_error(msg.c_str());
-    }
-
-    // Accumulation function
-    auto&& qntz = get_float_quantization_mode();
-    FloatingPointAdder<> add(spec(), spec(), spec(), qntz);
-    auto accumulate = [&](auto acc_it, auto src_it) {
-        if (!is_nan(*src_it, spec())) {
-            add(&*acc_it, &*src_it, &*acc_it);
-        }
-    };
-
-    return array_fold_cumulative(
-        axis,               // axes
-        accumulate,         // fold function
-        [](auto, auto) { }, // post-processing function
-        std::nullopt,       // initial fold data
-
-        /*  bit-specifier args: */
-        exp_bits,
-        man_bits,
-        bias
-    );
+    return scan_float(*this, py_axis, false, true);
 }
 
 std::variant<APyFloatArray, APyFloat>
 APyFloatArray::prod(const std::optional<PyShapeParam_t>& py_axis) const
 {
-    // Extract axes to multiply over
-    std::vector<std::size_t> axes = cpp_axes_from_python(py_axis, _ndim);
-
-    // Multiplicative fold function
-    auto&& qntz = get_float_quantization_mode();
-    FloatingPointMultiplier<> prod(spec(), spec(), spec(), qntz);
-    auto fold_func
-        = [&](auto acc_it, auto src_it) { prod(&*acc_it, &*src_it, &*acc_it); };
-
-    APyFloat init_one = APyFloat::one(get_exp_bits(), get_man_bits());
-    return array_fold(
-        axes,      // axes
-        fold_func, // fold function
-        init_one,  // initial fold data
-
-        /* bit-specifier args: */
-        exp_bits,
-        man_bits,
-        bias
-    );
+    return reduce_float(*this, py_axis, true, false);
 }
 
 APyFloatArray APyFloatArray::cumprod(std::optional<nb::int_> py_axis) const
 {
-    std::optional<std::size_t> axes = py_axis.has_value()
-        ? std::optional<std::size_t>(nb::cast<std::size_t>(*py_axis))
-        : std::nullopt;
-
-    if (axes.has_value() && axes >= _ndim) {
-        std::string msg = fmt::format(
-            "APyFloatArray.cumprod: axis {} out of range (ndim = {})", *axes, _ndim
-        );
-        throw nb::index_error(msg.c_str());
-    }
-
-    // Multiplicative fold function
-    auto&& qntz = get_float_quantization_mode();
-    FloatingPointMultiplier<> prod(spec(), spec(), spec(), qntz);
-    auto fold_func
-        = [&](auto acc_it, auto src_it) { prod(&*acc_it, &*src_it, &*acc_it); };
-
-    APyFloat init_one = APyFloat::one(get_exp_bits(), get_man_bits());
-    return array_fold_cumulative(
-        axes,               // axes
-        fold_func,          // fuld function
-        [](auto, auto) { }, // post-processing function
-        init_one,           // initial data
-
-        /* bit-specifier args: */
-        exp_bits,
-        man_bits,
-        bias
-    );
+    return scan_float(*this, py_axis, true, false);
 }
 
 std::variant<APyFloatArray, APyFloat>
 APyFloatArray::nanprod(const std::optional<PyShapeParam_t>& py_axis) const
 {
-    // Extract axes to multiply over
-    std::vector<std::size_t> axes = cpp_axes_from_python(py_axis, _ndim);
-
-    // Multiplicative fold function
-    auto&& qntz = get_float_quantization_mode();
-    FloatingPointMultiplier<> prod(spec(), spec(), spec(), qntz);
-    auto fold_func = [&](auto acc_it, auto src_it) {
-        if (!is_nan(*src_it, spec())) {
-            prod(&*acc_it, &*src_it, &*acc_it);
-        }
-    };
-
-    APyFloat init_one = APyFloat::one(get_exp_bits(), get_man_bits());
-    return array_fold(
-        axes,      // axes
-        fold_func, // fold function
-        init_one,  // initial fold data
-
-        /* bit-specifier args: */
-        exp_bits,
-        man_bits,
-        bias
-    );
+    return reduce_float(*this, py_axis, true, true);
 }
 
 APyFloatArray APyFloatArray::nancumprod(std::optional<nb::int_> py_axis) const
 {
-    std::optional<std::size_t> axes = py_axis.has_value()
-        ? std::optional<std::size_t>(nb::cast<std::size_t>(*py_axis))
-        : std::nullopt;
-
-    if (axes.has_value() && axes >= _ndim) {
-        std::string msg = fmt::format(
-            "APyFloatArray.nancumprod: axis {} out of range (ndim = {})", *axes, _ndim
-        );
-        throw nb::index_error(msg.c_str());
-    }
-
-    // Multiplicative fold function
-    auto&& qntz = get_float_quantization_mode();
-    FloatingPointMultiplier<> prod(spec(), spec(), spec(), qntz);
-    auto fold_func = [&](auto acc_it, auto src_it) {
-        if (!is_nan(*src_it, spec())) {
-            prod(&*acc_it, &*src_it, &*acc_it);
-        }
-    };
-
-    APyFloat init_one = APyFloat::one(get_exp_bits(), get_man_bits());
-    return array_fold_cumulative(
-        axes,               // axes
-        fold_func,          // fuld function
-        [](auto, auto) { }, // post-processing function
-        init_one,           // initial data
-
-        /* bit-specifier args: */
-        exp_bits,
-        man_bits,
-        bias
-    );
+    return scan_float(*this, py_axis, true, true);
 }
 
 std::variant<APyFloatArray, APyFloat>

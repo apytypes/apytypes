@@ -117,6 +117,22 @@ def test_inner_product(
 
 
 @pytest.mark.float_array
+@pytest.mark.parametrize("m", [3, 10, 15, 16, 24, 25])
+def test_short_dot_separate_rounding(m):
+    # Check that each product is rounded before adding it, in input order.
+    one = 1 << m
+    bits = [(127 << m) + 1, (127 << m) + one // 2, 1, one, (254 << m) - 1]
+    bits += [v | (1 << (8 + m)) for v in bits]
+    x = APyFloatArray.from_bits(bits, 8, m)
+    y = APyFloatArray.from_float([1.5, -1, 2, -0.5, 0.25] * 2, 8, m)
+    # Include partial sums so exact cancellation cannot hide an earlier error.
+    acc = APyFloat.from_float(0, 8, m)
+    for i, (a, b) in enumerate(zip(x, y, strict=True), 1):
+        acc = acc + a * b
+        assert (x[:i] @ y[:i]).is_identical(acc)
+
+
+@pytest.mark.float_array
 @pytest.mark.parametrize("float_array", [APyFloatArray, APyCFloatArray])
 def test_matrix_multiplication(float_array: type[APyCFloatArray]):
     a = float_array.from_float(

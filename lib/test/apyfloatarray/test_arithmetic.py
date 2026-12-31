@@ -268,10 +268,11 @@ def test_array_sub_scalar(
 @pytest.mark.float_array
 @pytest.mark.parametrize("op", [operator.add, operator.sub, operator.mul])
 @pytest.mark.parametrize("mode", list(QuantizationMode))
-def test_short_scalar_and_broadcast_rounding(op, mode):
+@pytest.mark.parametrize(("e", "m"), [(4, 3), (5, 2)])
+def test_short_scalar_and_broadcast_rounding(op, mode, e, m):
     # Include cancellation, halfway cases, subnormals, overflow and signed zero.
     row = APyFloatArray.from_float([1.5, -1.5, 0.0625, 2**-9, 240, -0.0], 4, 3)
-    col = APyFloatArray.from_float([[1.5], [-0.875]], 4, 3)
+    col = APyFloatArray.from_float([[1.5], [-0.875]], e, m)
     scalar = col[0, 0]
     with APyFloatQuantizationContext(mode, seed=42):
         actual = [
@@ -289,6 +290,98 @@ def test_short_scalar_and_broadcast_rounding(op, mode):
             [[op(y, x).to_bits() for x in row] for y in col.flatten()],
         ]
     assert [a.to_bits() for a in actual] == expected
+
+
+@pytest.mark.float_array
+@pytest.mark.parametrize(
+    "op", [operator.add, operator.sub, operator.mul, operator.truediv]
+)
+@pytest.mark.parametrize(("e", "m", "bias"), [(4, 3, 7), (5, 2, 12), (5, 15, 17)])
+def test_scalar_and_broadcast_specialization(op, e, m, bias):
+    # Compare zero-stride operands against a full array with identical values.
+    # Each row changes the scalar, including powers of two and fallback cases.
+    x = APyFloatArray.from_bits(range(256), 4, 3)
+    bits = [
+        0,
+        1,
+        (bias - 1) << m,
+        (bias + 1) << m,
+        (bias << m) + 1,
+        ((1 << e) - 1) << m,
+        (((1 << e) - 1) << m) + 1,
+    ]
+    bits += [v | (1 << (e + m)) for v in bits]
+    col = APyFloatArray.from_bits([[v] for v in bits], e, m, bias)
+    rows = []
+    reverse = []
+    for i, v in enumerate(bits):
+        repeated = APyFloatArray.from_bits([v] * len(x), e, m, bias)
+        rows.append(op(x, repeated).to_bits())
+        reverse.append(op(repeated, x).to_bits())
+        assert op(x, col[i, 0]).to_bits() == rows[-1]
+        # Reflected addition calls array + scalar, including for NaN signs.
+        reflected = rows if op is operator.add else reverse
+        assert op(col[i, 0], x).to_bits() == reflected[-1]
+    assert op(x, col).to_bits() == rows
+    assert op(col, x).to_bits() == reverse
+
+
+@pytest.mark.float_array
+def test_mixed_subnormal_alignment():
+    # The larger operand is subnormal in E4M3, but normal in the E5M3 result.
+    # The smaller operand contributes 7/8 ulp at the result precision.
+    a = APyFloatArray.from_float([-3 / 512], 4, 3)
+    b = APyFloatArray.from_float([-7 / 16384], 5, 2)
+    for op, lhs, rhs, expected in [
+        (operator.add, a, b, -13 / 2048),
+        (operator.add, b, a, -13 / 2048),
+        (operator.sub, a, b, -11 / 2048),
+        (operator.sub, b, a, 11 / 2048),
+    ]:
+        result = APyFloat.from_float(expected, 5, 3)
+        assert op(lhs[0], rhs[0]).is_identical(result)
+        assert op(lhs, rhs)[0].is_identical(result)
+
+
+@pytest.mark.float_array
+@pytest.mark.parametrize("op", [operator.add, operator.sub])
+def test_mixed_fp8_add_sub(op):
+    # Every finite E4M3/E5M2 pair sums exactly in binary64, so round only once
+    # to E5M3 without using either of the APyFloat addition kernels as an oracle.
+    def finite_values(e, m):
+        inf = ((1 << e) - 1) << m
+        bits = [sign | i for sign in (0, 128) for i in range(inf)]
+        return APyFloatArray.from_bits(bits, e, m)
+
+    a = finite_values(4, 3)
+    b = finite_values(5, 2)
+    for lhs, rhs in [(a, b), (b, a)]:
+        x = [float(v) for v in lhs]
+        y = [float(v) for v in rhs]
+        expected = APyFloatArray.from_float([[op(i, j) for j in y] for i in x], 5, 3)
+        assert op(lhs.reshape((len(lhs), 1)), rhs).is_identical(expected)
+
+
+@pytest.mark.float_array
+@pytest.mark.parametrize("op", [operator.add, operator.sub])
+def test_mixed_packed_custom_bias(op):
+    # Both biases change in the E5M3 result. Include a normal which becomes
+    # subnormal when rebased, halfway cases, cancellation, and signed zero.
+    a = APyFloatArray.from_float([1, 1.125, -1, 0.0, -0.0, 2**-16], 5, 3, 17)
+    b = APyFloatArray.from_float([0.0625, -0.0625, 1, -0.0, 0.0, 1], 4, 2, 6)
+    for lhs, rhs in [(a, b), (b, a)]:
+        pairs = list(zip(lhs, rhs, strict=True))
+        expected = [op(float(x), float(y)) for x, y in pairs]
+        assert op(lhs, rhs).is_identical(APyFloatArray.from_float(expected, 5, 3, 15))
+        scalar = rhs[0]
+        expected = [op(float(x), float(scalar)) for x in lhs]
+        assert op(lhs, scalar).is_identical(
+            APyFloatArray.from_float(expected, 5, 3, 15)
+        )
+        expected = [op(float(scalar), float(x)) for x in lhs]
+        assert op(scalar, lhs).is_identical(
+            APyFloatArray.from_float(expected, 5, 3, 15)
+        )
 
 
 @pytest.mark.float_array
