@@ -53,8 +53,16 @@
  */
 #ifdef _APY_PROFILING
 #define APY_INLINE
+#define APY_FORCE_INLINE
 #else
 #define APY_INLINE inline
+#if defined(_MSC_VER)
+#define APY_FORCE_INLINE __forceinline
+#elif defined(__GNUC__) || defined(__clang__)
+#define APY_FORCE_INLINE inline __attribute__((always_inline))
+#else
+#define APY_FORCE_INLINE inline
+#endif
 #endif
 
 /*

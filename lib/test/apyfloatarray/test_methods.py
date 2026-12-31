@@ -8,6 +8,7 @@ from apytypes import (
     APyFixed,
     APyFloat,
     APyFloatArray,
+    APyFloatQuantizationContext,
     QuantizationMode,
 )
 
@@ -746,6 +747,49 @@ def test_squeeze(float_array: type[APyCFloatArray]):
         _ = q.squeeze((0, 1, 2))
     with pytest.raises(IndexError):
         _ = m.squeeze((1, 4))
+
+
+@pytest.mark.float_array
+@pytest.mark.parametrize("mode", list(QuantizationMode))
+@pytest.mark.parametrize("product", [False, True])
+def test_reduction_rounding_order(mode, product):
+    a = APyFloatArray.from_float(
+        [[1.375, -1.625, 0.875], [1.125, 1.375, -1.25], [-0.625, 0.375, 0.1875]],
+        4,
+        3,
+    )
+    reduce = a.prod if product else a.sum
+    scan = a.cumprod if product else a.cumsum
+    identity = APyFloat.from_float(int(product), 4, 3)
+    for axis in (None, 0, 1):
+        # Draw stochastic rounding bits in input order, even for column scans.
+        with APyFloatQuantizationContext(mode, seed=62):
+            acc = [identity] * (1 if axis is None else 3)
+            prefixes = []
+            for i, x in enumerate(a.flatten()):
+                j = 0 if axis is None else (i % 3 if axis == 0 else i // 3)
+                acc[j] = acc[j] * x if product else acc[j] + x
+                prefixes.append(acc[j].to_bits())
+        with APyFloatQuantizationContext(mode, seed=62):
+            assert scan(axis).flatten().to_bits() == prefixes
+        with APyFloatQuantizationContext(mode, seed=62):
+            expected = [v.to_bits() for v in acc]
+            assert reduce(axis).to_bits() == (expected[0] if axis is None else expected)
+
+
+@pytest.mark.float_array
+def test_product_identity_custom_bias():
+    a = APyFloatArray.from_float([[1, 2], [3, 4]], 5, 4, bias=12)
+    assert a.prod().is_identical(APyFloat.from_float(24, 5, 4, bias=12))
+    assert a.prod(0).is_identical(APyFloatArray.from_float([3, 8], 5, 4, bias=12))
+    assert a.cumprod().is_identical(
+        APyFloatArray.from_float([1, 2, 6, 24], 5, 4, bias=12)
+    )
+    empty = APyFloatArray.from_float([], 5, 4, bias=12).reshape((2, 0))
+    assert empty.nanprod(1).is_identical(
+        APyFloatArray.from_float([1, 1], 5, 4, bias=12)
+    )
+    assert empty.nancumprod(1).is_identical(empty)
 
 
 @pytest.mark.parametrize(
