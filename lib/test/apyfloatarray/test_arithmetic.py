@@ -266,6 +266,82 @@ def test_array_sub_scalar(
 
 
 @pytest.mark.float_array
+@pytest.mark.parametrize("op", [operator.add, operator.sub, operator.mul])
+@pytest.mark.parametrize("mode", list(QuantizationMode))
+def test_short_scalar_and_broadcast_rounding(op, mode):
+    # Include cancellation, halfway cases, subnormals, overflow and signed zero.
+    row = APyFloatArray.from_float([1.5, -1.5, 0.0625, 2**-9, 240, -0.0], 4, 3)
+    col = APyFloatArray.from_float([[1.5], [-0.875]], 4, 3)
+    scalar = col[0, 0]
+    with APyFloatQuantizationContext(mode, seed=42):
+        actual = [
+            op(row, scalar),
+            op(scalar, row),
+            op(row, col),
+            op(col, row),
+        ]
+    # Use the same row-major order so stochastic modes draw the same random bits.
+    with APyFloatQuantizationContext(mode, seed=42):
+        expected = [
+            [op(x, scalar).to_bits() for x in row],
+            [op(scalar, x).to_bits() for x in row],
+            [[op(x, y).to_bits() for x in row] for y in col.flatten()],
+            [[op(y, x).to_bits() for x in row] for y in col.flatten()],
+        ]
+    assert [a.to_bits() for a in actual] == expected
+
+
+@pytest.mark.float_array
+@pytest.mark.parametrize("op", [operator.add, operator.sub])
+@pytest.mark.parametrize(("e", "m"), [(5, 27), (4, 28), (8, 24), (8, 25), (30, 2)])
+def test_packed_add_sub_boundaries(op, e, m):
+    # Exercise both 32-bit limits (m + 5 and e + m), and shifts beyond a word.
+    one = 1 << m
+    sign = 1 << (e + m)
+    inf = sign - one
+    bias = (1 << (e - 1)) - 2
+    unit = bias << m
+    bits = [
+        0,
+        1,
+        one - 1,  # Largest subnormal
+        one,  # Smallest normal
+        unit,
+        unit + 1,
+        inf - 1,
+        inf,
+        inf + 1,
+    ]
+    if bias > m + 1:
+        bits.append((bias - m - 1) << m)  # Half an ulp at 1
+    bits += [sign | x for x in bits]
+    row = APyFloatArray.from_bits(bits, e, m, bias)
+    result = op(row.reshape((len(bits), 1)), row)
+    expected = [[op(x, y).to_bits() for y in row] for x in row]
+    assert result.to_bits() == expected
+
+
+@pytest.mark.float_array
+@pytest.mark.parametrize("m", [4, 10, 15, 16])
+def test_short_normal_mul_rounding(m):
+    # At 15 fraction bits the largest significand product nearly fills uint32_t.
+    # The first two products are halfway cases with odd and even retained bits.
+    one = 1 << m
+    half = one // 2
+    signs = [0, 1, 0, 0, 1]
+    a = APyFloatArray(signs, [12, 12, 12, 30, 12], [1, 3, 1, 1, one - 1], 5, m, 12)
+    b = APyFloatArray(
+        [0] * 5, [12] * 5, [half, half, one - 2, one - 2, one - 1], 5, m, 12
+    )
+    # Rounding just below 2.0 carries into the exponent, possibly to infinity.
+    expected = APyFloatArray(
+        signs, [12, 12, 13, 31, 13], [half + 2, half + 4, 0, 0, one - 2], 5, m, 12
+    )
+    assert (a * b).is_identical(expected)
+    assert (a[:2] * b[0]).is_identical(expected[:2])
+
+
+@pytest.mark.float_array
 @pytest.mark.parametrize("mode", list(QuantizationMode))
 def test_short_array_mul_quantization(mode: QuantizationMode):
     a = APyFloatArray.from_bits(range(256), exp_bits=4, man_bits=3)
