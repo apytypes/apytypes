@@ -2,6 +2,7 @@
 
 import matplotlib.pyplot as plt
 import numpy as np
+from plot_theme import THEMES
 
 from apytypes import APyFixedArray, QuantizationMode
 
@@ -46,13 +47,20 @@ def samples(limit, mode):
     )
 
 
-def transfer(ax, x, y, probability, limit):
+def transfer(ax, x, y, probability, limit, theme):
     ax.set_aspect("equal")
-    ax.set_axisbelow(True)
-    ax.plot([-limit, limit], [-limit, limit], "g")
-    colors = np.select([x % 1 == 0, x % 1 == 0.5], ["red", "#ffcb35"], default="C0")
+    ax.plot([-limit, limit], [-limit, limit], color=theme.green)
+    colors = np.select(
+        [x % 1 == 0, x % 1 == 0.5], [theme.red, theme.gold], default=theme.blue
+    )
     ax.scatter(
-        x, y, s=42 * probability, c=colors, edgecolors="white", linewidths=0.4, zorder=3
+        x,
+        y,
+        s=42 * probability,
+        c=colors,
+        edgecolors=theme.background,
+        linewidths=0.4,
+        zorder=3,
     )
     ticks = range(-limit, limit + 1)
     limits = (-limit - 0.2, limit + 0.2)
@@ -63,16 +71,16 @@ def transfer(ax, x, y, probability, limit):
     ax.grid(True)
 
 
-def histogram(ax, errors, probability):
+def histogram(ax, errors, probability, theme):
     values, inverse = np.unique(errors, return_inverse=True)
     mass = np.bincount(inverse, weights=probability) / probability.sum()
-    ax.bar(values, mass, width=0.1)
-    ax.axvline(np.average(errors, weights=probability), color="r")
+    ax.bar(values, mass, width=0.1, color=theme.blue)
+    ax.axvline(np.average(errors, weights=probability), color=theme.red)
     ax.grid(True)
     ax.set(xlim=(-1.1, 1.1), ylim=(0, 0.14), xlabel="x - Q(x)")
 
 
-def comparison():
+def comparison(theme):
     fig, axes = plt.subplots(
         10, 3, layout="constrained", height_ratios=[8, 1] * 5, figsize=(8, 20)
     )
@@ -80,19 +88,18 @@ def comparison():
         row, col = divmod(i, 3)
         ax, hist = axes[2 * row : 2 * row + 2, col]
         x, y, probability = samples(3, getattr(QuantizationMode, name))
-        transfer(ax, x, y, probability, 3)
+        transfer(ax, x, y, probability, 3, theme)
         ax.set_title(name)
-        histogram(hist, x - y, probability)
-    fig.savefig("quantization.png")
-    plt.close(fig)
+        histogram(hist, x - y, probability, theme)
+    theme.save(fig, "quantization")
 
 
-def detail(name):
+def detail(name, theme):
     x, y, probability = samples(4, getattr(QuantizationMode, name))
     fig = plt.figure(figsize=(8, 4), layout="constrained")
     fig.suptitle(name)
     grid = fig.add_gridspec(3, 2)
-    transfer(fig.add_subplot(grid[:, 0]), x, y, probability, 4)
+    transfer(fig.add_subplot(grid[:, 0]), x, y, probability, 4, theme)
     for row, (title, mask) in enumerate(
         [
             ("All values", slice(None)),
@@ -101,13 +108,14 @@ def detail(name):
         ]
     ):
         ax = fig.add_subplot(grid[row, 1])
-        histogram(ax, x[mask] - y[mask], probability[mask])
+        histogram(ax, x[mask] - y[mask], probability[mask], theme)
         ax.set_title(title)
-    fig.savefig(f"{name}.png")
-    plt.close(fig)
+    theme.save(fig, name)
 
 
 if __name__ == "__main__":
-    comparison()
-    for name in MODES:
-        detail(name)
+    for theme in THEMES:
+        with theme.style():
+            comparison(theme)
+            for name in MODES:
+                detail(name, theme)
