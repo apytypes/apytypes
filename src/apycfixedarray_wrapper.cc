@@ -1755,6 +1755,7 @@ void bind_cfixed_array(nb::module_& m)
 
         ;
 
+    bind_ndarray_arithmetic<APyFixedArray, APyCFixedArray>(cls);
     bind_array_bitwise(cls);
     bind_logical_reductions(cls);
 

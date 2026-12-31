@@ -2,6 +2,7 @@
 #include "apycfloat.h"
 #include "apycfloatarray.h" // Needed by: APyCFloat::is_identical
 #include "apyfixed.h"
+#include "apyfloatarray.h"
 #include "nanobind_util.h"
 
 #include <nanobind/nanobind.h>
@@ -91,7 +92,8 @@ static auto BIN_OP(const L_TYPE& lhs, const R_TYPE& rhs) -> decltype(OP()(lhs, r
 
 void bind_cfloat(nb::module_& m)
 {
-    bind_scalar_class<APyCFloat>(m, "APyCFloat")
+    auto cls = bind_scalar_class<APyCFloat>(m, "APyCFloat");
+    cls
         /*
          * Constructor
          */
@@ -745,4 +747,6 @@ void bind_cfloat(nb::module_& m)
                 see :func:`get_float_quantization_mode`, is used.
             )pbdoc"
         );
+
+    bind_ndarray_arithmetic<APyFloatArray, APyCFloatArray>(cls);
 }

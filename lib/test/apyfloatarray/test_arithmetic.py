@@ -1,3 +1,5 @@
+import operator
+
 import pytest
 
 from apytypes import (
@@ -649,6 +651,37 @@ def test_array_div(float_array: type[APyCFloatArray]):
 
 
 @pytest.mark.float_array
+@pytest.mark.float_div
+@pytest.mark.parametrize("m", [3, 31, 32, 52, 61])
+@pytest.mark.parametrize("mode", [QuantizationMode.RND_CONV, QuantizationMode.TO_ZERO])
+def test_array_div_same_format(m, mode):
+    # Mix normal quotients, halfway subnormals, overflow and special values
+    # in the same loop, including both directions of scalar broadcasting.
+    one = 1 << m
+    values = [
+        APyFloat(0, 12, 0, 5, m, bias=12),  # 1
+        APyFloat(1, 12, one // 2, 5, m, bias=12),  # -1.5
+        APyFloat(0, 13, 0, 5, m, bias=12),  # 2
+        APyFloat(0, 1, 1, 5, m, bias=12),
+        APyFloat(0, 1, one - 1, 5, m, bias=12),
+        APyFloat(0, 30, one - 1, 5, m, bias=12),
+        APyFloat(1, 0, 1, 5, m, bias=12),
+        APyFloat(1, 0, 0, 5, m, bias=12),
+        APyFloat(0, 31, 0, 5, m, bias=12),
+        APyFloat(0, 31, 1, 5, m, bias=12),
+    ]
+    a = APyFloatArray.from_bits([v.to_bits() for v in values], 5, m, bias=12)
+    with APyFloatQuantizationContext(mode):
+        expected = [[(x / y).to_bits() for y in values] for x in values]
+        assert (a[:-1] / a[1:]).to_bits() == [
+            row[i + 1] for i, row in enumerate(expected[:-1])
+        ]
+        assert (a.reshape((len(values), 1)) / a).to_bits() == expected
+        assert (values[0] / a).to_bits() == expected[0]
+        assert (a / values[2]).to_bits() == [row[2] for row in expected]
+
+
+@pytest.mark.float_array
 @pytest.mark.parametrize(
     ("float_array", "float_scalar"),
     [(APyFloatArray, APyFloat), (APyCFloatArray, APyCFloat)],
@@ -1290,6 +1323,20 @@ def test_array_operation_with_numbers(float_array: type[APyCFloatArray]):
     assert (_ := q_one * a).is_identical(a)
     assert (_ := a / q_one).is_identical(a)
     assert (_ := q_one / a).is_identical(float_array([0], [14], [1], 5, 2))
+
+
+@pytest.mark.parametrize(
+    "op", [operator.add, operator.sub, operator.mul, operator.truediv]
+)
+@pytest.mark.parametrize(
+    "z", [2 + 0j, 0.3 - 1.1j, APyCFloat.from_complex(1 + 2j, 6, 9)]
+)
+def test_real_array_complex_scalar(op, z):
+    values = [[1.25, -2.5], [3, 0.5]]
+    a = APyFloatArray.from_float(values, exp_bits=5, man_bits=3, bias=12)
+    promoted = APyCFloatArray.from_float(values, spec=a)
+    assert op(a, z).is_identical(op(promoted, z))
+    assert op(z, a).is_identical(op(z, promoted))
 
 
 @pytest.mark.parametrize("float_array", [APyFloatArray, APyCFloatArray])

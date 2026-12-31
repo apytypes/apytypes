@@ -171,6 +171,12 @@ static bool try_write_fixed_ndarray(
             );
             return true;
         }
+        if (dtype == nb::dtype<std::complex<float>>()) {
+            write_fixed_components<1>(
+                static_cast<const float*>(array.data()), dst, 2 * count, limbs, spec
+            );
+            return true;
+        }
     }
     auto convert = [&](auto sample) {
         using T = decltype(sample);

@@ -21,6 +21,19 @@
    threading
    utils
 
+Arithmetic with Python complex numbers
+--------------------------------------
+
+All numeric types support ``+``, ``-``, ``*``, and ``/`` with a Python ``complex``
+on either side. Both components of the Python number are first converted
+to the APyTypes operand's format. The result is complex even when the
+imaginary part is zero.
+
+For example, if ``a`` is an :class:`~apytypes.APyFloatArray`, then ``1j / a``
+returns an :class:`~apytypes.APyCFloatArray` with the same shape, exponent
+width, mantissa width, and bias as ``a``. To use a different format for the
+complex operand, pass an :class:`~apytypes.APyCFloat` instead.
+
 Bitwise operators
 -----------------
 

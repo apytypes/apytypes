@@ -808,6 +808,34 @@ scalar_multiply(const APyFloatSpec& s, const APyFloatData& x, const APyFloatData
     return z;
 }
 
+APyFloatData
+scalar_divide(const APyFloatSpec& s, const APyFloatData& x, const APyFloatData& y)
+{
+    const exp_t max_exp = (1U << s.exp_bits) - 1;
+    const man_t one = man_t(1) << s.man_bits;
+    APyFloatData z;
+    if (x.exp && y.exp && x.exp < max_exp && y.exp < max_exp && (x.man | y.man) < one) {
+        const man_t mx = one | x.man;
+        const man_t my = one | y.man;
+        const auto exp = std::int64_t(x.exp) - y.exp + s.bias;
+        const bool sign = x.sign != y.sign;
+        if (s.man_bits < _MAN_T_SIZE_BITS / 2) {
+            using Narrow = WordMantissaDivision<false>;
+            if (Narrow::try_divide_normal(z, mx, my, exp, max_exp, sign, s)) {
+                return z;
+            }
+        } else if constexpr (has_wide_mantissa_division) {
+            using Wide = WordMantissaDivision<true>;
+            if (Wide::try_divide_normal(z, mx, my, exp, max_exp, sign, s)) {
+                return z;
+            }
+        }
+    }
+
+    FloatingPointDivider<>(s, s, s, ties_even)(x, y, z);
+    return z;
+}
+
 template <class Kernel, unsigned MaxManBits, auto Compute>
 APyFloat scalar_binary(const APyFloat& lhs, const APyFloat& rhs)
 {
@@ -867,19 +895,9 @@ APyFloat APyFloat::operator*(const APyFloat& rhs) const
 
 APyFloat APyFloat::operator/(const APyFloat& rhs) const
 {
-    const std::uint8_t res_exp_bits = std::max(exp_bits, rhs.exp_bits);
-    const std::uint8_t res_man_bits = std::max(man_bits, rhs.man_bits);
-    const exp_t res_bias = calc_bias(res_exp_bits, spec(), rhs.spec());
-    APyFloat res(res_exp_bits, res_man_bits, res_bias);
-    QuantizationMode qntz = get_float_quantization_mode();
-
-    // Perform the division
-    APyFloatData res_data;
-    auto div = FloatingPointDivider<>(spec(), rhs.spec(), res.spec(), qntz);
-    div(get_data(), rhs.get_data(), res_data);
-    res.set_data(res_data);
-
-    return res;
+    return scalar_binary<FloatingPointDivider<>, _MAN_LIMIT_BITS, scalar_divide>(
+        *this, rhs
+    );
 }
 
 /* ******************************************************************************

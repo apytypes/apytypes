@@ -26,14 +26,14 @@ def test_fp8_scalar_pairs(op):
         assert [op(x, y).to_bits() for y in values] == answers
 
 
-@pytest.mark.parametrize("m", [30, 31, 59, 60])
+@pytest.mark.parametrize("m", [30, 31, 32, 59, 60, 61])
 def test_scalar_kernel_boundaries(m):
-    # Multiplication switches after 30 fraction bits, addition after 59.
+    # Multiplication switches after 30 fraction bits, division after 31, addition after 59.
     one = 1 << m
     x = APyFloat(0, 12, one - 1, 5, m, bias=12)
     y = APyFloat(1, 13, one // 2, 5, m, bias=12)
     pair = APyFloatArray.from_bits([x.to_bits(), y.to_bits()], 5, m, bias=12)
-    for op in (operator.add, operator.sub, operator.mul):
+    for op in (operator.add, operator.sub, operator.mul, operator.truediv):
         assert op(x, y).is_identical(op(pair, pair[::-1])[0])
 
 
@@ -46,6 +46,17 @@ def test_scalar_rounding_switch():
     with APyFloatQuantizationContext(QuantizationMode.STOCH_EQUAL, seed=42):
         assert {float(x + y) for _ in range(64)} == {1.0, 1.125}
     assert (x + y).is_identical(x)
+
+
+@pytest.mark.parametrize(
+    "op", [operator.add, operator.sub, operator.mul, operator.truediv]
+)
+@pytest.mark.parametrize("z", [2 + 0j, 0.3 - 1.1j])
+def test_real_scalar_python_complex(op, z):
+    a = APyFloat.from_float(-1.25, exp_bits=5, man_bits=3, bias=12)
+    b = APyCFloat.from_complex(z, spec=a)
+    assert op(a, z).is_identical(op(a, b))
+    assert op(z, a).is_identical(op(b, a))
 
 
 def test_scalar_subclass_dispatch():
@@ -1254,12 +1265,31 @@ def test_div_special_cases(
 
 
 @pytest.mark.float_div
+@pytest.mark.parametrize("m", [3, 10, 31, 32, 52, 61])
+def test_div_normal_rounding(m):
+    one = 1 << m
+    # 1 / 1.5 normalizes before division. The rounding direction alternates
+    # with precision, and the shifted numerator occupies 64 bits at m = 31.
+    x = APyFloat(1, 12, 0, 5, m, bias=12)
+    y = APyFloat(0, 12, one // 2, 5, m, bias=12)
+    expected = APyFloat(1, 11, (4 * one + 1) // 3 - one, 5, m, bias=12)
+    assert (x / y).is_identical(expected)
+
+    # Normal inputs can still produce halfway subnormals. Round to even in
+    # both directions, including a carry into the smallest normal.
+    two = APyFloat(0, 13, 0, 5, m, bias=12)
+    for man, exp, rounded in [(1, 0, one // 2), (3, 0, one // 2 + 2), (one - 1, 1, 0)]:
+        x = APyFloat(0, 1, man, 5, m, bias=12)
+        assert (x / two).is_identical(APyFloat(0, exp, rounded, 5, m, bias=12))
+
+
+@pytest.mark.float_div
 @pytest.mark.parametrize(
     ("numerator_bits", "denominator_bits"),
-    [(32, 31), (33, 31), (61, 2), (52, 52), (61, 61)],
+    [(31, 31), (32, 31), (32, 32), (33, 31), (61, 2), (52, 52), (61, 61)],
 )
 def test_div_scaled_numerator_word_boundary(numerator_bits: int, denominator_bits: int):
-    # Exercise scaled numerators from one full word up to the 123-bit maximum.
+    # Exercise scaled numerators from one full word up to the 124-bit maximum.
     # Pick x one ulp below y so the quotient must be normalized to just below 1.
     y = APyFloat(0, 7, (1 << denominator_bits) - 1, 4, denominator_bits)
     x_man = (y.man << (numerator_bits - denominator_bits)) - 1

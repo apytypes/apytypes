@@ -4,9 +4,13 @@
 #include "apybuffer.h"
 
 #include <nanobind/nanobind.h>
+#include <nanobind/ndarray.h>
+#include <nanobind/stl/variant.h>
 
 #include <functional>
 #include <optional>
+#include <type_traits>
+#include <variant>
 
 //! Reuse storage for short-lived scalar results when nanobind supports pooling.
 template <typename Scalar>
@@ -129,6 +133,68 @@ template <typename Array> void bind_logical_reductions(nb::class_<Array>& cls)
 //! raising a `TypeError` which is the default. No implicit conversion will be attempted
 //! on the operand (`NB_NARG()`).
 #define NB_OP(...) nb::is_operator(), NB_NARG(__VA_ARGS__)
+
+template <typename Array, typename T>
+static nb::object promote_ndarray(const nb::ndarray<nb::c_contig>& src, const T& self)
+{
+    if constexpr (std::is_same_v<decltype(self.spec()), APyFixedSpec>) {
+        return nb::cast(Array::from_array(src, self.int_bits(), self.frac_bits()));
+    } else {
+        const auto [exp_bits, man_bits, bias] = self.spec();
+        return nb::cast(Array::from_array(src, exp_bits, man_bits, bias));
+    }
+}
+
+// Convert once, then let the existing scalar/array and real/complex overloads
+// handle broadcasting, result formats and the order of the operands.
+template <class Real, class Complex, class T>
+void bind_ndarray_arithmetic(nb::class_<T>& cls)
+{
+    using Result = std::conditional_t<
+        std::is_same_v<array_variant_t<T>, Complex>,
+        Complex,
+        std::variant<Real, Complex>>;
+    using Input = nb::typed<nb::handle, nb::ndarray<>>;
+    auto bind = [&](const char* name, auto op, bool reflected) {
+        cls.def(
+            name,
+            [op, reflected](nb::pointer_and_handle<T> self, Input other)
+                -> nb::typed<nb::object, Result> {
+                // A raw buffer (e.g. bytes) is not a numeric array. Accept read-only
+                // inputs and let nanobind make a contiguous copy for strided views.
+                nb::ndarray<nb::ro, nb::c_contig, nb::device::cpu> input;
+                if (!nb::try_cast(other, input) || !nb::hasattr(other, "dtype")
+                    || input.ndim() == 0) {
+                    return nb::not_implemented();
+                }
+                const auto code
+                    = static_cast<nb::dlpack::dtype_code>(input.dtype().code);
+                // Both dtypes widen exactly to a supported from_array input.
+                if (code == nb::dlpack::dtype_code::Bool
+                    || (code == nb::dlpack::dtype_code::Float
+                        && input.dtype().bits == 16)) {
+                    using Floats
+                        = nb::ndarray<const float, nb::c_contig, nb::device::cpu>;
+                    input = decltype(input)(nb::cast<Floats>(other));
+                }
+                const nb::ndarray<nb::c_contig> src(input);
+                const auto array = code == nb::dlpack::dtype_code::Complex
+                    ? promote_ndarray<Complex>(src, *self.p)
+                    : promote_ndarray<Real>(src, *self.p);
+                return reflected ? op(array, self.h) : op(self.h, array);
+            },
+            NB_OP()
+        );
+    };
+    bind("__add__", std::plus<> {}, false);
+    bind("__radd__", std::plus<> {}, true);
+    bind("__sub__", std::minus<> {}, false);
+    bind("__rsub__", std::minus<> {}, true);
+    bind("__mul__", std::multiplies<> {}, false);
+    bind("__rmul__", std::multiplies<> {}, true);
+    bind("__truediv__", std::divides<> {}, false);
+    bind("__rtruediv__", std::divides<> {}, true);
+}
 
 inline constexpr char bitwise_and_doc[]
     = "Return the bitwise AND after extending both operands to a common format.\n\n"

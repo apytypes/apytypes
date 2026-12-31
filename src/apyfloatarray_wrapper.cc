@@ -1,3 +1,4 @@
+#include "apycfloatarray.h"
 #include "apyfloatarray.h"
 #include "apyfloatarray_iterator.h"
 #include "nanobind_util.h"
@@ -5,6 +6,7 @@
 #include <nanobind/make_iterator.h>
 #include <nanobind/nanobind.h>
 #include <nanobind/operators.h>
+#include <nanobind/stl/complex.h>
 #include <nanobind/stl/optional.h>
 
 namespace nb = nanobind;
@@ -42,13 +44,39 @@ static auto L_OP(const APyFloatArray& lhs, const R_TYPE& rhs)
         return OP()(lhs, APyFloat::from_double(rhs, exp_bits, man_bits, bias));
     } else if constexpr (std::is_same_v<remove_cvref_t<R_TYPE>, APyFloat>) {
         return OP()(lhs, rhs);
-    } else if constexpr (
-        std::is_same_v<remove_cvref_t<R_TYPE>, nb::ndarray<nb::c_contig>>
-    ) {
-        return OP()(lhs, APyFloatArray::from_array(rhs, exp_bits, man_bits, bias));
     } else {
         return OP()(lhs, APyFloat::from_integer(rhs, exp_bits, man_bits, bias));
     }
+}
+
+template <typename Scalar>
+static void bind_complex_scalar_ops(nb::class_<APyFloatArray>& cls)
+{
+    using Op = APyCFloatArray (APyCFloatArray::*)(const APyCFloat&) const;
+    auto bind = [&](const char* name, Op op) {
+        cls.def(
+            name,
+            [op](const APyFloatArray& self, const Scalar& other) {
+                if constexpr (std::is_same_v<Scalar, APyCFloat>) {
+                    return (APyCFloatArray(self).*op)(other);
+                } else {
+                    const auto [exp_bits, man_bits, bias] = self.spec();
+                    const auto z
+                        = APyCFloat::from_complex(other, exp_bits, man_bits, bias);
+                    return (APyCFloatArray(self).*op)(z);
+                }
+            },
+            NB_OP()
+        );
+    };
+    bind("__add__", &APyCFloatArray::operator+);
+    bind("__radd__", &APyCFloatArray::operator+);
+    bind("__sub__", &APyCFloatArray::operator-);
+    bind("__rsub__", &APyCFloatArray::rsub);
+    bind("__mul__", &APyCFloatArray::operator*);
+    bind("__rmul__", &APyCFloatArray::operator*);
+    bind("__truediv__", &APyCFloatArray::operator/);
+    bind("__rtruediv__", &APyCFloatArray::rdiv);
 }
 
 // Create a "cheat" comparison-function signature that is used *only* in the created
@@ -237,18 +265,12 @@ void bind_float_array(nb::module_& m)
         .def("__lt__", L_OP<std::less<>, APyFloat>, CMP("__lt__", "APyFloat"))
         .def("__le__", L_OP<std::less_equal<>, APyFloat>, CMP("__le__", "APyFloat"))
         .def("__gt__", L_OP<std::greater<>, APyFloat>, CMP("__gt__", "APyFloat"))
-        .def("__ge__", L_OP<std::greater_equal<>, APyFloat>, CMP("__ge__", "APyFloat"))
+        .def("__ge__", L_OP<std::greater_equal<>, APyFloat>, CMP("__ge__", "APyFloat"));
 
-        /*
-         * Arithmetic operations with NumPy arrays
-         * The right-hand versions are not used since Numpy will convert the
-         * APyFloatArray to a Numpy array before they are invoked.
-         */
-        .def("__add__", L_OP<STD_ADD<>, nb::ndarray<nb::c_contig>>, NB_OP())
-        .def("__sub__", L_OP<STD_SUB<>, nb::ndarray<nb::c_contig>>, NB_OP())
-        .def("__mul__", L_OP<STD_MUL<>, nb::ndarray<nb::c_contig>>, NB_OP())
-        .def("__truediv__", L_OP<STD_DIV<>, nb::ndarray<nb::c_contig>>, NB_OP())
+    bind_complex_scalar_ops<APyCFloat>(cls);
+    bind_complex_scalar_ops<std::complex<double>>(cls);
 
+    cls
         /*
          * Logic operations
          */
@@ -1980,6 +2002,7 @@ void bind_float_array(nb::module_& m)
             )pbdoc"
         );
 
+    bind_ndarray_arithmetic<APyFloatArray, APyCFloatArray>(cls);
     bind_array_bitwise(cls);
     bind_logical_reductions(cls);
 

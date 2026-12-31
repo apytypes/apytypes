@@ -80,9 +80,6 @@ static auto L_OP(const APyCFloatArray& lhs, const R_TYPE& rhs)
     } else if constexpr (is_same_v<nb::int_, R_TYPE>) {
         auto rhs_cplx = APyCFloat::from_integer(rhs, exp_bits, man_bits, bias);
         return L_FUNC()(lhs, rhs_cplx);
-    } else if constexpr (is_same_v<nb::ndarray<nb::c_contig>, remove_cvref_t<R_TYPE>>) {
-        auto rhs_cplx = APyCFloatArray::from_array(rhs, exp_bits, man_bits, bias);
-        return L_FUNC()(lhs, rhs_cplx);
     } else if constexpr (is_same_v<remove_cvref_t<R_TYPE>, APyFloat>) {
         auto [exp_bits, man_bits, bias] = rhs.spec();
         auto rhs_cplx = APyCFloat(rhs.get_data(), exp_bits, man_bits, bias);
@@ -282,16 +279,6 @@ void bind_cfloat_array(nb::module_& m)
         .def("__rtruediv__", R_OP<&APyCFloatArray::rdiv, complex_t>, NB_OP())
         .def("__eq__", L_OP<STD_EQ<>, complex_t>, CMP("__eq__", "complex"))
         .def("__ne__", L_OP<STD_NE<>, complex_t>, CMP("__ne__", "complex"))
-
-        /*
-         * Arithmetic operations with NumPy arrays
-         * The right-hand versions are not used since Numpy will convert the
-         * APyCFloatArray to a Numpy array before they are invoked.
-         */
-        .def("__add__", L_OP<STD_ADD<>, nb::ndarray<nb::c_contig>>, NB_OP())
-        .def("__sub__", L_OP<STD_SUB<>, nb::ndarray<nb::c_contig>>, NB_OP())
-        .def("__mul__", L_OP<STD_MUL<>, nb::ndarray<nb::c_contig>>, NB_OP())
-        .def("__truediv__", L_OP<STD_DIV<>, nb::ndarray<nb::c_contig>>, NB_OP())
 
         .def(~nb::self, bitwise_not_doc)
 
@@ -1865,6 +1852,7 @@ void bind_cfloat_array(nb::module_& m)
 
         ;
 
+    bind_ndarray_arithmetic<APyFloatArray, APyCFloatArray>(cls);
     bind_array_bitwise(cls);
     bind_logical_reductions(cls);
 

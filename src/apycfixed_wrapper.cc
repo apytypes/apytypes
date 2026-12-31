@@ -57,8 +57,8 @@ static auto L_OP(const APyCFixed& lhs, const R_TYPE& rhs) -> decltype(OP()(lhs, 
 
 void bind_cfixed(nb::module_& m)
 {
-    bind_scalar_class<APyCFixed>(m, "APyCFixed")
-
+    auto cls = bind_scalar_class<APyCFixed>(m, "APyCFixed");
+    cls
         /*
          * Constructor: construct from a Python arbitrary long integer object
          */
@@ -683,4 +683,6 @@ void bind_cfixed(nb::module_& m)
             .. versionadded:: 0.6
             )pbdoc"
         );
+
+    bind_ndarray_arithmetic<APyFixedArray, APyCFixedArray>(cls);
 }
