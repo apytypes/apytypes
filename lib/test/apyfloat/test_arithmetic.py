@@ -1,9 +1,78 @@
 import math
+import operator
 from itertools import permutations as perm
 
 import pytest
 
-from apytypes import APyCFloat, APyFloat, APyFloatQuantizationContext, QuantizationMode
+from apytypes import (
+    APyCFloat,
+    APyFloat,
+    APyFloatArray,
+    APyFloatQuantizationContext,
+    QuantizationMode,
+)
+
+
+@pytest.mark.parametrize(
+    "op", [operator.add, operator.sub, operator.mul, operator.truediv]
+)
+def test_fp8_scalar_pairs(op):
+    # Compare against the array kernels, including signed zeros, subnormals,
+    # infinities and every NaN payload.
+    values = [APyFloat.from_bits(i, 4, 3) for i in range(256)]
+    row = APyFloatArray.from_bits(range(256), 4, 3)
+    expected = op(row.reshape((256, 1)), row).to_bits()
+    for x, answers in zip(values, expected, strict=True):
+        assert [op(x, y).to_bits() for y in values] == answers
+
+
+@pytest.mark.parametrize("m", [30, 31, 59, 60])
+def test_scalar_kernel_boundaries(m):
+    # Multiplication switches after 30 fraction bits, addition after 59.
+    one = 1 << m
+    x = APyFloat(0, 12, one - 1, 5, m, bias=12)
+    y = APyFloat(1, 13, one // 2, 5, m, bias=12)
+    pair = APyFloatArray.from_bits([x.to_bits(), y.to_bits()], 5, m, bias=12)
+    for op in (operator.add, operator.sub, operator.mul):
+        assert op(x, y).is_identical(op(pair, pair[::-1])[0])
+
+
+def test_scalar_rounding_switch():
+    x = APyFloat.from_float(1.0, 4, 3)
+    y = APyFloat.from_float(0.0625, 4, 3)
+    assert (x + y).is_identical(x)
+    with APyFloatQuantizationContext(QuantizationMode.TO_POS):
+        assert x + y == 1.125
+    with APyFloatQuantizationContext(QuantizationMode.STOCH_EQUAL, seed=42):
+        assert {float(x + y) for _ in range(64)} == {1.0, 1.125}
+    assert (x + y).is_identical(x)
+
+
+def test_scalar_subclass_dispatch():
+    class Derived(APyFloat):
+        def __radd__(self, other):
+            return "reflected"
+
+        def __add__(self, other):
+            return NotImplemented
+
+    x = APyFloat.from_float(1.0, 4, 3)
+    y = Derived(0, 7, 0, 4, 3)
+    assert x + y == "reflected"
+    with pytest.raises(TypeError):
+        _ = y + x
+    assert (x - y).is_zero
+    assert x.__add__(object()) is NotImplemented
+
+
+@pytest.mark.parametrize("sign", [-1, 1])
+@pytest.mark.parametrize("offset", [-1, 0, 1])
+def test_scalar_exact_integer_boundary(sign, offset):
+    n = sign * ((1 << 53) + offset)
+    zero = APyFloat.zero(11, 60)
+    assert int(APyFloat.from_float(n, 11, 60)) == n
+    assert int(zero + n) == n
+    assert int(n - zero) == n
 
 
 def real_is_nan(fp: APyFloat | APyCFloat) -> bool:

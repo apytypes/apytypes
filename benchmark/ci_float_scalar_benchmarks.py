@@ -52,6 +52,17 @@ def test_float_scalar_addition_short(benchmark) -> None:
     benchmark(lambda x, y: x + y, a, b)
 
 
+def test_float_scalar_addition_small_integer(benchmark) -> None:
+    a = APyFloat.from_float(1.25, 4, 7)
+    benchmark(lambda x, y: x + y, a, 1)
+
+
+def test_float_scalar_subtraction_short(benchmark) -> None:
+    a = APyFloat.from_float(1.25, 4, 7)
+    b = APyFloat.from_float(0.875, 4, 7)
+    benchmark(lambda x, y: x - y, a, b)
+
+
 def test_float_scalar_addition_long(benchmark) -> None:
     a = APyFloat.from_float(np.random.rand(1)[0] - 0.5, 16, 60)
     b = APyFloat.from_float(np.random.rand(1)[0] - 0.5, 16, 60)

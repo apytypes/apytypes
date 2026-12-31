@@ -57,6 +57,63 @@ static auto BIN_OP(const L_TYPE& lhs, const R_TYPE& rhs) -> decltype(OP()(lhs, r
     return OP()(lhs, rhs);
 }
 
+#if !defined(Py_LIMITED_API) && !defined(PYPY_VERSION) && !defined(GRAALVM_PYTHON)
+// CPython supplies the original operand order even for reflected operations.
+template <typename Op>
+static PyObject* float_binary_slot(
+    PyObject* lhs, PyObject* rhs, const char* forward, const char* reflected
+) noexcept
+{
+    try {
+        const auto cls = nb::type<APyFloat>();
+        auto* type = reinterpret_cast<PyTypeObject*>(cls.ptr());
+        const bool left = Py_TYPE(lhs) == type;
+        const bool right = Py_TYPE(rhs) == type;
+        if (left && right && nb::inst_ready(lhs) && nb::inst_ready(rhs)) {
+            const auto& x = *nb::inst_ptr<APyFloat>(lhs);
+            const auto& y = *nb::inst_ptr<APyFloat>(rhs);
+            return nb::cast(Op()(x, y)).release().ptr();
+        }
+
+        PyObject* self = left ? lhs : rhs;
+        PyObject* other = left ? rhs : lhs;
+        if ((left || right) && nb::inst_ready(self)) {
+            const auto& x = *nb::inst_ptr<APyFloat>(self);
+            if (PyLong_CheckExact(other)) {
+                const auto y = nb::borrow<nb::int_>(other);
+                return nb::cast(left ? L_OP<Op>(x, y) : R_OP<Op>(x, y)).release().ptr();
+            }
+            if (PyFloat_CheckExact(other)) {
+                const double y = PyFloat_AS_DOUBLE(other);
+                return nb::cast(left ? L_OP<Op>(x, y) : R_OP<Op>(x, y)).release().ptr();
+            }
+        }
+
+        // Keep nanobind's overload resolution and NotImplemented behavior for
+        // other types. PyNumber_* would recurse back into this slot.
+        // A subclass on the left may already have returned NotImplemented.
+        // In that case CPython is asking the exact right operand to reflect.
+        if (left || (!right && PyObject_TypeCheck(lhs, type))) {
+            return PyObject_CallMethod(cls.ptr(), forward, "OO", lhs, rhs);
+        }
+        return PyObject_CallMethod(cls.ptr(), reflected, "OO", rhs, lhs);
+    } catch (nb::python_error& error) {
+        error.restore();
+    } catch (const std::bad_alloc&) {
+        return PyErr_NoMemory();
+    } catch (const std::overflow_error& error) {
+        PyErr_SetString(PyExc_OverflowError, error.what());
+    } catch (const std::domain_error& error) {
+        PyErr_SetString(PyExc_ValueError, error.what());
+    } catch (const std::exception& error) {
+        PyErr_SetString(PyExc_RuntimeError, error.what());
+    } catch (...) {
+        PyErr_SetString(PyExc_RuntimeError, "Unknown APyFloat arithmetic error");
+    }
+    return nullptr;
+}
+#endif
+
 void bind_float(nb::module_& m)
 {
     m.def(
@@ -105,7 +162,12 @@ void bind_float(nb::module_& m)
         }
     );
 
-    nb::class_<APyFloat>(m, "APyFloat")
+#if NB_VERSION_MAJOR > 3 || (NB_VERSION_MAJOR == 3 && NB_VERSION_MINOR >= 1)
+    nb::class_<APyFloat> cls(m, "APyFloat", nb::pooled());
+#else
+    nb::class_<APyFloat> cls(m, "APyFloat");
+#endif
+    cls
         /*
          * Constructor
          */
@@ -1011,4 +1073,24 @@ void bind_float(nb::module_& m)
 
             )pbdoc"
         );
+
+#if !defined(Py_LIMITED_API) && !defined(PYPY_VERSION) && !defined(GRAALVM_PYTHON)
+    // Defining dunders installs CPython's generic slots. Replace them only after
+    // registering all overloads, leaving the methods themselves callable.
+    auto* type = reinterpret_cast<PyTypeObject*>(cls.ptr());
+    auto* number = type->tp_as_number;
+    number->nb_add = [](PyObject* x, PyObject* y) {
+        return float_binary_slot<STD_ADD<>>(x, y, "__add__", "__radd__");
+    };
+    number->nb_subtract = [](PyObject* x, PyObject* y) {
+        return float_binary_slot<STD_SUB<>>(x, y, "__sub__", "__rsub__");
+    };
+    number->nb_multiply = [](PyObject* x, PyObject* y) {
+        return float_binary_slot<STD_MUL<>>(x, y, "__mul__", "__rmul__");
+    };
+    number->nb_true_divide = [](PyObject* x, PyObject* y) {
+        return float_binary_slot<STD_DIV<>>(x, y, "__truediv__", "__rtruediv__");
+    };
+    PyType_Modified(type);
+#endif
 }
