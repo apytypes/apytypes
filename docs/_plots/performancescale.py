@@ -1,8 +1,9 @@
-# %%
+"""Plot operation throughput as a function of array size."""
+
 import timeit
 
 import matplotlib.pyplot as plt
-import numpy as np
+from plot_theme import THEMES
 
 CREATE_TWO_FIXED_VECTORS = "import numpy as np; a = APyFixedArray.from_float(np.random.rand({l}) - 0.5, int_bits=10, frac_bits=10); b = APyFixedArray.from_float(np.random.rand({l}) - 0.5, int_bits=10, frac_bits=10)"
 CREATE_TWO_LONG_FIXED_VECTORS = "import numpy as np; a = APyFixedArray.from_float(np.random.rand({l}) - 0.5, int_bits=150, frac_bits=150); b = APyFixedArray.from_float(np.random.rand({l}) - 0.5, int_bits=150, frac_bits=150)"
@@ -38,18 +39,15 @@ for name, (func, setup) in benchmarks.items():
         num, timing = timeit.Timer(stmt=func, setup=setup_tmp).autorange()
         results[name].append(num * count / timing)
 
-# %%
-
-fig, ax = plt.subplots(layout="constrained", figsize=(8, 6.5))
-
-x = np.arange(len(benchmarks))  # the label locations
-
-for name, measurement in results.items():
-    ax.plot(counts, measurement, label=name)
-ax.set_xscale("log")
-ax.set_yscale("log")
-ax.set_ylabel("Operations/s")
-ax.set_xlabel("Elements in array")
-ax.legend(loc="upper left")
-ax.grid(True)
-fig.savefig("performancescale.png")
+for theme in THEMES:
+    with theme.style():
+        fig, ax = plt.subplots(layout="constrained", figsize=(8, 6.5))
+        for name, measurement in results.items():
+            ax.plot(counts, measurement, label=name)
+        ax.set_xscale("log")
+        ax.set_yscale("log")
+        ax.set_ylabel("Operations/s")
+        ax.set_xlabel("Elements in array")
+        fig.legend(loc="outside upper center", frameon=False)
+        ax.grid(True)
+        theme.save(fig, "performancescale")

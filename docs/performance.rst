@@ -27,7 +27,7 @@ See the figure below for the effect of using arrays and the current operation sp
     This figure is generated as part of the documentation build and is continuously updated.
     The actual performance may differ depending on compiler, processor, etc.
 
-.. image:: _static/performancescale.png
+.. themed-plot:: performancescale
    :alt: Illustration of the obtained performance as a function of array size
 
 In-place shifting for fixed-point
