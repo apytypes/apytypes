@@ -1,4 +1,7 @@
-name: Build wheels and publish APyTypes to PyPi
+name: Build wheels and publish APyTypes to PyPI
+
+permissions:
+  contents: read
 
 on:
   # Save CI by only running this on release branches or tags.
@@ -9,7 +12,7 @@ on:
     tags:
       - v*
   # Also allow running this action on PRs if requested by applying the
-  # "Run cibuildwheel" label.
+  # "CI: Run cibuildwheel" label.
   pull_request:
     types:
       - opened
@@ -19,9 +22,8 @@ on:
 
 jobs:
 
-  # Wheel-building job-step using cibuildwheel
   build-wheel:
-    name: Build wheel ${{ matrix.os }} 📦
+    name: Build and test wheels on ${{ matrix.os }}
     if: >-
       (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
       (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) ||
@@ -35,8 +37,9 @@ jobs:
       )
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, macos-15-intel, macos-latest] #  windows-11-arm,
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm, macos-15-intel, macos-latest]
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -44,22 +47,38 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
           fetch-tags: true
-      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756  # v1.13.0  # Active MSVC environment on Windows virtual env
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756  # v1.13.0
+        if: runner.os == 'Windows'
         with:
-          python-version: "3.11"
+          arch: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
 
-      - name: Install cibuildwheel
-        run: python -m pip install cibuildwheel==3.1.4 setuptools_scm
+      - uses: pypa/cibuildwheel@c00fd09edf27d24e38c7ca523f71e198115bee93  # v4.4.0
 
-      - name: Build wheels
-        run: python -m cibuildwheel --output-dir wheelhouse
+      # cibuildwheel 4 dropped 3.13t. Retain the previously published Linux
+      # and macOS variants until we stop supporting this experimental ABI.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        if: runner.os != 'Windows'
+        with:
+          python-version: "3.13"
+      - name: Build and test Python 3.13t wheels
+        if: runner.os != 'Windows'
+        env:
+          CIBW_ENABLE: cpython-freethreading
+          CIBW_BUILD: cp313t-*
+        run: |
+          python -m pip install cibuildwheel==3.4.1
+          python -m cibuildwheel --output-dir wheelhouse
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: apytypes-dist-wheels-${{ matrix.os }}-${{ strategy.job-index }}
           path: ./wheelhouse/*.whl
           if-no-files-found: error
+
+  build-wasm:
+    if: >-
+      github.event.action != 'labeled' || github.event.label.name == 'CI: Run cibuildwheel'
+    uses: ./.github/workflows/release-build-wasm-wheels.yml
 
   # Source-distribution building job-step
   build-sdist:
@@ -99,6 +118,7 @@ jobs:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')  # only publish to PyPI on tag pushes
     needs:
     - build-wheel
+    - build-wasm
     - build-sdist
     runs-on: ubuntu-latest
     environment:

@@ -1,8 +1,9 @@
-name: WASM
+name: Legacy Pyodide wheels for the playground
 
 on:
   push:
     branches: [ "main" ]
+    tags: ["v*"]
   pull_request:
     branches: [ "main" ]
 
@@ -18,23 +19,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
-        name: Install Python
+      # The playground and its test harness still require the old pyodide_* tag.
+      # Test these in the matching Pyodide distributions below instead.
+      - uses: pypa/cibuildwheel@c00fd09edf27d24e38c7ca523f71e198115bee93  # v4.4.0
         with:
-          python-version: '3.11'
-
-      - name: Install Cmake
-        run: |
-          sudo apt-get install -yy cmake ninja-build
-
-      - name: Install cibuildwheel
-        run: python -m pip install cibuildwheel==3.1.4
-
-      - name: Build wheels for wasm
-        run: python -m cibuildwheel --output-dir pyodide-dist
+          output-dir: pyodide-dist
         env:
           CIBW_PLATFORM: pyodide
+          CIBW_ENABLE: pyodide-eol
+          CIBW_BUILD: cp312-pyodide_wasm32 cp313-pyodide_wasm32
+          CIBW_TEST_SKIP: "*-pyodide_wasm32"
+          USE_LEGACY_PLATFORM: "1"
           PYODIDE_BUILD_EXPORTS: whole_archive
           CIBW_XBUILD_TOOLS: cmake ninja
           CMAKE: cmake
@@ -42,7 +39,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: cibw-wheels-wasm
-          path: pyodide-dist/*.whl
+          path: pyodide-dist/*-pyodide_*_wasm32.whl
           if-no-files-found: error
 
   test_wasm:
@@ -81,7 +78,7 @@ jobs:
       - name: Run tests with Pyodide in Node.js
         run: |
           cp -r apytypes-wasm-wheels/* pyodide-dist
-          zip -r pyodide-dist/pyodide-home.zip pyproject.toml lib 1> /dev/null
+          zip -r pyodide-dist/pyodide-home.zip pyproject.toml lib/test 1> /dev/null
           python -m http.server -d pyodide-dist &
           p=$!; while ! nc -z localhost 8000; do sleep 1; done; echo "ready pid=$p"
           cp lib/test/run.mts pyodide-dist/run.mts
