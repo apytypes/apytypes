@@ -263,6 +263,7 @@
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="playground.html">APyTypes Playground</a></li>
+<li class="toctree-l1"><a class="reference internal" href="floating_dot_products.html">Floating-point dot products</a></li>
 <li class="toctree-l1"><a class="reference internal" href="performance.html">Computational performance</a></li>
 <li class="toctree-l1"><a class="reference internal" href="comparison.html">Comparison</a></li>
 <li class="toctree-l1"><a class="reference internal" href="development.html">Development</a></li>
@@ -548,7 +549,21 @@
 </li>
         <li><a href="cpp_api/apytypes_mp.html#_CPPv4I_bE23accumulate_product_rowsvP10apy_limb_tNSt6size_tEPK10apy_limb_tNSt6size_tEPK10apy_limb_tNSt6size_tE">accumulate_product_rows (C++ function)</a>
 </li>
+        <li><a href="cpp_api/apytypes_common.html#_CPPv423AccumulatorDistribution">AccumulatorDistribution (C++ enum)</a>
+</li>
+        <li><a href="cpp_api/apytypes_common.html#_CPPv4N23AccumulatorDistribution7BLOCKEDE">AccumulatorDistribution::BLOCKED (C++ enumerator)</a>
+</li>
+        <li><a href="cpp_api/apytypes_common.html#_CPPv4N23AccumulatorDistribution11INTERLEAVEDE">AccumulatorDistribution::INTERLEAVED (C++ enumerator)</a>
+</li>
+        <li><a href="cpp_api/apytypes_common.html#_CPPv420AccumulatorReduction">AccumulatorReduction (C++ enum)</a>
+</li>
+        <li><a href="cpp_api/apytypes_common.html#_CPPv4N20AccumulatorReduction10SEQUENTIALE">AccumulatorReduction::SEQUENTIAL (C++ enumerator)</a>
+</li>
+        <li><a href="cpp_api/apytypes_common.html#_CPPv4N20AccumulatorReduction4TREEE">AccumulatorReduction::TREE (C++ enumerator)</a>
+</li>
         <li><a href="cpp_api/apyfloat_util.html#_CPPv421add_wide_significands5man_t5man_tNSt7int64_tENSt7int64_tEj5exp_tbb16QuantizationModeDTcl13get_qntz_func4qntzEE">add_wide_significands (C++ function)</a>
+</li>
+        <li><a href="cpp_api/apytypes_util.html#_CPPv4I0E18aligned_fixed_spec12APyFixedSpec12APyFixedSpec12APyFixedSpec">aligned_fixed_spec (C++ function)</a>
 </li>
         <li><a href="cpp_api/apytypes_util.html#_CPPv4I0E14always_false_v">always_false_v (C++ member)</a>
 </li>
@@ -712,6 +727,8 @@
 </li>
         <li><a href="cpp_api/apycfixed.html#_CPPv4NK9APyCFixedneERK8APyFixed">APyCFixed::operator!= (C++ function)</a>, <a href="cpp_api/apycfixed.html#_CPPv4NK9APyCFixedneERK9APyCFixed">[1]</a>, <a href="cpp_api/apycfixed.html#_CPPv4NK9APyCFixedneERKN2nb4int_E">[2]</a>, <a href="cpp_api/apycfixed.html#_CPPv4NK9APyCFixedneERKNSt7complexIdEE">[3]</a>, <a href="cpp_api/apycfixed.html#_CPPv4NK9APyCFixedneEd">[4]</a>
 </li>
+        <li><a href="cpp_api/apycfixed.html#_CPPv4NK9APyCFixedanERK9APyCFixed">APyCFixed::operator&amp; (C++ function)</a>
+</li>
         <li><a href="cpp_api/apycfixed.html#_CPPv4NK9APyCFixedmlERK8APyFixed">APyCFixed::operator* (C++ function)</a>, <a href="cpp_api/apycfixed.html#_CPPv4NK9APyCFixedmlERK9APyCFixed">[1]</a>, <a href="cpp_api/apycfixed.html#_CPPv4NK9APyCFixedmlERKN2nb4int_E">[2]</a>
 </li>
         <li><a href="cpp_api/apycfixed.html#_CPPv4NK9APyCFixedplERK8APyFixed">APyCFixed::operator+ (C++ function)</a>, <a href="cpp_api/apycfixed.html#_CPPv4NK9APyCFixedplERK9APyCFixed">[1]</a>, <a href="cpp_api/apycfixed.html#_CPPv4NK9APyCFixedplERKN2nb4int_E">[2]</a>, <a href="cpp_api/apycfixed.html#_CPPv4NK9APyCFixedplEv">[3]</a>
@@ -729,6 +746,10 @@
         <li><a href="cpp_api/apycfixed.html#_CPPv4NK9APyCFixedrsEKi">APyCFixed::operator&gt;&gt; (C++ function)</a>
 </li>
         <li><a href="cpp_api/apycfixed.html#_CPPv4N9APyCFixedrSEKi">APyCFixed::operator&gt;&gt;= (C++ function)</a>
+</li>
+        <li><a href="cpp_api/apycfixed.html#_CPPv4NK9APyCFixedeoERK9APyCFixed">APyCFixed::operator^ (C++ function)</a>
+</li>
+        <li><a href="cpp_api/apycfixed.html#_CPPv4NK9APyCFixedorERK9APyCFixed">APyCFixed::operator| (C++ function)</a>
 </li>
         <li><a href="cpp_api/apycfixed.html#_CPPv4NK9APyCFixedcoEv">APyCFixed::operator~ (C++ function)</a>
 </li>
@@ -802,6 +823,8 @@
 </li>
         <li><a href="cpp_api/apycfixedarray.html#_CPPv4NK14APyCFixedArray6cumsumENSt8optionalIN2nb4int_EEE">APyCFixedArray::cumsum (C++ function)</a>
 </li>
+        <li><a href="cpp_api/apycfixedarray.html#_CPPv4N14APyCFixedArray5emptyERK14PyShapeParam_tNSt8optionalIiEENSt8optionalIiEENSt8optionalIiEE">APyCFixedArray::empty (C++ function)</a>
+</li>
         <li><a href="cpp_api/apycfixedarray.html#_CPPv4N14APyCFixedArray3eyeERKN2nb4int_ENSt8optionalIN2nb4int_EEENSt8optionalIiEENSt8optionalIiEENSt8optionalIiEE">APyCFixedArray::eye (C++ function)</a>
 </li>
         <li><a href="cpp_api/apycfixedarray.html#_CPPv4NK14APyCFixedArray9frac_bitsEv">APyCFixedArray::frac_bits (C++ function)</a>
@@ -834,6 +857,8 @@
 </li>
         <li><a href="cpp_api/apycfixedarray.html#_CPPv4I0ENK14APyCFixedArrayneE15ThirdPartyArrayIbERK1T">APyCFixedArray::operator!= (C++ function)</a>
 </li>
+        <li><a href="cpp_api/apycfixedarray.html#_CPPv4NK14APyCFixedArrayanERK14APyCFixedArray">APyCFixedArray::operator&amp; (C++ function)</a>
+</li>
         <li><a href="cpp_api/apycfixedarray.html#_CPPv4NK14APyCFixedArraymlERK13APyFixedArray">APyCFixedArray::operator* (C++ function)</a>, <a href="cpp_api/apycfixedarray.html#_CPPv4NK14APyCFixedArraymlERK14APyCFixedArray">[1]</a>, <a href="cpp_api/apycfixedarray.html#_CPPv4NK14APyCFixedArraymlERK8APyFixed">[2]</a>, <a href="cpp_api/apycfixedarray.html#_CPPv4NK14APyCFixedArraymlERK9APyCFixed">[3]</a>
 </li>
         <li><a href="cpp_api/apycfixedarray.html#_CPPv4NK14APyCFixedArrayplERK14APyCFixedArray">APyCFixedArray::operator+ (C++ function)</a>, <a href="cpp_api/apycfixedarray.html#_CPPv4NK14APyCFixedArrayplERK9APyCFixed">[1]</a>, <a href="cpp_api/apycfixedarray.html#_CPPv4NK14APyCFixedArrayplEv">[2]</a>
@@ -851,6 +876,10 @@
         <li><a href="cpp_api/apycfixedarray.html#_CPPv4NK14APyCFixedArrayrsEKi">APyCFixedArray::operator&gt;&gt; (C++ function)</a>
 </li>
         <li><a href="cpp_api/apycfixedarray.html#_CPPv4N14APyCFixedArrayrSEKi">APyCFixedArray::operator&gt;&gt;= (C++ function)</a>
+</li>
+        <li><a href="cpp_api/apycfixedarray.html#_CPPv4NK14APyCFixedArrayeoERK14APyCFixedArray">APyCFixedArray::operator^ (C++ function)</a>
+</li>
+        <li><a href="cpp_api/apycfixedarray.html#_CPPv4NK14APyCFixedArrayorERK14APyCFixedArray">APyCFixedArray::operator| (C++ function)</a>
 </li>
         <li><a href="cpp_api/apycfixedarray.html#_CPPv4NK14APyCFixedArraycoEv">APyCFixedArray::operator~ (C++ function)</a>
 </li>
@@ -992,6 +1021,8 @@
 </li>
         <li><a href="cpp_api/apyfixed.html#_CPPv4NK8APyFixedneEKd">APyFixed::operator!= (C++ function)</a>, <a href="cpp_api/apyfixed.html#_CPPv4NK8APyFixedneERK8APyFixed">[1]</a>, <a href="cpp_api/apyfixed.html#_CPPv4NK8APyFixedneERKN2nb4int_E">[2]</a>
 </li>
+        <li><a href="cpp_api/apyfixed.html#_CPPv4NK8APyFixedanERK8APyFixed">APyFixed::operator&amp; (C++ function)</a>
+</li>
         <li><a href="cpp_api/apyfixed.html#_CPPv4NK8APyFixedmlERK8APyFixed">APyFixed::operator* (C++ function)</a>, <a href="cpp_api/apyfixed.html#_CPPv4NK8APyFixedmlERKN2nb4int_E">[1]</a>
 </li>
         <li><a href="cpp_api/apyfixed.html#_CPPv4NK8APyFixedplERK8APyFixed">APyFixed::operator+ (C++ function)</a>, <a href="cpp_api/apyfixed.html#_CPPv4NK8APyFixedplERKN2nb4int_E">[1]</a>, <a href="cpp_api/apyfixed.html#_CPPv4NK8APyFixedplEv">[2]</a>
@@ -1019,6 +1050,10 @@
         <li><a href="cpp_api/apyfixed.html#_CPPv4NK8APyFixedrsEKi">APyFixed::operator&gt;&gt; (C++ function)</a>
 </li>
         <li><a href="cpp_api/apyfixed.html#_CPPv4N8APyFixedrSEKi">APyFixed::operator&gt;&gt;= (C++ function)</a>
+</li>
+        <li><a href="cpp_api/apyfixed.html#_CPPv4NK8APyFixedeoERK8APyFixed">APyFixed::operator^ (C++ function)</a>
+</li>
+        <li><a href="cpp_api/apyfixed.html#_CPPv4NK8APyFixedorERK8APyFixed">APyFixed::operator| (C++ function)</a>
 </li>
         <li><a href="cpp_api/apyfixed.html#_CPPv4NK8APyFixedcoEv">APyFixed::operator~ (C++ function)</a>
 </li>
@@ -1092,12 +1127,12 @@
 </li>
         <li><a href="cpp_api/apyfixedarray.html#_CPPv4N13APyFixedArray13APyFixedArrayERKN2nb5typedIN2nb8iterableEN2nb3anyEEENSt8optionalIiEENSt8optionalIiEENSt8optionalIiEE">APyFixedArray::APyFixedArray (C++ function)</a>, <a href="cpp_api/apyfixedarray.html#_CPPv4N13APyFixedArray13APyFixedArrayERKNSt6vectorINSt6size_tEEENSt8optionalIiEENSt8optionalIiEENSt8optionalIiEE">[1]</a>, <a href="cpp_api/apyfixedarray.html#_CPPv4N13APyFixedArray13APyFixedArrayERKNSt6vectorINSt6size_tEEEii">[2]</a>, <a href="cpp_api/apyfixedarray.html#_CPPv4N13APyFixedArray13APyFixedArrayERKNSt6vectorINSt6size_tEEEiiRR11vector_type">[3]</a>, <a href="cpp_api/apyfixedarray.html#_CPPv4N13APyFixedArray13APyFixedArrayEv">[4]</a>
 </li>
+    </ul></td>
+    <td style="width: 33%; vertical-align: top;"><ul>
         <li><a href="cpp_api/apyfixedarray.html#_CPPv4N13APyFixedArray6arangeERKN2nb6objectERKN2nb6objectERKN2nb6objectENSt8optionalIiEENSt8optionalIiEENSt8optionalIiEE">APyFixedArray::arange (C++ function)</a>
 </li>
         <li><a href="cpp_api/apyfixedarray.html#_CPPv4N13APyFixedArray10ARRAY_NAMEE">APyFixedArray::ARRAY_NAME (C++ member)</a>
 </li>
-    </ul></td>
-    <td style="width: 33%; vertical-align: top;"><ul>
         <li><a href="cpp_api/apyfixedarray.html#_CPPv4NK13APyFixedArray4bitsEv">APyFixedArray::bits (C++ function)</a>
 </li>
         <li><a href="cpp_api/apyfixedarray.html#_CPPv4NK13APyFixedArray4castENSt8optionalIiEENSt8optionalIiEENSt8optionalI16QuantizationModeEENSt8optionalI12OverflowModeEENSt8optionalIiEE">APyFixedArray::cast (C++ function)</a>
@@ -1113,6 +1148,8 @@
         <li><a href="cpp_api/apyfixedarray.html#_CPPv4NK13APyFixedArray7cumprodENSt8optionalIN2nb4int_EEE">APyFixedArray::cumprod (C++ function)</a>
 </li>
         <li><a href="cpp_api/apyfixedarray.html#_CPPv4NK13APyFixedArray6cumsumENSt8optionalIN2nb4int_EEE">APyFixedArray::cumsum (C++ function)</a>
+</li>
+        <li><a href="cpp_api/apyfixedarray.html#_CPPv4N13APyFixedArray5emptyERK14PyShapeParam_tNSt8optionalIiEENSt8optionalIiEENSt8optionalIiEE">APyFixedArray::empty (C++ function)</a>
 </li>
         <li><a href="cpp_api/apyfixedarray.html#_CPPv4N13APyFixedArray3eyeERKN2nb4int_ENSt8optionalIN2nb4int_EEENSt8optionalIiEENSt8optionalIiEENSt8optionalIiEE">APyFixedArray::eye (C++ function)</a>
 </li>
@@ -1154,6 +1191,8 @@
 </li>
         <li><a href="cpp_api/apyfixedarray.html#_CPPv4I0ENK13APyFixedArrayneE15ThirdPartyArrayIbERK1T">APyFixedArray::operator!= (C++ function)</a>
 </li>
+        <li><a href="cpp_api/apyfixedarray.html#_CPPv4NK13APyFixedArrayanERK13APyFixedArray">APyFixedArray::operator&amp; (C++ function)</a>
+</li>
         <li><a href="cpp_api/apyfixedarray.html#_CPPv4NK13APyFixedArraymlERK13APyFixedArray">APyFixedArray::operator* (C++ function)</a>, <a href="cpp_api/apyfixedarray.html#_CPPv4NK13APyFixedArraymlERK14APyCFixedArray">[1]</a>, <a href="cpp_api/apyfixedarray.html#_CPPv4NK13APyFixedArraymlERK8APyFixed">[2]</a>, <a href="cpp_api/apyfixedarray.html#_CPPv4NK13APyFixedArraymlERK9APyCFixed">[3]</a>
 </li>
         <li><a href="cpp_api/apyfixedarray.html#_CPPv4NK13APyFixedArrayplERK13APyFixedArray">APyFixedArray::operator+ (C++ function)</a>, <a href="cpp_api/apyfixedarray.html#_CPPv4NK13APyFixedArrayplERK14APyCFixedArray">[1]</a>, <a href="cpp_api/apyfixedarray.html#_CPPv4NK13APyFixedArrayplERK8APyFixed">[2]</a>, <a href="cpp_api/apyfixedarray.html#_CPPv4NK13APyFixedArrayplERK9APyCFixed">[3]</a>, <a href="cpp_api/apyfixedarray.html#_CPPv4NK13APyFixedArrayplEv">[4]</a>
@@ -1179,6 +1218,10 @@
         <li><a href="cpp_api/apyfixedarray.html#_CPPv4NK13APyFixedArrayrsEKi">APyFixedArray::operator&gt;&gt; (C++ function)</a>
 </li>
         <li><a href="cpp_api/apyfixedarray.html#_CPPv4N13APyFixedArrayrSEKi">APyFixedArray::operator&gt;&gt;= (C++ function)</a>
+</li>
+        <li><a href="cpp_api/apyfixedarray.html#_CPPv4NK13APyFixedArrayeoERK13APyFixedArray">APyFixedArray::operator^ (C++ function)</a>
+</li>
+        <li><a href="cpp_api/apyfixedarray.html#_CPPv4NK13APyFixedArrayorERK13APyFixedArray">APyFixedArray::operator| (C++ function)</a>
 </li>
         <li><a href="cpp_api/apyfixedarray.html#_CPPv4NK13APyFixedArraycoEv">APyFixedArray::operator~ (C++ function)</a>
 </li>
@@ -1438,7 +1481,13 @@
 </li>
         <li><a href="cpp_api/apytypes_common.html#_CPPv425APyFloatAccumulatorOption">APyFloatAccumulatorOption (C++ struct)</a>
 </li>
+        <li><a href="cpp_api/apytypes_common.html#_CPPv4N25APyFloatAccumulatorOption12accumulatorsE">APyFloatAccumulatorOption::accumulators (C++ member)</a>
+</li>
         <li><a href="cpp_api/apytypes_common.html#_CPPv4N25APyFloatAccumulatorOption4biasE">APyFloatAccumulatorOption::bias (C++ member)</a>
+</li>
+        <li><a href="cpp_api/apytypes_common.html#_CPPv4N25APyFloatAccumulatorOption12distributionE">APyFloatAccumulatorOption::distribution (C++ member)</a>
+</li>
+        <li><a href="cpp_api/apytypes_common.html#_CPPv4N25APyFloatAccumulatorOption8dot_sizeE">APyFloatAccumulatorOption::dot_size (C++ member)</a>
 </li>
         <li><a href="cpp_api/apytypes_common.html#_CPPv4N25APyFloatAccumulatorOption8exp_bitsE">APyFloatAccumulatorOption::exp_bits (C++ member)</a>
 </li>
@@ -1447,6 +1496,8 @@
         <li><a href="cpp_api/apytypes_common.html#_CPPv4N25APyFloatAccumulatorOption8man_bitsE">APyFloatAccumulatorOption::man_bits (C++ member)</a>
 </li>
         <li><a href="cpp_api/apytypes_common.html#_CPPv4N25APyFloatAccumulatorOption12quantizationE">APyFloatAccumulatorOption::quantization (C++ member)</a>
+</li>
+        <li><a href="cpp_api/apytypes_common.html#_CPPv4N25APyFloatAccumulatorOption9reductionE">APyFloatAccumulatorOption::reduction (C++ member)</a>
 </li>
         <li><a href="cpp_api/apytypes_common.html#_CPPv4N25APyFloatAccumulatorOption10rng_engineE">APyFloatAccumulatorOption::rng_engine (C++ member)</a>
 </li>
@@ -1518,6 +1569,8 @@
 </li>
         <li><a href="cpp_api/apyfloatarray.html#_CPPv4NK13APyFloatArray6cumsumENSt8optionalIN2nb4int_EEE">APyFloatArray::cumsum (C++ function)</a>
 </li>
+        <li><a href="cpp_api/apyfloatarray.html#_CPPv4N13APyFloatArray5emptyERK14PyShapeParam_tNSt7uint8_tENSt7uint8_tENSt8optionalI5exp_tEE">APyFloatArray::empty (C++ function)</a>
+</li>
         <li><a href="cpp_api/apyfloatarray.html#_CPPv4N13APyFloatArray8exp_bitsE">APyFloatArray::exp_bits (C++ member)</a>
 </li>
         <li><a href="cpp_api/apyfloatarray.html#_CPPv4N13APyFloatArray3eyeERKN2nb4int_ENSt7uint8_tENSt7uint8_tENSt8optionalIN2nb4int_EEENSt8optionalI5exp_tEE">APyFloatArray::eye (C++ function)</a>
@@ -1574,6 +1627,8 @@
 </li>
         <li><a href="cpp_api/apyfloatarray.html#_CPPv4I0ENK13APyFloatArrayneE15ThirdPartyArrayIbERK1T">APyFloatArray::operator!= (C++ function)</a>
 </li>
+        <li><a href="cpp_api/apyfloatarray.html#_CPPv4NK13APyFloatArrayanERK13APyFloatArray">APyFloatArray::operator&amp; (C++ function)</a>
+</li>
         <li><a href="cpp_api/apyfloatarray.html#_CPPv4NK13APyFloatArraymlERK13APyFloatArray">APyFloatArray::operator* (C++ function)</a>, <a href="cpp_api/apyfloatarray.html#_CPPv4NK13APyFloatArraymlERK8APyFloat">[1]</a>
 </li>
         <li><a href="cpp_api/apyfloatarray.html#_CPPv4NK13APyFloatArrayplERK13APyFloatArray">APyFloatArray::operator+ (C++ function)</a>, <a href="cpp_api/apyfloatarray.html#_CPPv4NK13APyFloatArrayplERK8APyFloat">[1]</a>, <a href="cpp_api/apyfloatarray.html#_CPPv4NK13APyFloatArrayplEv">[2]</a>
@@ -1591,6 +1646,10 @@
         <li><a href="cpp_api/apyfloatarray.html#_CPPv4I0ENK13APyFloatArraygtE15ThirdPartyArrayIbERK1T">APyFloatArray::operator&gt; (C++ function)</a>
 </li>
         <li><a href="cpp_api/apyfloatarray.html#_CPPv4I0ENK13APyFloatArraygeE15ThirdPartyArrayIbERK1T">APyFloatArray::operator&gt;= (C++ function)</a>
+</li>
+        <li><a href="cpp_api/apyfloatarray.html#_CPPv4NK13APyFloatArrayeoERK13APyFloatArray">APyFloatArray::operator^ (C++ function)</a>
+</li>
+        <li><a href="cpp_api/apyfloatarray.html#_CPPv4NK13APyFloatArrayorERK13APyFloatArray">APyFloatArray::operator| (C++ function)</a>
 </li>
         <li><a href="cpp_api/apyfloatarray.html#_CPPv4NK13APyFloatArraycoEv">APyFloatArray::operator~ (C++ function)</a>
 </li>
@@ -1800,6 +1859,8 @@
 </li>
         <li><a href="cpp_api/apytypes_util.html#_CPPv416checked_size_mulNSt6size_tENSt6size_tE">checked_size_mul (C++ function)</a>
 </li>
+        <li><a href="cpp_api/apyfixed_util.html#_CPPv4I0E19combine_fixed_limbsvP10apy_limb_tPK10apy_limb_tNSt6size_tE">combine_fixed_limbs (C++ function)</a>
+</li>
         <li><a href="cpp_api/apycfixed_util.html#_CPPv4I0000E28complex_fixed_point_divisionv26RANDOM_ACCESS_ITERATOR_IN126RANDOM_ACCESS_ITERATOR_IN226RANDOM_ACCESS_ITERATOR_OUTNSt6size_tENSt6size_tENSt6size_tENSt6size_tENSt6size_tE28RANDOM_ACCESS_ITERATOR_INOUT28RANDOM_ACCESS_ITERATOR_INOUT28RANDOM_ACCESS_ITERATOR_INOUT28RANDOM_ACCESS_ITERATOR_INOUTPK26PreparedComplexDenominator">complex_fixed_point_division (C++ function)</a>
 </li>
         <li><a href="cpp_api/apycfixed_util.html#_CPPv427complex_fixed_point_productPK10apy_limb_tPK10apy_limb_tP10apy_limb_tNSt6size_tENSt6size_tENSt6size_tE">complex_fixed_point_product (C++ function)</a>
@@ -1852,10 +1913,10 @@
 </li>
         <li><a href="cpp_api/apycfixed_util.html#_CPPv4N19ComplexInnerProduct3CItE">ComplexInnerProduct::CIt (C++ type)</a>
 </li>
-        <li><a href="cpp_api/apycfixed_util.html#_CPPv4N19ComplexInnerProduct19ComplexInnerProductERK12APyFixedSpecRK12APyFixedSpecRK12APyFixedSpecKNSt8optionalI25APyFixedAccumulatorOptionEE">ComplexInnerProduct::ComplexInnerProduct (C++ function)</a>
-</li>
     </ul></td>
     <td style="width: 33%; vertical-align: top;"><ul>
+        <li><a href="cpp_api/apycfixed_util.html#_CPPv4N19ComplexInnerProduct19ComplexInnerProductERK12APyFixedSpecRK12APyFixedSpecRK12APyFixedSpecKNSt8optionalI25APyFixedAccumulatorOptionEE">ComplexInnerProduct::ComplexInnerProduct (C++ function)</a>
+</li>
         <li><a href="cpp_api/apycfixed_util.html#_CPPv4N19ComplexInnerProduct9dst_limbsE">ComplexInnerProduct::dst_limbs (C++ member)</a>
 </li>
         <li><a href="cpp_api/apycfixed_util.html#_CPPv4N19ComplexInnerProduct1fE">ComplexInnerProduct::f (C++ member)</a>
@@ -1996,12 +2057,20 @@
 </li>
         <li><a href="cpp_api/apyfloat_util.html#_CPPv411do_infinity16QuantizationModeb">do_infinity (C++ function)</a>
 </li>
+        <li><a href="cpp_api/apytypes_common.html#_CPPv414DotProductMode">DotProductMode (C++ enum)</a>
+</li>
+        <li><a href="cpp_api/apytypes_common.html#_CPPv4N14DotProductMode4FULLE">DotProductMode::FULL (C++ enumerator)</a>
+</li>
+        <li><a href="cpp_api/apytypes_common.html#_CPPv4N14DotProductMode8SEPARATEE">DotProductMode::SEPARATE (C++ enumerator)</a>
+</li>
+        <li><a href="cpp_api/apytypes_common.html#_CPPv47DotSize">DotSize (C++ type)</a>
+</li>
+    </ul></td>
+    <td style="width: 33%; vertical-align: top;"><ul>
         <li><a href="cpp_api/apytypes_util.html#_CPPv413double_dabbleNSt6vectorI10apy_limb_tEE">double_dabble (C++ function)</a>
 </li>
         <li><a href="cpp_api/apytypes_util.html#_CPPv416DoubleDabbleList">DoubleDabbleList (C++ struct)</a>
 </li>
-    </ul></td>
-    <td style="width: 33%; vertical-align: top;"><ul>
         <li><a href="cpp_api/apytypes_util.html#_CPPv4N16DoubleDabbleList12_NIBBLE_MASKE">DoubleDabbleList::_NIBBLE_MASK (C++ member)</a>
 </li>
         <li><a href="cpp_api/apytypes_util.html#_CPPv4N16DoubleDabbleList4dataE">DoubleDabbleList::data (C++ member)</a>
@@ -2022,6 +2091,18 @@
   <h2>E</h2>
   <table style="width: 100%" class="indextable genindextable"><tr>
     <td style="width: 33%; vertical-align: top;"><ul>
+        <li><a href="api/apycfixedarray.html#apytypes.APyCFixedArray.empty">empty() (apytypes.APyCFixedArray method)</a>
+
+        <ul>
+          <li><a href="api/apycfloatarray.html#apytypes.APyCFloatArray.empty">(apytypes.APyCFloatArray method)</a>
+</li>
+          <li><a href="api/apyfixedarray.html#apytypes.APyFixedArray.empty">(apytypes.APyFixedArray method)</a>
+</li>
+          <li><a href="api/apyfloatarray.html#apytypes.APyFloatArray.empty">(apytypes.APyFloatArray method)</a>
+</li>
+          <li><a href="api/arrayfunctions.html#apytypes.empty">(in module apytypes)</a>
+</li>
+        </ul></li>
         <li><a href="api/quantizationoverflow.html#apytypes.OverflowMode.ERROR">ERROR (apytypes.OverflowMode attribute)</a>
 </li>
         <li><a href="api/apyfloat.html#apytypes.APyFloat.exp">exp (apytypes.APyFloat property)</a>
@@ -2036,10 +2117,10 @@
           <li><a href="api/apyfloatarray.html#apytypes.APyFloatArray.exp_bits">(apytypes.APyFloatArray property)</a>
 </li>
         </ul></li>
-        <li><a href="cpp_api/ieee754.html#_CPPv413exp_of_doubled">exp_of_double (C++ function)</a>
-</li>
     </ul></td>
     <td style="width: 33%; vertical-align: top;"><ul>
+        <li><a href="cpp_api/ieee754.html#_CPPv413exp_of_doubled">exp_of_double (C++ function)</a>
+</li>
         <li><a href="api/arrayfunctions.html#apytypes.expand_dims">expand_dims() (in module apytypes)</a>
 </li>
         <li><a href="api/arrayfunctions.html#apytypes.export_csv">export_csv() (in module apytypes)</a>
@@ -2170,6 +2251,10 @@
           <li><a href="api/arrayfunctions.html#apytypes.flatten">(in module apytypes)</a>
 </li>
         </ul></li>
+        <li><a href="cpp_api/apyfloat_util.html#_CPPv4I_Da0E26floating_point_array_logic5ArrayRK5ArrayRK5ArrayNSt11string_viewE">floating_point_array_logic (C++ function)</a>
+</li>
+        <li><a href="cpp_api/apyfloat_util.html#_CPPv4I0E24floating_point_array_not5ArrayRK5Array">floating_point_array_not (C++ function)</a>
+</li>
         <li><a href="cpp_api/apyfloat_util.html#_CPPv4I0E19floating_point_cast12APyFloatDataRK12APyFloatDataRK12APyFloatSpecRK12APyFloatSpec16QuantizationMode19QNTZ_FUNC_SIGNATURE">floating_point_cast (C++ function)</a>
 </li>
         <li><a href="cpp_api/apyfloat_util.html#_CPPv428floating_point_cast_no_quantRK12APyFloatDataRK12APyFloatSpecRK12APyFloatSpec">floating_point_cast_no_quant (C++ function)</a>
@@ -2212,29 +2297,89 @@
 </li>
         <li><a href="cpp_api/apyfloat_util.html#_CPPv4N20FloatingPointDivider11RES_MAX_EXPE">FloatingPointDivider::RES_MAX_EXP (C++ member)</a>
 </li>
-    </ul></td>
-    <td style="width: 33%; vertical-align: top;"><ul>
         <li><a href="cpp_api/apyfloat_util.html#_CPPv4N20FloatingPointDivider9src1_specE">FloatingPointDivider::src1_spec (C++ member)</a>
 </li>
         <li><a href="cpp_api/apyfloat_util.html#_CPPv4N20FloatingPointDivider9src2_specE">FloatingPointDivider::src2_spec (C++ member)</a>
 </li>
+        <li><a href="cpp_api/apyfloat_util.html#_CPPv4I0_NSt6size_tEE24FloatingPointDotSchedule">FloatingPointDotSchedule (C++ class)</a>
+</li>
+        <li><a href="cpp_api/apyfloat_util.html#_CPPv4N24FloatingPointDotSchedule12accumulatorsE">FloatingPointDotSchedule::accumulators (C++ member)</a>
+</li>
+        <li><a href="cpp_api/apyfloat_util.html#_CPPv4N24FloatingPointDotSchedule11add_generalE">FloatingPointDotSchedule::add_general (C++ member)</a>
+</li>
+        <li><a href="cpp_api/apyfloat_util.html#_CPPv4N24FloatingPointDotSchedule11add_same_wlE">FloatingPointDotSchedule::add_same_wl (C++ member)</a>
+</li>
+        <li><a href="cpp_api/apyfloat_util.html#_CPPv4I_bENK24FloatingPointDotSchedule6add_toEvP12APyFloatDataPK12APyFloatData">FloatingPointDotSchedule::add_to (C++ function)</a>
+</li>
+        <li><a href="cpp_api/apyfloat_util.html#_CPPv4N24FloatingPointDotSchedule9configureERK12APyFloatSpecRK12APyFloatSpecRK12APyFloatSpec16QuantizationModeRKNSt8optionalI25APyFloatAccumulatorOptionEEbb">FloatingPointDotSchedule::configure (C++ function)</a>
+</li>
+        <li><a href="cpp_api/apyfloat_util.html#_CPPv4N24FloatingPointDotSchedule1fE">FloatingPointDotSchedule::f (C++ member)</a>
+</li>
+        <li><a href="cpp_api/apyfloat_util.html#_CPPv4NK24FloatingPointDotSchedule6kernelEv">FloatingPointDotSchedule::kernel (C++ function)</a>
+</li>
+        <li><a href="cpp_api/apyfloat_util.html#_CPPv4N24FloatingPointDotSchedule3lhsE">FloatingPointDotSchedule::lhs (C++ member)</a>
+</li>
+        <li><a href="cpp_api/apyfloat_util.html#_CPPv4N24FloatingPointDotSchedule11mul_generalE">FloatingPointDotSchedule::mul_general (C++ member)</a>
+</li>
+        <li><a href="cpp_api/apyfloat_util.html#_CPPv4N24FloatingPointDotSchedule9mul_shortE">FloatingPointDotSchedule::mul_short (C++ member)</a>
+</li>
+        <li><a href="cpp_api/apyfloat_util.html#_CPPv4NK24FloatingPointDotScheduleclEPK12APyFloatDataPK12APyFloatDataP12APyFloatDataNSt6size_tENSt6size_tENSt6size_tE">FloatingPointDotSchedule::operator() (C++ function)</a>
+</li>
+    </ul></td>
+    <td style="width: 33%; vertical-align: top;"><ul>
+        <li><a href="cpp_api/apyfloat_util.html#_CPPv4N24FloatingPointDotSchedule12quantizationE">FloatingPointDotSchedule::quantization (C++ member)</a>
+</li>
+        <li><a href="cpp_api/apyfloat_util.html#_CPPv4N24FloatingPointDotSchedule6reduceE">FloatingPointDotSchedule::reduce (C++ member)</a>
+</li>
+        <li><a href="cpp_api/apyfloat_util.html#_CPPv4I_b_bENK24FloatingPointDotSchedule11reduce_sumsEvNSt6size_tE">FloatingPointDotSchedule::reduce_sums (C++ function)</a>
+</li>
+        <li><a href="cpp_api/apyfloat_util.html#_CPPv4NK24FloatingPointDotSchedule24requires_row_major_orderEv">FloatingPointDotSchedule::requires_row_major_order (C++ function)</a>
+</li>
+        <li><a href="cpp_api/apyfloat_util.html#_CPPv4N24FloatingPointDotSchedule6resultE">FloatingPointDotSchedule::result (C++ member)</a>
+</li>
+        <li><a href="cpp_api/apyfloat_util.html#_CPPv4N24FloatingPointDotSchedule3rhsE">FloatingPointDotSchedule::rhs (C++ member)</a>
+</li>
+        <li><a href="cpp_api/apyfloat_util.html#_CPPv4I_6Update_b_bENK24FloatingPointDotSchedule9scheduledEvPK12APyFloatDataPK12APyFloatDataP12APyFloatDataNSt6size_tENSt6size_tENSt6size_tE">FloatingPointDotSchedule::scheduled (C++ function)</a>
+</li>
+        <li><a href="cpp_api/apyfloat_util.html#_CPPv4I_6UpdateEN24FloatingPointDotSchedule15select_scheduleEvRK25APyFloatAccumulatorOptionb">FloatingPointDotSchedule::select_schedule (C++ function)</a>
+</li>
+        <li><a href="cpp_api/apyfloat_util.html#_CPPv4N24FloatingPointDotSchedule6serialE">FloatingPointDotSchedule::serial (C++ member)</a>
+</li>
+        <li><a href="cpp_api/apyfloat_util.html#_CPPv4N24FloatingPointDotSchedule4sumsE">FloatingPointDotSchedule::sums (C++ member)</a>
+</li>
+        <li><a href="cpp_api/apyfloat_util.html#_CPPv4N24FloatingPointDotSchedule6UpdateE">FloatingPointDotSchedule::Update (C++ enum)</a>
+</li>
+        <li><a href="cpp_api/apyfloat_util.html#_CPPv4N24FloatingPointDotSchedule6Update5FUSEDE">FloatingPointDotSchedule::Update::FUSED (C++ enumerator)</a>
+</li>
+        <li><a href="cpp_api/apyfloat_util.html#_CPPv4N24FloatingPointDotSchedule6Update7GENERALE">FloatingPointDotSchedule::Update::GENERAL (C++ enumerator)</a>
+</li>
+        <li><a href="cpp_api/apyfloat_util.html#_CPPv4N24FloatingPointDotSchedule6Update5SHORTE">FloatingPointDotSchedule::Update::SHORT (C++ enumerator)</a>
+</li>
+        <li><a href="cpp_api/apyfloat_util.html#_CPPv4N24FloatingPointDotSchedule5widthE">FloatingPointDotSchedule::width (C++ member)</a>
+</li>
         <li><a href="cpp_api/apyfloat_util.html#_CPPv425FloatingPointInnerProduct">FloatingPointInnerProduct (C++ class)</a>
 </li>
-        <li><a href="cpp_api/apyfloat_util.html#_CPPv4N25FloatingPointInnerProduct11add_generalE">FloatingPointInnerProduct::add_general (C++ member)</a>
+        <li><a href="cpp_api/apyfloat_util.html#_CPPv4N25FloatingPointInnerProduct25FloatingPointInnerProductERK12APyFloatSpecRK12APyFloatSpecRK12APyFloatSpecRK16QuantizationModeRKNSt8optionalI25APyFloatAccumulatorOptionEE">FloatingPointInnerProduct::FloatingPointInnerProduct (C++ function)</a>
 </li>
-        <li><a href="cpp_api/apyfloat_util.html#_CPPv4N25FloatingPointInnerProduct11add_same_wlE">FloatingPointInnerProduct::add_same_wl (C++ member)</a>
-</li>
-        <li><a href="cpp_api/apyfloat_util.html#_CPPv4N25FloatingPointInnerProduct1fE">FloatingPointInnerProduct::f (C++ member)</a>
-</li>
-        <li><a href="cpp_api/apyfloat_util.html#_CPPv4N25FloatingPointInnerProduct25FloatingPointInnerProductERK12APyFloatSpecRK12APyFloatSpecRK12APyFloatSpecRK16QuantizationMode">FloatingPointInnerProduct::FloatingPointInnerProduct (C++ function)</a>
+        <li><a href="cpp_api/apyfloat_util.html#_CPPv4NK25FloatingPointInnerProduct12fused_updateEPK12APyFloatDataPK12APyFloatDataNSt6size_tEP12APyFloatData">FloatingPointInnerProduct::fused_update (C++ function)</a>
 </li>
         <li><a href="cpp_api/apyfloat_util.html#_CPPv4I_b_b_16QuantizationModeENK25FloatingPointInnerProduct13inner_productEvPK12APyFloatDataPK12APyFloatDataP12APyFloatDataNSt6size_tENSt6size_tENSt6size_tE">FloatingPointInnerProduct::inner_product (C++ function)</a>
 </li>
-        <li><a href="cpp_api/apyfloat_util.html#_CPPv4N25FloatingPointInnerProduct11mul_generalE">FloatingPointInnerProduct::mul_general (C++ member)</a>
+        <li><a href="cpp_api/apyfloat_util.html#_CPPv4I_b_bENK25FloatingPointInnerProduct16separate_productEvPK12APyFloatDataPK12APyFloatDataP12APyFloatData">FloatingPointInnerProduct::separate_product (C++ function)</a>
 </li>
-        <li><a href="cpp_api/apyfloat_util.html#_CPPv4N25FloatingPointInnerProduct9mul_shortE">FloatingPointInnerProduct::mul_short (C++ member)</a>
+        <li><a href="cpp_api/apyfloat_util.html#_CPPv4I_DaE18FloatingPointLogic">FloatingPointLogic (C++ struct)</a>
 </li>
-        <li><a href="cpp_api/apyfloat_util.html#_CPPv4NK25FloatingPointInnerProductclEPK12APyFloatDataPK12APyFloatDataP12APyFloatDataNSt6size_tENSt6size_tENSt6size_tE">FloatingPointInnerProduct::operator() (C++ function)</a>
+        <li><a href="cpp_api/apyfloat_util.html#_CPPv4NK18FloatingPointLogic6extendE12APyFloatDataRK12APyFloatSpec">FloatingPointLogic::extend (C++ function)</a>
+</li>
+        <li><a href="cpp_api/apyfloat_util.html#_CPPv4N18FloatingPointLogic18FloatingPointLogicE12APyFloatSpec12APyFloatSpec">FloatingPointLogic::FloatingPointLogic (C++ function)</a>
+</li>
+        <li><a href="cpp_api/apyfloat_util.html#_CPPv4N18FloatingPointLogic3lhsE">FloatingPointLogic::lhs (C++ member)</a>
+</li>
+        <li><a href="cpp_api/apyfloat_util.html#_CPPv4NK18FloatingPointLogicclE12APyFloatData12APyFloatData">FloatingPointLogic::operator() (C++ function)</a>
+</li>
+        <li><a href="cpp_api/apyfloat_util.html#_CPPv4N18FloatingPointLogic6resultE">FloatingPointLogic::result (C++ member)</a>
+</li>
+        <li><a href="cpp_api/apyfloat_util.html#_CPPv4N18FloatingPointLogic3rhsE">FloatingPointLogic::rhs (C++ member)</a>
 </li>
         <li><a href="cpp_api/apyfloat_util.html#_CPPv4I_NSt6size_tE_NSt6size_tE_NSt6size_tEE23FloatingPointMultiplier">FloatingPointMultiplier (C++ class)</a>
 </li>
@@ -2734,6 +2879,8 @@
 </li>
     </ul></td>
     <td style="width: 33%; vertical-align: top;"><ul>
+        <li><a href="cpp_api/array_utils.html#_CPPv4I0E16matmul_row_majorvRK12InnerProductPK12APyFloatDataPK12APyFloatDataP12APyFloatDataNSt6size_tENSt6size_tENSt6size_tENSt6size_tE">matmul_row_major (C++ function)</a>
+</li>
         <li><a href="api/apyfixedarray.html#apytypes.APyFixedArray.max">max() (apytypes.APyFixedArray method)</a>
 
         <ul>

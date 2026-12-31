@@ -187,7 +187,7 @@
           <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
         </button>
       </div>
-      <label class="toc-overlay-icon toc-header-icon no-toc" for="__toc">
+      <label class="toc-overlay-icon toc-header-icon" for="__toc">
         <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
       </label>
     </div>
@@ -265,6 +265,7 @@
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="../playground.html">APyTypes Playground</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../floating_dot_products.html">Floating-point dot products</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../performance.html">Computational performance</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../comparison.html">Comparison</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../development.html">Development</a></li>
@@ -304,7 +305,7 @@
               <svg class="theme-icon-when-light"><use href="#svg-sun"></use></svg>
             </button>
           </div>
-          <label class="toc-overlay-icon toc-content-icon no-toc" for="__toc">
+          <label class="toc-overlay-icon toc-content-icon" for="__toc">
             <span class="icon"><svg><use href="#svg-toc"></use></svg></span>
           </label>
         </div>
@@ -331,6 +332,21 @@
 <li class="toctree-l1"><a class="reference internal" href="utils.html">Utility functions</a></li>
 </ul>
 </div>
+<section id="bitwise-operators">
+<h2>Bitwise operators<a class="headerlink" href="#bitwise-operators" title="Link to this heading">¶</a></h2>
+<p>All numeric types support AND (<code class="docutils literal notranslate"><span class="pre">&amp;</span></code>), OR (<code class="docutils literal notranslate"><span class="pre">|</span></code>), XOR (<code class="docutils literal notranslate"><span class="pre">^</span></code>), and NOT (<code class="docutils literal notranslate"><span class="pre">~</span></code>).
+Use operands of the same numeric type, either scalars or arrays. Arrays
+broadcast element-wise, and complex operands combine real and imaginary parts
+separately. NOT preserves the operand’s format.</p>
+<p>Fixed-point operands align at the binary point. The result uses the larger
+integer-bit count and the larger fractional-bit count, with no extra carry bit.
+Missing high bits repeat the sign bit and missing low bits are zero. For
+example, <code class="docutils literal notranslate"><span class="pre">11.01</span></code> and <code class="docutils literal notranslate"><span class="pre">010.1</span></code> extend to <code class="docutils literal notranslate"><span class="pre">111.01</span></code> and <code class="docutils literal notranslate"><span class="pre">010.10</span></code>, so their
+bitwise AND is <code class="docutils literal notranslate"><span class="pre">010.00</span></code>.</p>
+<p>Floating-point operands use the larger exponent and mantissa widths and the
+same bias calculation as addition. The operator then combines the sign,
+exponent, and mantissa bits independently.</p>
+</section>
 </section>
 
         </article>
@@ -383,8 +399,27 @@
         
       </footer>
     </div>
-    <aside class="toc-drawer no-toc">
+    <aside class="toc-drawer">
       
+      
+      <div class="toc-sticky toc-scroll">
+        <div class="toc-title-container">
+          <span class="toc-title">
+            On this page
+          </span>
+        </div>
+        <div class="toc-tree-container">
+          <div class="toc-tree">
+            <ul>
+<li><a class="reference internal" href="#"><code class="docutils literal notranslate"><span class="pre">apytypes</span></code> Python package</a><ul>
+<li><a class="reference internal" href="#bitwise-operators">Bitwise operators</a></li>
+</ul>
+</li>
+</ul>
+
+          </div>
+        </div>
+      </div>
       
       
     </aside>

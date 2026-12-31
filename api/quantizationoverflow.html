@@ -265,6 +265,7 @@
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="../playground.html">APyTypes Playground</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../floating_dot_products.html">Floating-point dot products</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../performance.html">Computational performance</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../comparison.html">Comparison</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../development.html">Development</a></li>
@@ -313,15 +314,23 @@
 <h1>Quantization and overflow handling<a class="headerlink" href="#quantization-and-overflow-handling" title="Link to this heading">¶</a></h1>
 <section id="quantization-modes">
 <h2>Quantization modes<a class="headerlink" href="#quantization-modes" title="Link to this heading">¶</a></h2>
+<p>Compare the same modes for <a class="reference internal" href="#fixed-quantization"><span class="std std-ref">fixed-point quantization</span></a>
+and <a class="reference internal" href="#float-quantization"><span class="std std-ref">floating-point quantization</span></a>.</p>
+<section id="fixed-point">
+<span id="fixed-quantization"></span><h3>Fixed-point<a class="headerlink" href="#fixed-point" title="Link to this heading">¶</a></h3>
 <p>The following figure illustrates the effect of the different quantization modes
 on quantizing a fixed-point number with three fractional bits to none.
-The dots corresponds to different values, where the red dots correspond to
-numbers that were initially an integer and yellow dots to numbers that are
-exactly between two integers (ties). Below each plot is an error distribution
-histogram, where the red line indicates the bias (average error) of the quantization. Note that
-the bias will converge towards zero the more bits are quantized away (except for
-<code class="xref py py-attr docutils literal notranslate"><span class="pre">QuantizationMode.TRN</span></code>, which will converge towards a half).</p>
-<img alt="Illustration of the different quantization modes." src="../_images/quantization.png" />
+Red dots mark integers, yellow dots mark midpoints between integers (ties),
+and blue dots mark the remaining inputs. Each histogram shows the signed error
+<span class="math notranslate nohighlight">\(x - Q(x)\)</span>, with a red line marking its mean. For uniformly spaced
+inputs like these, the mean error approaches half a unit for
+<a class="reference internal" href="#apytypes.QuantizationMode.TRN" title="apytypes.QuantizationMode.TRN"><code class="xref py py-attr docutils literal notranslate"><span class="pre">TRN</span></code></a> and minus half a unit for
+<a class="reference internal" href="#apytypes.QuantizationMode.TRN_INF" title="apytypes.QuantizationMode.TRN_INF"><code class="xref py py-attr docutils literal notranslate"><span class="pre">TRN_INF</span></code></a> as more fractional bits are discarded.</p>
+<p>For <a class="reference internal" href="#stochastic-rounding"><span class="std std-ref">Stochastic rounding</span></a>, each non-integer input has two possible
+outputs. The area of each dot is proportional to its probability. The
+histograms weight both outcomes by their probabilities rather than showing
+a single random trial.</p>
+<img alt="Fixed-point quantization and error distributions for all 15 modes." src="../_images/quantization.png" />
 <dl class="py class">
 <dt class="sig sig-object py" id="apytypes.QuantizationMode">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">apytypes.</span></span><span class="sig-name descname"><span class="pre">QuantizationMode</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">values</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#apytypes.QuantizationMode" title="Link to this definition">¶</a></dt>
@@ -374,7 +383,7 @@ the bias will converge towards zero the more bits are quantized away (except for
 <p>Implementation: remove additional bits.</p>
 </dd></dl>
 
-<img alt="Illustration of tounding towards negative infinity (truncation)" src="../_images/TRN.png" />
+<img alt="Illustration of rounding towards negative infinity (truncation)" src="../_images/TRN.png" />
 <dl class="py attribute">
 <dt class="sig sig-object py" id="apytypes.QuantizationMode.TRN_INF">
 <span class="sig-name descname"><span class="pre">TRN_INF</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">1</span></span><a class="headerlink" href="#apytypes.QuantizationMode.TRN_INF" title="Link to this definition">¶</a></dt>
@@ -420,21 +429,26 @@ the bias will converge towards zero the more bits are quantized away (except for
 <dl class="py attribute">
 <dt class="sig sig-object py" id="apytypes.QuantizationMode.STOCH_WEIGHTED">
 <span class="sig-name descname"><span class="pre">STOCH_WEIGHTED</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">13</span></span><a class="headerlink" href="#apytypes.QuantizationMode.STOCH_WEIGHTED" title="Link to this definition">¶</a></dt>
-<dd><p>Stochastic rounding with weighted probability of rounding up or down.
-The exact value will be returned if possible.
+<dd><p>Round to either adjacent representable value, favouring the closer one.
+Exact values are unchanged. When rounding to integers, <span class="math notranslate nohighlight">\(1.25\)</span> rounds
+to <span class="math notranslate nohighlight">\(1\)</span> with probability <span class="math notranslate nohighlight">\(3/4\)</span> and to <span class="math notranslate nohighlight">\(2\)</span> with probability
+<span class="math notranslate nohighlight">\(1/4\)</span>.
 See <a class="reference internal" href="#stochastic-rounding"><span class="std std-ref">Stochastic rounding</span></a> for details.</p>
 </dd></dl>
 
+<img alt="Larger dots mark the closer integer. The error distribution peaks at zero." src="../_images/STOCH_WEIGHTED.png" />
 <dl class="py attribute">
 <dt class="sig sig-object py" id="apytypes.QuantizationMode.STOCH_EQUAL">
 <span class="sig-name descname"><span class="pre">STOCH_EQUAL</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">14</span></span><a class="headerlink" href="#apytypes.QuantizationMode.STOCH_EQUAL" title="Link to this definition">¶</a></dt>
-<dd><p>Stochastic rounding with equal probability of rounding up or down.
-The exact value will be returned if possible.
+<dd><p>Round to either adjacent representable value with equal probability.
+Exact values are unchanged. When rounding to integers, <span class="math notranslate nohighlight">\(1.25\)</span>
+rounds to <span class="math notranslate nohighlight">\(1\)</span> or <span class="math notranslate nohighlight">\(2\)</span> with probability <span class="math notranslate nohighlight">\(1/2\)</span> each.
 See <a class="reference internal" href="#stochastic-rounding"><span class="std std-ref">Stochastic rounding</span></a> for details.</p>
 </dd></dl>
 
+<img alt="Equal-sized dots show the two equally likely outcomes for each non-integer input." src="../_images/STOCH_EQUAL.png" />
 <section id="aliases">
-<h3>Aliases<a class="headerlink" href="#aliases" title="Link to this heading">¶</a></h3>
+<h4>Aliases<a class="headerlink" href="#aliases" title="Link to this heading">¶</a></h4>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="apytypes.QuantizationMode.TO_NEG">
 <span class="sig-name descname"><span class="pre">TO_NEG</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">0</span></span><a class="headerlink" href="#apytypes.QuantizationMode.TO_NEG" title="Link to this definition">¶</a></dt>
@@ -496,7 +510,7 @@ See <a class="reference internal" href="#stochastic-rounding"><span class="std s
 </dd></dl>
 
 <section id="stochastic-rounding">
-<span id="id1"></span><h4>Stochastic rounding<a class="headerlink" href="#stochastic-rounding" title="Link to this heading">¶</a></h4>
+<span id="id1"></span><h5>Stochastic rounding<a class="headerlink" href="#stochastic-rounding" title="Link to this heading">¶</a></h5>
 <p>In stochastic rounding, a value between two adjacent
 representable numbers is rounded up or down according to</p>
 <div class="math-wrapper docutils container">
@@ -531,11 +545,116 @@ APyTypes currently uses the Mersenne Twister generator <code class="docutils lit
 from the C++ standard library.</p>
 </section>
 </section>
-<section id="utility-functions">
-<h3>Utility functions<a class="headerlink" href="#utility-functions" title="Link to this heading">¶</a></h3>
-</section>
 </dd></dl>
 
+</section>
+<section id="floating-point">
+<span id="float-quantization"></span><h3>Floating-point<a class="headerlink" href="#floating-point" title="Link to this heading">¶</a></h3>
+<p>The overview shows how each <a class="reference internal" href="#apytypes.QuantizationMode" title="apytypes.QuantizationMode"><code class="xref py py-class docutils literal notranslate"><span class="pre">QuantizationMode</span></code></a> rounds
+floating-point numbers from three mantissa bits to one, keeping three
+exponent bits. It includes every source value with <span class="math notranslate nohighlight">\(0.5 \leq |x| &lt; 4\)</span>.
+The grey strip marks the omitted range around zero.</p>
+<p>The green line shows <span class="math notranslate nohighlight">\(Q(x) = x\)</span>. Red dots mark inputs that are exactly
+representable in the target format, yellow dots mark midpoints, and blue
+dots mark the remaining inputs. For <a class="reference internal" href="#stochastic-rounding"><span class="std std-ref">Stochastic rounding</span></a>, both possible
+outputs are shown for each inexact input. The area of each dot is proportional
+to its probability.</p>
+<p>Unlike fixed-point numbers, floating-point numbers are not evenly spaced.
+To compare errors across exponents, the histograms show <span class="math notranslate nohighlight">\(x - Q(x)\)</span> in
+units in the last place (ULPs) of the target format at <span class="math notranslate nohighlight">\(x\)</span>. Each input
+has equal weight. The dashed red line marks the mean signed error.</p>
+<img alt="Floating-point quantization and error distributions for all 15 modes." src="../_images/float_quantization.png" />
+<p>The individual plots reduce the mantissa from five bits to two. The top row
+shows positive inputs and the bottom row shows negative inputs. One ULP is
+<span class="math notranslate nohighlight">\(0.25\)</span> for <span class="math notranslate nohighlight">\(1 \leq |x| &lt; 2\)</span> and <span class="math notranslate nohighlight">\(0.5\)</span> for
+<span class="math notranslate nohighlight">\(2 \leq |x| &lt; 4\)</span> (shaded blue). The upper-right plot in each row shows
+the signed error before scaling by the local ULP.</p>
+<section id="rnd">
+<h4>RND<a class="headerlink" href="#rnd" title="Link to this heading">¶</a></h4>
+<p>Round to nearest, breaking ties toward positive infinity.</p>
+<img alt="Floating-point quantization and signed errors for nearest, ties toward +∞." src="../_images/float_RND.png" />
+</section>
+<section id="rnd-conv">
+<h4>RND_CONV<a class="headerlink" href="#rnd-conv" title="Link to this heading">¶</a></h4>
+<p>Round to nearest, breaking ties toward the even mantissa.</p>
+<img alt="Floating-point quantization and signed errors for nearest, ties to even." src="../_images/float_RND_CONV.png" />
+</section>
+<section id="rnd-conv-odd">
+<h4>RND_CONV_ODD<a class="headerlink" href="#rnd-conv-odd" title="Link to this heading">¶</a></h4>
+<p>Round to nearest, breaking ties toward the odd mantissa.</p>
+<img alt="Floating-point quantization and signed errors for nearest, ties to odd." src="../_images/float_RND_CONV_ODD.png" />
+</section>
+<section id="rnd-inf">
+<h4>RND_INF<a class="headerlink" href="#rnd-inf" title="Link to this heading">¶</a></h4>
+<p>Round to nearest, breaking ties away from zero.</p>
+<img alt="Floating-point quantization and signed errors for nearest, ties away from zero." src="../_images/float_RND_INF.png" />
+</section>
+<section id="rnd-min-inf">
+<h4>RND_MIN_INF<a class="headerlink" href="#rnd-min-inf" title="Link to this heading">¶</a></h4>
+<p>Round to nearest, breaking ties toward negative infinity.</p>
+<img alt="Floating-point quantization and signed errors for nearest, ties toward −∞." src="../_images/float_RND_MIN_INF.png" />
+</section>
+<section id="rnd-zero">
+<h4>RND_ZERO<a class="headerlink" href="#rnd-zero" title="Link to this heading">¶</a></h4>
+<p>Round to nearest, breaking ties toward zero.</p>
+<img alt="Floating-point quantization and signed errors for nearest, ties toward zero." src="../_images/float_RND_ZERO.png" />
+</section>
+<section id="trn">
+<h4>TRN<a class="headerlink" href="#trn" title="Link to this heading">¶</a></h4>
+<p>Round toward negative infinity. The signed error is nonnegative for both signs.</p>
+<img alt="Rounding toward negative infinity gives nonnegative errors for both signs." src="../_images/float_TRN.png" />
+</section>
+<section id="trn-inf">
+<h4>TRN_INF<a class="headerlink" href="#trn-inf" title="Link to this heading">¶</a></h4>
+<p>Round toward positive infinity. The signed error is nonpositive for both signs.</p>
+<img alt="Rounding toward positive infinity gives nonpositive errors for both signs." src="../_images/float_TRN_INF.png" />
+</section>
+<section id="trn-zero">
+<h4>TRN_ZERO<a class="headerlink" href="#trn-zero" title="Link to this heading">¶</a></h4>
+<p>Round toward zero by dropping the low mantissa bits.</p>
+<img alt="Rounding toward zero gives positive errors for positive inexact inputs and negative errors for negative ones." src="../_images/float_TRN_ZERO.png" />
+</section>
+<section id="trn-away">
+<h4>TRN_AWAY<a class="headerlink" href="#trn-away" title="Link to this heading">¶</a></h4>
+<p>Round away from zero, leaving exactly representable inputs unchanged.</p>
+<img alt="Rounding away from zero gives negative errors for positive inexact inputs and positive errors for negative ones." src="../_images/float_TRN_AWAY.png" />
+</section>
+<section id="trn-mag">
+<h4>TRN_MAG<a class="headerlink" href="#trn-mag" title="Link to this heading">¶</a></h4>
+<p>This fixed-point rule adds the sign bit to the truncated mantissa. For negative
+inputs, it increases the magnitude by one local ULP after truncation, even for
+exactly representable inputs. Use <a class="reference internal" href="#apytypes.QuantizationMode.TRN_ZERO" title="apytypes.QuantizationMode.TRN_ZERO"><code class="xref py py-attr docutils literal notranslate"><span class="pre">TRN_ZERO</span></code></a>
+to round toward zero.</p>
+<img alt="Floating-point quantization and signed errors for magnitude truncation." src="../_images/float_TRN_MAG.png" />
+</section>
+<section id="jam">
+<h4>JAM<a class="headerlink" href="#jam" title="Link to this heading">¶</a></h4>
+<p>Set the least significant retained mantissa bit to one, even for exactly
+representable inputs.</p>
+<img alt="Floating-point quantization and signed errors for jamming." src="../_images/float_JAM.png" />
+</section>
+<section id="jam-unbiased">
+<h4>JAM_UNBIASED<a class="headerlink" href="#jam-unbiased" title="Link to this heading">¶</a></h4>
+<p>Set the least significant retained mantissa bit to one only if a nonzero bit is
+discarded.</p>
+<img alt="Floating-point quantization and signed errors for unbiased jamming." src="../_images/float_JAM_UNBIASED.png" />
+</section>
+<section id="stoch-weighted">
+<h4>STOCH_WEIGHTED<a class="headerlink" href="#stoch-weighted" title="Link to this heading">¶</a></h4>
+<p>Choose between adjacent values with probabilities proportional to the distance
+to the opposite value. The expected signed error is zero for each input.</p>
+<img alt="Floating-point quantization and signed errors for weighted stochastic rounding." src="../_images/float_STOCH_WEIGHTED.png" />
+</section>
+<section id="stoch-equal">
+<h4>STOCH_EQUAL<a class="headerlink" href="#stoch-equal" title="Link to this heading">¶</a></h4>
+<p>Choose either adjacent value with equal probability for inexact inputs. Unlike
+weighted rounding, the expected error at a particular input need not be zero.</p>
+<img alt="Floating-point quantization and signed errors for equal-probability stochastic rounding." src="../_images/float_STOCH_EQUAL.png" />
+</section>
+</section>
+</section>
+<section id="utility-functions">
+<h2>Utility functions<a class="headerlink" href="#utility-functions" title="Link to this heading">¶</a></h2>
 <dl class="py function">
 <dt class="sig sig-object py" id="apytypes.get_float_quantization_mode">
 <span class="sig-prename descclassname"><span class="pre">apytypes.</span></span><span class="sig-name descname"><span class="pre">get_float_quantization_mode</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#apytypes.QuantizationMode" title="QuantizationMode"><span class="pre">QuantizationMode</span></a></span></span><a class="headerlink" href="#apytypes.get_float_quantization_mode" title="Link to this definition">¶</a></dt>
@@ -652,15 +771,15 @@ Equivalent modes use the fixed-point name, e.g. <code class="docutils literal no
 </dl>
 </dd>
 </dl>
+</dd></dl>
+
+</section>
 <section id="sign-of-zero-for-floating-point">
-<h3>Sign of zero for floating-point<a class="headerlink" href="#sign-of-zero-for-floating-point" title="Link to this heading">¶</a></h3>
+<h2>Sign of zero for floating-point<a class="headerlink" href="#sign-of-zero-for-floating-point" title="Link to this heading">¶</a></h2>
 <p>For multiplication and division the sign is always the XOR of the operands’ signs, but for
 addition and subtraction the sign depends on the quantization mode.
 Below is a table showing what the sign of zero will be in different cases.
 Using this table one can derive the sign for subtraction as well.</p>
-</section>
-</dd></dl>
-
 <div class="table-wrapper colwidths-given docutils container" id="id2">
 <table class="docutils align-default" id="id2">
 <caption><span class="caption-text">Sign of zero in floating-point addition</span><a class="headerlink" href="#id2" title="Link to this table">¶</a></caption>
@@ -839,6 +958,7 @@ first inputs that raise <a class="reference external" href="https://docs.python.
             <ul>
 <li><a class="reference internal" href="#">Quantization and overflow handling</a><ul>
 <li><a class="reference internal" href="#quantization-modes">Quantization modes</a><ul>
+<li><a class="reference internal" href="#fixed-point">Fixed-point</a><ul>
 <li><a class="reference internal" href="#apytypes.QuantizationMode"><code class="docutils literal notranslate"><span class="pre">QuantizationMode</span></code></a><ul>
 <li><a class="reference internal" href="#apytypes.QuantizationMode.RND"><code class="docutils literal notranslate"><span class="pre">QuantizationMode.RND</span></code></a></li>
 <li><a class="reference internal" href="#apytypes.QuantizationMode.RND_CONV"><code class="docutils literal notranslate"><span class="pre">QuantizationMode.RND_CONV</span></code></a></li>
@@ -867,6 +987,29 @@ first inputs that raise <a class="reference external" href="https://docs.python.
 <li><a class="reference internal" href="#apytypes.QuantizationMode.TIES_ZERO"><code class="docutils literal notranslate"><span class="pre">QuantizationMode.TIES_ZERO</span></code></a></li>
 </ul>
 </li>
+</ul>
+</li>
+<li><a class="reference internal" href="#floating-point">Floating-point</a><ul>
+<li><a class="reference internal" href="#rnd">RND</a></li>
+<li><a class="reference internal" href="#rnd-conv">RND_CONV</a></li>
+<li><a class="reference internal" href="#rnd-conv-odd">RND_CONV_ODD</a></li>
+<li><a class="reference internal" href="#rnd-inf">RND_INF</a></li>
+<li><a class="reference internal" href="#rnd-min-inf">RND_MIN_INF</a></li>
+<li><a class="reference internal" href="#rnd-zero">RND_ZERO</a></li>
+<li><a class="reference internal" href="#trn">TRN</a></li>
+<li><a class="reference internal" href="#trn-inf">TRN_INF</a></li>
+<li><a class="reference internal" href="#trn-zero">TRN_ZERO</a></li>
+<li><a class="reference internal" href="#trn-away">TRN_AWAY</a></li>
+<li><a class="reference internal" href="#trn-mag">TRN_MAG</a></li>
+<li><a class="reference internal" href="#jam">JAM</a></li>
+<li><a class="reference internal" href="#jam-unbiased">JAM_UNBIASED</a></li>
+<li><a class="reference internal" href="#stoch-weighted">STOCH_WEIGHTED</a></li>
+<li><a class="reference internal" href="#stoch-equal">STOCH_EQUAL</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li><a class="reference internal" href="#utility-functions">Utility functions</a><ul>
 <li><a class="reference internal" href="#apytypes.get_float_quantization_mode"><code class="docutils literal notranslate"><span class="pre">get_float_quantization_mode()</span></code></a></li>
 <li><a class="reference internal" href="#apytypes.set_float_quantization_mode"><code class="docutils literal notranslate"><span class="pre">set_float_quantization_mode()</span></code></a></li>
 <li><a class="reference internal" href="#apytypes.get_float_quantization_seed"><code class="docutils literal notranslate"><span class="pre">get_float_quantization_seed()</span></code></a></li>
@@ -876,6 +1019,7 @@ first inputs that raise <a class="reference external" href="https://docs.python.
 <li><a class="reference internal" href="#apytypes.set_fixed_quantization_seed"><code class="docutils literal notranslate"><span class="pre">set_fixed_quantization_seed()</span></code></a></li>
 </ul>
 </li>
+<li><a class="reference internal" href="#sign-of-zero-for-floating-point">Sign of zero for floating-point</a></li>
 <li><a class="reference internal" href="#overflow-modes">Overflow modes</a><ul>
 <li><a class="reference internal" href="#apytypes.OverflowMode"><code class="docutils literal notranslate"><span class="pre">OverflowMode</span></code></a><ul>
 <li><a class="reference internal" href="#apytypes.OverflowMode.WRAP"><code class="docutils literal notranslate"><span class="pre">OverflowMode.WRAP</span></code></a></li>

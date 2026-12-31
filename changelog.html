@@ -265,6 +265,7 @@
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="playground.html">APyTypes Playground</a></li>
+<li class="toctree-l1"><a class="reference internal" href="floating_dot_products.html">Floating-point dot products</a></li>
 <li class="toctree-l1"><a class="reference internal" href="performance.html">Computational performance</a></li>
 <li class="toctree-l1"><a class="reference internal" href="comparison.html">Comparison</a></li>
 <li class="toctree-l1"><a class="reference internal" href="development.html">Development</a></li>
@@ -319,6 +320,8 @@ and this project adheres to <a class="reference external" href="https://semver.o
 <section id="added">
 <h3>Added<a class="headerlink" href="#added" title="Link to this heading">¶</a></h3>
 <ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">empty</span></code> constructors for all array types and <code class="docutils literal notranslate"><span class="pre">apytypes.empty</span></code> for creating
+arrays with uninitialized elements.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">OverflowMode.ERROR</span></code> raises <code class="docutils literal notranslate"><span class="pre">OverflowError</span></code> on overflow in real and complex
 fixed-point casts and accumulators.</p></li>
 <li><p>Specializations for complex-real fixed-point multiplication and division.</p></li>
@@ -327,6 +330,9 @@ fixed-point casts and accumulators.</p></li>
 <li><p>ROM generators for (System)Verilog, Spade, Chisel, Amaranth, and Spinal HDL.</p></li>
 <li><p>Getters for real and imaginary part of <code class="docutils literal notranslate"><span class="pre">APyCFloatArray</span></code>.</p></li>
 <li><p>Support for logic NOT, AND, OR, and XOR in <code class="docutils literal notranslate"><span class="pre">APyCFloat</span></code>.</p></li>
+<li><p>Bitwise AND, OR, and XOR for fixed-point scalars and all array types, and
+bitwise NOT for <code class="docutils literal notranslate"><span class="pre">APyCFloatArray</span></code>. Binary operations extend both operands to
+a common format before combining their bits.</p></li>
 <li><p>Convenience cast functions to <code class="docutils literal notranslate"><span class="pre">APyCFloat</span></code> and <code class="docutils literal notranslate"><span class="pre">APyCFloatArray</span></code>.</p></li>
 <li><p>Parameter for <code class="docutils literal notranslate"><span class="pre">seed</span></code> in <code class="docutils literal notranslate"><span class="pre">APyFloatAccumulatorContext</span></code>.</p></li>
 <li><p>Utility function <code class="docutils literal notranslate"><span class="pre">from_bits</span></code>.</p></li>
@@ -383,8 +389,8 @@ the smallest normal value of the destination format.</p></li>
 <li><p>Floating-point addition with mixed formats.</p></li>
 <li><p>Floating-point addition when subnormals are rounded to normals for large mantissas.</p></li>
 <li><p>Overflow handling for floating-point addition with Jamming.</p></li>
-<li><p>Subnormal values are preserved when widening the mantissa of <code class="docutils literal notranslate"><span class="pre">APyFloatArray</span></code>
-without changing the bias.</p></li>
+<li><p>Subnormal values are preserved when widening the mantissa of <code class="docutils literal notranslate"><span class="pre">APyFloat</span></code>
+and <code class="docutils literal notranslate"><span class="pre">APyFloatArray</span></code> without changing the bias.</p></li>
 </ul>
 </section>
 <section id="changed">

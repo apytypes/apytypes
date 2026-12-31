@@ -265,6 +265,7 @@
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="../playground.html">APyTypes Playground</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../floating_dot_products.html">Floating-point dot products</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../performance.html">Computational performance</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../comparison.html">Comparison</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../development.html">Development</a></li>
@@ -324,6 +325,11 @@
 <span id="_CPPv314Rnd64FuncPtr_t"></span><span id="_CPPv214Rnd64FuncPtr_t"></span><span class="target" id="apytypes__common_8h_1acbb72538ad7ab7e7a302afacb95d4b62"></span><span class="k"><span class="pre">using</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">Rnd64FuncPtr_t</span></span></span><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><a class="reference internal" href="#_CPPv411Rnd64Func_t" title="Rnd64Func_t"><span class="n"><span class="pre">Rnd64Func_t</span></span></a><span class="p"><span class="pre">*</span></span><a class="headerlink" href="#_CPPv414Rnd64FuncPtr_t" title="Link to this definition">¶</a><br /></dt>
 <dd><p>Uniform 64-bit random number generator function pointer type. </p>
 </dd></dl>
+
+<dl class="cpp type">
+<dt class="sig sig-object cpp" id="_CPPv47DotSize">
+<span id="_CPPv37DotSize"></span><span id="_CPPv27DotSize"></span><span class="target" id="apytypes__common_8h_1a2b0151a5c0a007911bf38462dd791444"></span><span class="k"><span class="pre">using</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">DotSize</span></span></span><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="n"><span class="pre">std</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">variant</span></span><span class="p"><span class="pre">&lt;</span></span><a class="reference internal" href="#_CPPv414DotProductMode" title="DotProductMode"><span class="n"><span class="pre">DotProductMode</span></span></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="n"><span class="pre">std</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">size_t</span></span><span class="p"><span class="pre">&gt;</span></span><a class="headerlink" href="#_CPPv47DotSize" title="Link to this definition">¶</a><br /></dt>
+<dd></dd></dl>
 
 <dl class="cpp type">
 <dt class="sig sig-object cpp" id="_CPPv4IDpE15ThirdPartyArray">
@@ -458,6 +464,55 @@
 <dl class="cpp enumerator">
 <dt class="sig sig-object cpp" id="_CPPv4N15ConvolutionMode5VALIDE">
 <span id="_CPPv3N15ConvolutionMode5VALIDE"></span><span id="_CPPv2N15ConvolutionMode5VALIDE"></span><span class="target" id="apytypes__common_8h_1a7422a4d3999fbbd97208da0ece58796aac9f1a6384b1c466d4612f513bd8e13ea"></span><span class="k"><span class="pre">enumerator</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">VALID</span></span></span><a class="headerlink" href="#_CPPv4N15ConvolutionMode5VALIDE" title="Link to this definition">¶</a><br /></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="cpp enum-class">
+<dt class="sig sig-object cpp" id="_CPPv414DotProductMode">
+<span id="_CPPv314DotProductMode"></span><span id="_CPPv214DotProductMode"></span><span class="target" id="apytypes__common_8h_1ad6edb2ea89c72f53ea1b719694d3a1ea"></span><span class="k"><span class="pre">enum</span></span><span class="w"> </span><span class="k"><span class="pre">class</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">DotProductMode</span></span></span><a class="headerlink" href="#_CPPv414DotProductMode" title="Link to this definition">¶</a><br /></dt>
+<dd><p>A positive width is a fused group (one for FMA). FULL depends on the overlap. </p>
+<p><em>Values:</em></p>
+<dl class="cpp enumerator">
+<dt class="sig sig-object cpp" id="_CPPv4N14DotProductMode8SEPARATEE">
+<span id="_CPPv3N14DotProductMode8SEPARATEE"></span><span id="_CPPv2N14DotProductMode8SEPARATEE"></span><span class="target" id="apytypes__common_8h_1ad6edb2ea89c72f53ea1b719694d3a1eaa15efe947c1a13bf1852d2b7c1ee9140a"></span><span class="k"><span class="pre">enumerator</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">SEPARATE</span></span></span><a class="headerlink" href="#_CPPv4N14DotProductMode8SEPARATEE" title="Link to this definition">¶</a><br /></dt>
+<dd></dd></dl>
+
+<dl class="cpp enumerator">
+<dt class="sig sig-object cpp" id="_CPPv4N14DotProductMode4FULLE">
+<span id="_CPPv3N14DotProductMode4FULLE"></span><span id="_CPPv2N14DotProductMode4FULLE"></span><span class="target" id="apytypes__common_8h_1ad6edb2ea89c72f53ea1b719694d3a1eaaba7de5bc6888294e5884b024a4c894f1"></span><span class="k"><span class="pre">enumerator</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">FULL</span></span></span><a class="headerlink" href="#_CPPv4N14DotProductMode4FULLE" title="Link to this definition">¶</a><br /></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="cpp enum-class">
+<dt class="sig sig-object cpp" id="_CPPv423AccumulatorDistribution">
+<span id="_CPPv323AccumulatorDistribution"></span><span id="_CPPv223AccumulatorDistribution"></span><span class="target" id="apytypes__common_8h_1a3f899261bdee76dc3243be2ac0a14fae"></span><span class="k"><span class="pre">enum</span></span><span class="w"> </span><span class="k"><span class="pre">class</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">AccumulatorDistribution</span></span></span><a class="headerlink" href="#_CPPv423AccumulatorDistribution" title="Link to this definition">¶</a><br /></dt>
+<dd><p><em>Values:</em></p>
+<dl class="cpp enumerator">
+<dt class="sig sig-object cpp" id="_CPPv4N23AccumulatorDistribution11INTERLEAVEDE">
+<span id="_CPPv3N23AccumulatorDistribution11INTERLEAVEDE"></span><span id="_CPPv2N23AccumulatorDistribution11INTERLEAVEDE"></span><span class="target" id="apytypes__common_8h_1a3f899261bdee76dc3243be2ac0a14faea6eb6ea02262afd72767b6aa2f0139799"></span><span class="k"><span class="pre">enumerator</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">INTERLEAVED</span></span></span><a class="headerlink" href="#_CPPv4N23AccumulatorDistribution11INTERLEAVEDE" title="Link to this definition">¶</a><br /></dt>
+<dd></dd></dl>
+
+<dl class="cpp enumerator">
+<dt class="sig sig-object cpp" id="_CPPv4N23AccumulatorDistribution7BLOCKEDE">
+<span id="_CPPv3N23AccumulatorDistribution7BLOCKEDE"></span><span id="_CPPv2N23AccumulatorDistribution7BLOCKEDE"></span><span class="target" id="apytypes__common_8h_1a3f899261bdee76dc3243be2ac0a14faeaeecba0068950a2df17c47e851e1eef14"></span><span class="k"><span class="pre">enumerator</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">BLOCKED</span></span></span><a class="headerlink" href="#_CPPv4N23AccumulatorDistribution7BLOCKEDE" title="Link to this definition">¶</a><br /></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="cpp enum-class">
+<dt class="sig sig-object cpp" id="_CPPv420AccumulatorReduction">
+<span id="_CPPv320AccumulatorReduction"></span><span id="_CPPv220AccumulatorReduction"></span><span class="target" id="apytypes__common_8h_1a99363f449507e62207efac4c28815472"></span><span class="k"><span class="pre">enum</span></span><span class="w"> </span><span class="k"><span class="pre">class</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">AccumulatorReduction</span></span></span><a class="headerlink" href="#_CPPv420AccumulatorReduction" title="Link to this definition">¶</a><br /></dt>
+<dd><p><em>Values:</em></p>
+<dl class="cpp enumerator">
+<dt class="sig sig-object cpp" id="_CPPv4N20AccumulatorReduction10SEQUENTIALE">
+<span id="_CPPv3N20AccumulatorReduction10SEQUENTIALE"></span><span id="_CPPv2N20AccumulatorReduction10SEQUENTIALE"></span><span class="target" id="apytypes__common_8h_1a99363f449507e62207efac4c28815472a39403cd282d944abcd4f14996cb71bcb"></span><span class="k"><span class="pre">enumerator</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">SEQUENTIAL</span></span></span><a class="headerlink" href="#_CPPv4N20AccumulatorReduction10SEQUENTIALE" title="Link to this definition">¶</a><br /></dt>
+<dd></dd></dl>
+
+<dl class="cpp enumerator">
+<dt class="sig sig-object cpp" id="_CPPv4N20AccumulatorReduction4TREEE">
+<span id="_CPPv3N20AccumulatorReduction4TREEE"></span><span id="_CPPv2N20AccumulatorReduction4TREEE"></span><span class="target" id="apytypes__common_8h_1a99363f449507e62207efac4c28815472ac0f8e24cf041639c4fc457ebec9490eb"></span><span class="k"><span class="pre">enumerator</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">TREE</span></span></span><a class="headerlink" href="#_CPPv4N20AccumulatorReduction4TREEE" title="Link to this definition">¶</a><br /></dt>
 <dd></dd></dl>
 
 </dd></dl>
@@ -751,7 +806,7 @@
 <dl class="cpp var">
 <dt class="sig sig-object cpp" id="_CPPv4N25APyFloatAccumulatorOption4seedE">
 <span id="_CPPv3N25APyFloatAccumulatorOption4seedE"></span><span id="_CPPv2N25APyFloatAccumulatorOption4seedE"></span><span id="APyFloatAccumulatorOption::seed__std::uint64_t"></span><span class="target" id="structAPyFloatAccumulatorOption_1a2519eebf409650ee71b7d81242be815f"></span><span class="n"><span class="pre">std</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">uint64_t</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">seed</span></span></span><a class="headerlink" href="#_CPPv4N25APyFloatAccumulatorOption4seedE" title="Link to this definition">¶</a><br /></dt>
-<dd><p>Psueod RNG seed. </p>
+<dd><p>Pseudo RNG seed. </p>
 </dd></dl>
 
 <dl class="cpp var">
@@ -759,6 +814,26 @@
 <span id="_CPPv3N25APyFloatAccumulatorOption10rng_engineE"></span><span id="_CPPv2N25APyFloatAccumulatorOption10rng_engineE"></span><span id="APyFloatAccumulatorOption::rng_engine__std::mt19937_64"></span><span class="target" id="structAPyFloatAccumulatorOption_1a68e0873db9990da95c1cfd687c231125"></span><span class="n"><span class="pre">std</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">mt19937_64</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">rng_engine</span></span></span><a class="headerlink" href="#_CPPv4N25APyFloatAccumulatorOption10rng_engineE" title="Link to this definition">¶</a><br /></dt>
 <dd><p>RNG engine. </p>
 </dd></dl>
+
+<dl class="cpp var">
+<dt class="sig sig-object cpp" id="_CPPv4N25APyFloatAccumulatorOption8dot_sizeE">
+<span id="_CPPv3N25APyFloatAccumulatorOption8dot_sizeE"></span><span id="_CPPv2N25APyFloatAccumulatorOption8dot_sizeE"></span><span id="APyFloatAccumulatorOption::dot_size__DotSize"></span><span class="target" id="structAPyFloatAccumulatorOption_1a6f9c723b334a3d8e3da790bc704717f6"></span><a class="reference internal" href="#_CPPv47DotSize" title="DotSize"><span class="n"><span class="pre">DotSize</span></span></a><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">dot_size</span></span></span><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><a class="reference internal" href="#_CPPv414DotProductMode" title="DotProductMode"><span class="n"><span class="pre">DotProductMode</span></span></a><span class="p"><span class="pre">::</span></span><a class="reference internal" href="#_CPPv4N14DotProductMode8SEPARATEE" title="DotProductMode::SEPARATE"><span class="n"><span class="pre">SEPARATE</span></span></a><a class="headerlink" href="#_CPPv4N25APyFloatAccumulatorOption8dot_sizeE" title="Link to this definition">¶</a><br /></dt>
+<dd></dd></dl>
+
+<dl class="cpp var">
+<dt class="sig sig-object cpp" id="_CPPv4N25APyFloatAccumulatorOption12accumulatorsE">
+<span id="_CPPv3N25APyFloatAccumulatorOption12accumulatorsE"></span><span id="_CPPv2N25APyFloatAccumulatorOption12accumulatorsE"></span><span id="APyFloatAccumulatorOption::accumulators__std::s"></span><span class="target" id="structAPyFloatAccumulatorOption_1a5dfadc588dd92ce70880eb5cbf13dcd7"></span><span class="n"><span class="pre">std</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">size_t</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">accumulators</span></span></span><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="m"><span class="pre">1</span></span><a class="headerlink" href="#_CPPv4N25APyFloatAccumulatorOption12accumulatorsE" title="Link to this definition">¶</a><br /></dt>
+<dd></dd></dl>
+
+<dl class="cpp var">
+<dt class="sig sig-object cpp" id="_CPPv4N25APyFloatAccumulatorOption12distributionE">
+<span id="_CPPv3N25APyFloatAccumulatorOption12distributionE"></span><span id="_CPPv2N25APyFloatAccumulatorOption12distributionE"></span><span id="APyFloatAccumulatorOption::distribution__AccumulatorDistribution"></span><span class="target" id="structAPyFloatAccumulatorOption_1a96d653fd1e0286ab9bd4a2c44ddba807"></span><a class="reference internal" href="#_CPPv423AccumulatorDistribution" title="AccumulatorDistribution"><span class="n"><span class="pre">AccumulatorDistribution</span></span></a><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">distribution</span></span></span><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><a class="reference internal" href="#_CPPv423AccumulatorDistribution" title="AccumulatorDistribution"><span class="n"><span class="pre">AccumulatorDistribution</span></span></a><span class="p"><span class="pre">::</span></span><a class="reference internal" href="#_CPPv4N23AccumulatorDistribution11INTERLEAVEDE" title="AccumulatorDistribution::INTERLEAVED"><span class="n"><span class="pre">INTERLEAVED</span></span></a><a class="headerlink" href="#_CPPv4N25APyFloatAccumulatorOption12distributionE" title="Link to this definition">¶</a><br /></dt>
+<dd></dd></dl>
+
+<dl class="cpp var">
+<dt class="sig sig-object cpp" id="_CPPv4N25APyFloatAccumulatorOption9reductionE">
+<span id="_CPPv3N25APyFloatAccumulatorOption9reductionE"></span><span id="_CPPv2N25APyFloatAccumulatorOption9reductionE"></span><span id="APyFloatAccumulatorOption::reduction__AccumulatorReduction"></span><span class="target" id="structAPyFloatAccumulatorOption_1afe8e9fea00cb943e460780f517d502cb"></span><a class="reference internal" href="#_CPPv420AccumulatorReduction" title="AccumulatorReduction"><span class="n"><span class="pre">AccumulatorReduction</span></span></a><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">reduction</span></span></span><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><a class="reference internal" href="#_CPPv420AccumulatorReduction" title="AccumulatorReduction"><span class="n"><span class="pre">AccumulatorReduction</span></span></a><span class="p"><span class="pre">::</span></span><a class="reference internal" href="#_CPPv4N20AccumulatorReduction10SEQUENTIALE" title="AccumulatorReduction::SEQUENTIAL"><span class="n"><span class="pre">SEQUENTIAL</span></span></a><a class="headerlink" href="#_CPPv4N25APyFloatAccumulatorOption9reductionE" title="Link to this definition">¶</a><br /></dt>
+<dd></dd></dl>
 
 </div>
 </dd></dl>
@@ -877,6 +952,7 @@
 <li><a class="reference internal" href="#"><code class="docutils literal notranslate"><span class="pre">apytypes_common.h</span></code></a><ul>
 <li><a class="reference internal" href="#_CPPv411Rnd64Func_t"><code class="docutils literal notranslate"><span class="pre">Rnd64Func_t</span></code></a></li>
 <li><a class="reference internal" href="#_CPPv414Rnd64FuncPtr_t"><code class="docutils literal notranslate"><span class="pre">Rnd64FuncPtr_t</span></code></a></li>
+<li><a class="reference internal" href="#_CPPv47DotSize"><code class="docutils literal notranslate"><span class="pre">DotSize</span></code></a></li>
 <li><a class="reference internal" href="#_CPPv4IDpE15ThirdPartyArray"><code class="docutils literal notranslate"><span class="pre">ThirdPartyArray</span></code></a></li>
 <li><a class="reference internal" href="#_CPPv416QuantizationMode"><code class="docutils literal notranslate"><span class="pre">QuantizationMode</span></code></a><ul>
 <li><a class="reference internal" href="#_CPPv4N16QuantizationMode3TRNE"><code class="docutils literal notranslate"><span class="pre">TRN</span></code></a></li>
@@ -907,6 +983,21 @@
 <li><a class="reference internal" href="#_CPPv4N15ConvolutionMode4FULLE"><code class="docutils literal notranslate"><span class="pre">FULL</span></code></a></li>
 <li><a class="reference internal" href="#_CPPv4N15ConvolutionMode4SAMEE"><code class="docutils literal notranslate"><span class="pre">SAME</span></code></a></li>
 <li><a class="reference internal" href="#_CPPv4N15ConvolutionMode5VALIDE"><code class="docutils literal notranslate"><span class="pre">VALID</span></code></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#_CPPv414DotProductMode"><code class="docutils literal notranslate"><span class="pre">DotProductMode</span></code></a><ul>
+<li><a class="reference internal" href="#_CPPv4N14DotProductMode8SEPARATEE"><code class="docutils literal notranslate"><span class="pre">SEPARATE</span></code></a></li>
+<li><a class="reference internal" href="#_CPPv4N14DotProductMode4FULLE"><code class="docutils literal notranslate"><span class="pre">FULL</span></code></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#_CPPv423AccumulatorDistribution"><code class="docutils literal notranslate"><span class="pre">AccumulatorDistribution</span></code></a><ul>
+<li><a class="reference internal" href="#_CPPv4N23AccumulatorDistribution11INTERLEAVEDE"><code class="docutils literal notranslate"><span class="pre">INTERLEAVED</span></code></a></li>
+<li><a class="reference internal" href="#_CPPv4N23AccumulatorDistribution7BLOCKEDE"><code class="docutils literal notranslate"><span class="pre">BLOCKED</span></code></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#_CPPv420AccumulatorReduction"><code class="docutils literal notranslate"><span class="pre">AccumulatorReduction</span></code></a><ul>
+<li><a class="reference internal" href="#_CPPv4N20AccumulatorReduction10SEQUENTIALE"><code class="docutils literal notranslate"><span class="pre">SEQUENTIAL</span></code></a></li>
+<li><a class="reference internal" href="#_CPPv4N20AccumulatorReduction4TREEE"><code class="docutils literal notranslate"><span class="pre">TREE</span></code></a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#_CPPv422ThirdPartyArrayLibrary"><code class="docutils literal notranslate"><span class="pre">ThirdPartyArrayLibrary</span></code></a><ul>
@@ -964,6 +1055,10 @@
 <li><a class="reference internal" href="#_CPPv4N25APyFloatAccumulatorOption12quantizationE"><code class="docutils literal notranslate"><span class="pre">quantization</span></code></a></li>
 <li><a class="reference internal" href="#_CPPv4N25APyFloatAccumulatorOption4seedE"><code class="docutils literal notranslate"><span class="pre">seed</span></code></a></li>
 <li><a class="reference internal" href="#_CPPv4N25APyFloatAccumulatorOption10rng_engineE"><code class="docutils literal notranslate"><span class="pre">rng_engine</span></code></a></li>
+<li><a class="reference internal" href="#_CPPv4N25APyFloatAccumulatorOption8dot_sizeE"><code class="docutils literal notranslate"><span class="pre">dot_size</span></code></a></li>
+<li><a class="reference internal" href="#_CPPv4N25APyFloatAccumulatorOption12accumulatorsE"><code class="docutils literal notranslate"><span class="pre">accumulators</span></code></a></li>
+<li><a class="reference internal" href="#_CPPv4N25APyFloatAccumulatorOption12distributionE"><code class="docutils literal notranslate"><span class="pre">distribution</span></code></a></li>
+<li><a class="reference internal" href="#_CPPv4N25APyFloatAccumulatorOption9reductionE"><code class="docutils literal notranslate"><span class="pre">reduction</span></code></a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#_CPPv418ArrayThreadSetting"><code class="docutils literal notranslate"><span class="pre">ArrayThreadSetting</span></code></a><ul>

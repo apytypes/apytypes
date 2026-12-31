@@ -27,6 +27,8 @@ arrays, with both parts converted to the array's format.
 Array creation functions
 ------------------------
 
+.. autofunction:: apytypes.empty
+
 .. autofunction:: apytypes.zeros
 
 .. autofunction:: apytypes.ones

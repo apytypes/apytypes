@@ -265,6 +265,7 @@
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="../playground.html">APyTypes Playground</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../floating_dot_products.html">Floating-point dot products</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../performance.html">Computational performance</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../comparison.html">Comparison</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../development.html">Development</a></li>
@@ -337,6 +338,12 @@
 </div>
 <div class="breathe-sectiondef docutils container">
 <p class="breathe-sectiondef-title rubric" id="breathe-section-title-functions">Functions</p>
+<dl class="cpp function">
+<dt class="sig sig-object cpp" id="_CPPv4I0E18aligned_fixed_spec12APyFixedSpec12APyFixedSpec12APyFixedSpec">
+<span id="_CPPv3I0E18aligned_fixed_spec12APyFixedSpec12APyFixedSpec"></span><span id="_CPPv2I0E18aligned_fixed_spec12APyFixedSpec12APyFixedSpec"></span><span class="k"><span class="pre">template</span></span><span class="p"><span class="pre">&lt;</span></span><span class="k"><span class="pre">class</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">Op</span></span></span><span class="p"><span class="pre">&gt;</span></span><br /><span class="target" id="apytypes__util_8h_1ac6e23ef6a0dd788a2811066e5eaa187b"></span><span class="k"><span class="pre">static</span></span><span class="w"> </span><span class="k"><span class="pre">inline</span></span><span class="w"> </span><span class="n"><span class="pre">APyFixedSpec</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">aligned_fixed_spec</span></span></span><span class="sig-paren">(</span><span class="n"><span class="pre">APyFixedSpec</span></span><span class="w"> </span><span class="n sig-param"><span class="pre">lhs</span></span>, <span class="n"><span class="pre">APyFixedSpec</span></span><span class="w"> </span><span class="n sig-param"><span class="pre">rhs</span></span><span class="sig-paren">)</span><a class="headerlink" href="#_CPPv4I0E18aligned_fixed_spec12APyFixedSpec12APyFixedSpec12APyFixedSpec" title="Link to this definition">¶</a><br /></dt>
+<dd><p>Align binary points and sign-extend both operands. Only add/sub need a carry bit. </p>
+</dd></dl>
+
 <dl class="cpp function">
 <dt class="sig sig-object cpp" id="_CPPv4I0E15with_limb_widthvNSt6size_tE5Apply">
 <span id="_CPPv3I0E15with_limb_widthNSt6size_tE5Apply"></span><span id="_CPPv2I0E15with_limb_widthNSt6size_tE5Apply"></span><span class="k"><span class="pre">template</span></span><span class="p"><span class="pre">&lt;</span></span><span class="k"><span class="pre">typename</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">Apply</span></span></span><span class="p"><span class="pre">&gt;</span></span><br /><span class="target" id="apytypes__util_8h_1ad7b8b048b1170f54b510f3ed101a1953"></span><span class="k"><span class="pre">static</span></span><span class="w"> </span><span class="k"><span class="pre">inline</span></span><span class="w"> </span><span class="kt"><span class="pre">void</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">with_limb_width</span></span></span><span class="sig-paren">(</span><span class="n"><span class="pre">std</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">size_t</span></span><span class="w"> </span><span class="n sig-param"><span class="pre">limbs</span></span>, <a class="reference internal" href="#_CPPv4I0E15with_limb_widthvNSt6size_tE5Apply" title="with_limb_width::Apply"><span class="n"><span class="pre">Apply</span></span></a><span class="w"> </span><span class="n sig-param"><span class="pre">apply</span></span><span class="sig-paren">)</span><a class="headerlink" href="#_CPPv4I0E15with_limb_widthvNSt6size_tE5Apply" title="Link to this definition">¶</a><br /></dt>
@@ -858,6 +865,7 @@
 <li><a class="reference internal" href="#c.UINT64_TO_LIMB"><code class="docutils literal notranslate"><span class="pre">UINT64_TO_LIMB</span></code></a></li>
 <li><a class="reference internal" href="#c.CREATE_FUNCTOR_FROM_FUNC"><code class="docutils literal notranslate"><span class="pre">CREATE_FUNCTOR_FROM_FUNC</span></code></a></li>
 <li><a class="reference internal" href="#_CPPv4I0E14remove_cvref_t"><code class="docutils literal notranslate"><span class="pre">remove_cvref_t</span></code></a></li>
+<li><a class="reference internal" href="#_CPPv4I0E18aligned_fixed_spec12APyFixedSpec12APyFixedSpec12APyFixedSpec"><code class="docutils literal notranslate"><span class="pre">aligned_fixed_spec()</span></code></a></li>
 <li><a class="reference internal" href="#_CPPv4I0E15with_limb_widthvNSt6size_tE5Apply"><code class="docutils literal notranslate"><span class="pre">with_limb_width()</span></code></a></li>
 <li><a class="reference internal" href="#_CPPv413bits_to_limbsNSt6size_tE"><code class="docutils literal notranslate"><span class="pre">bits_to_limbs()</span></code></a></li>
 <li><a class="reference internal" href="#_CPPv4I0E17significant_limbsNSt6size_tE22RANDOM_ACCESS_ITERATOR22RANDOM_ACCESS_ITERATOR"><code class="docutils literal notranslate"><span class="pre">significant_limbs()</span></code></a></li>
