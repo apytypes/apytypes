@@ -4,6 +4,9 @@ Comparison
 Comparison matrix
 -----------------
 
+“Complex values” means the library represents or quantizes both the real and
+imaginary parts in the format being compared.
+
 .. list-table:: Fixed-point libraries
     :header-rows: 1
     :stub-columns: 1
@@ -44,6 +47,18 @@ Comparison matrix
       - No
       - No
       - Yes
+    * - Complex values
+      - Yes
+      - No
+      - No
+      - Yes
+      - Yes
+      - Yes [#numfifootnote]_
+      - No
+      - No
+      - Yes [#pyfxpfootnote]_
+      - No
+      - No
     * - Maximum word length [#wlfootnote]_
       - None
       - 53/None [#enclfixfootnote]_
@@ -149,6 +164,16 @@ Comparison matrix
       - Yes [#pychopfootnotefp]_
       - Yes
       - Yes
+    * - Complex values
+      - Yes
+      - No
+      - No
+      - No
+      - Yes
+      - Yes
+      - No
+      - No
+      - No
     * - Binary representation of number [#binaryfootnote]_
       - Yes
       - Yes [#arpfloatfootnote]_
