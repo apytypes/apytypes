@@ -3,6 +3,12 @@
 # For the full list of built-in configuration values, see the documentation:
 # https://www.sphinx-doc.org/en/master/usage/configuration.html
 
+from typing import ClassVar
+
+from docutils import nodes
+from docutils.parsers.rst import Directive, directives
+from sphinx import addnodes
+
 # -- Project information -----------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#project-information
 
@@ -169,7 +175,23 @@ def skip(app, what, name, obj, would_skip, options):
     return would_skip
 
 
+class ThemedPlot(Directive):
+    """Pair generated PNGs for Furo, keeping just the light plot outside HTML."""
+
+    required_arguments = 1
+    option_spec: ClassVar = {"alt": directives.unchanged}
+
+    def run(self):
+        path = f"/_static/{self.arguments[0]}"
+        light = nodes.image(uri=f"{path}.png", classes=["only-light"], **self.options)
+        dark = nodes.image(
+            uri=f"{path}-dark.png", classes=["only-dark"], **self.options
+        )
+        return [light, addnodes.only("", dark, expr="html")]
+
+
 def setup(app) -> None:
+    app.add_directive("themed-plot", ThemedPlot)
     app.connect("autodoc-skip-member", skip)
 
 

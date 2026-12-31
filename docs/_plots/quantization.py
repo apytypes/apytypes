@@ -50,25 +50,13 @@ def samples(limit, mode):
 def transfer(ax, x, y, probability, limit, theme):
     ax.set_aspect("equal")
     ax.plot([-limit, limit], [-limit, limit], color=theme.green)
-    colors = np.select(
-        [x % 1 == 0, x % 1 == 0.5], [theme.red, theme.gold], default=theme.blue
-    )
-    ax.scatter(
-        x,
-        y,
-        s=42 * probability,
-        c=colors,
-        edgecolors=theme.background,
-        linewidths=0.4,
-        zorder=3,
-    )
+    theme.dots(ax, x, y, probability, size=19)
     ticks = range(-limit, limit + 1)
     limits = (-limit - 0.2, limit + 0.2)
     ax.set(
         xlim=limits, ylim=limits, xticks=ticks, yticks=ticks, xlabel="x", ylabel="Q(x)"
     )
     ax.yaxis.set_label_coords(-0.1, 0.5)
-    ax.grid(True)
 
 
 def histogram(ax, errors, probability, theme):
