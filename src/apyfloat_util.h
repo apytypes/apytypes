@@ -776,9 +776,9 @@ template <typename QNTZ_FUNC_SIGNATURE>
         const exp_t subn_adjustment = count_trailing_bits(src.man);
         const exp_t left_shift_amount = src_spec.man_bits - subn_adjustment;
         new_exp++;
-        if (new_exp < left_shift_amount) {
+        if (new_exp <= left_shift_amount) {
             // The result remains subnormal
-            new_man = src.man << new_exp;
+            new_man = src.man << (new_exp - 1);
             new_exp = 0;
         } else {
             // The result becomes normal
