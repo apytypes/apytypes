@@ -8,6 +8,17 @@
 #include <functional>
 #include <optional>
 
+//! Reuse storage for short-lived scalar results when nanobind supports pooling.
+template <typename Scalar>
+nb::class_<Scalar> bind_scalar_class(nb::module_& m, const char* name)
+{
+#if NB_VERSION_MAJOR > 3 || (NB_VERSION_MAJOR == 3 && NB_VERSION_MINOR >= 1)
+    return nb::class_<Scalar>(m, name, nb::pooled());
+#else
+    return nb::class_<Scalar>(m, name);
+#endif
+}
+
 APY_INLINE void apply_fixed_spec(
     const nb::object& spec,
     std::optional<int>& int_bits,

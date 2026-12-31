@@ -162,11 +162,7 @@ void bind_float(nb::module_& m)
         }
     );
 
-#if NB_VERSION_MAJOR > 3 || (NB_VERSION_MAJOR == 3 && NB_VERSION_MINOR >= 1)
-    nb::class_<APyFloat> cls(m, "APyFloat", nb::pooled());
-#else
-    nb::class_<APyFloat> cls(m, "APyFloat");
-#endif
+    auto cls = bind_scalar_class<APyFloat>(m, "APyFloat");
     cls
         /*
          * Constructor
