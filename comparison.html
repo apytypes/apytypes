@@ -314,9 +314,11 @@
 <h1>Comparison<a class="headerlink" href="#comparison" title="Link to this heading">¶</a></h1>
 <section id="comparison-matrix">
 <h2>Comparison matrix<a class="headerlink" href="#comparison-matrix" title="Link to this heading">¶</a></h2>
-<div class="table-wrapper docutils container" id="id42">
-<table class="docutils align-default" id="id42">
-<caption><span class="caption-text">Fixed-point libraries</span><a class="headerlink" href="#id42" title="Link to this table">¶</a></caption>
+<p>“Complex values” means the library represents or quantizes both the real and
+imaginary parts in the format being compared.</p>
+<div class="table-wrapper docutils container" id="id44">
+<table class="docutils align-default" id="id44">
+<caption><span class="caption-text">Fixed-point libraries</span><a class="headerlink" href="#id44" title="Link to this table">¶</a></caption>
 <thead>
 <tr class="row-odd"><th class="head stub"><p>Library</p></th>
 <th class="head"><p>APyTypes</p></th>
@@ -359,68 +361,81 @@
 <td><p>No</p></td>
 <td><p>Yes</p></td>
 </tr>
-<tr class="row-even"><th class="stub"><p>Maximum word length <a class="footnote-reference brackets" href="#wlfootnote" id="id2" role="doc-noteref"><span class="fn-bracket">[</span>7<span class="fn-bracket">]</span></a></p></th>
-<td><p>None</p></td>
-<td><p>53/None <a class="footnote-reference brackets" href="#enclfixfootnote" id="id3" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
-<td><p>None</p></td>
-<td><p>None</p></td>
-<td><p>None</p></td>
-<td><p>64 <a class="footnote-reference brackets" href="#numfifootnote" id="id4" role="doc-noteref"><span class="fn-bracket">[</span>2<span class="fn-bracket">]</span></a></p></td>
-<td><p>53 <a class="footnote-reference brackets" href="#pychopfootnote" id="id5" role="doc-noteref"><span class="fn-bracket">[</span>3<span class="fn-bracket">]</span></a></p></td>
-<td><p>53 <a class="footnote-reference brackets" href="#pyfixpfootnote" id="id6" role="doc-noteref"><span class="fn-bracket">[</span>4<span class="fn-bracket">]</span></a></p></td>
-<td><p>53 <a class="footnote-reference brackets" href="#pyfxpfootnote" id="id7" role="doc-noteref"><span class="fn-bracket">[</span>5<span class="fn-bracket">]</span></a> (64 claimed)</p></td>
-<td><p>None</p></td>
-<td><p>None</p></td>
-</tr>
-<tr class="row-odd"><th class="stub"><p>Resizing of fixed-point results</p></th>
-<td><p>Yes</p></td>
-<td><p>Yes</p></td>
-<td><p>Yes</p></td>
-<td><p>Yes</p></td>
-<td><p>Yes</p></td>
-<td><p>Yes <a class="footnote-reference brackets" href="#numfifootnote" id="id8" role="doc-noteref"><span class="fn-bracket">[</span>2<span class="fn-bracket">]</span></a></p></td>
-<td><p>Yes <a class="footnote-reference brackets" href="#pychopfootnote" id="id9" role="doc-noteref"><span class="fn-bracket">[</span>3<span class="fn-bracket">]</span></a></p></td>
-<td><p>Yes <a class="footnote-reference brackets" href="#pyfixpfootnote" id="id10" role="doc-noteref"><span class="fn-bracket">[</span>4<span class="fn-bracket">]</span></a></p></td>
-<td><p>Yes <a class="footnote-reference brackets" href="#pyfxpfootnote" id="id11" role="doc-noteref"><span class="fn-bracket">[</span>5<span class="fn-bracket">]</span></a></p></td>
-<td><p>No</p></td>
-<td><p>Yes</p></td>
-</tr>
-<tr class="row-even"><th class="stub"><p>Arrays</p></th>
-<td><p>Yes</p></td>
+<tr class="row-even"><th class="stub"><p>Complex values</p></th>
 <td><p>Yes</p></td>
 <td><p>No</p></td>
-<td><p>No <a class="footnote-reference brackets" href="#fpbinaryfootnote" id="id12" role="doc-noteref"><span class="fn-bracket">[</span>6<span class="fn-bracket">]</span></a></p></td>
+<td><p>No</p></td>
 <td><p>Yes</p></td>
 <td><p>Yes</p></td>
-<td><p>Yes <a class="footnote-reference brackets" href="#pychopfootnote" id="id13" role="doc-noteref"><span class="fn-bracket">[</span>3<span class="fn-bracket">]</span></a></p></td>
-<td><p>Yes <a class="footnote-reference brackets" href="#pyfixpfootnote" id="id14" role="doc-noteref"><span class="fn-bracket">[</span>4<span class="fn-bracket">]</span></a></p></td>
-<td><p>Yes <a class="footnote-reference brackets" href="#pyfxpfootnote" id="id15" role="doc-noteref"><span class="fn-bracket">[</span>5<span class="fn-bracket">]</span></a></p></td>
+<td><p>Yes <a class="footnote-reference brackets" href="#numfifootnote" id="id2" role="doc-noteref"><span class="fn-bracket">[</span>2<span class="fn-bracket">]</span></a></p></td>
+<td><p>No</p></td>
+<td><p>No</p></td>
+<td><p>Yes <a class="footnote-reference brackets" href="#pyfxpfootnote" id="id3" role="doc-noteref"><span class="fn-bracket">[</span>5<span class="fn-bracket">]</span></a></p></td>
 <td><p>No</p></td>
 <td><p>No</p></td>
 </tr>
-<tr class="row-odd"><th class="stub"><p>Matrix multiplication (<code class="docutils literal notranslate"><span class="pre">&#64;</span></code>)</p></th>
+<tr class="row-odd"><th class="stub"><p>Maximum word length <a class="footnote-reference brackets" href="#wlfootnote" id="id4" role="doc-noteref"><span class="fn-bracket">[</span>7<span class="fn-bracket">]</span></a></p></th>
+<td><p>None</p></td>
+<td><p>53/None <a class="footnote-reference brackets" href="#enclfixfootnote" id="id5" role="doc-noteref"><span class="fn-bracket">[</span>1<span class="fn-bracket">]</span></a></p></td>
+<td><p>None</p></td>
+<td><p>None</p></td>
+<td><p>None</p></td>
+<td><p>64 <a class="footnote-reference brackets" href="#numfifootnote" id="id6" role="doc-noteref"><span class="fn-bracket">[</span>2<span class="fn-bracket">]</span></a></p></td>
+<td><p>53 <a class="footnote-reference brackets" href="#pychopfootnote" id="id7" role="doc-noteref"><span class="fn-bracket">[</span>3<span class="fn-bracket">]</span></a></p></td>
+<td><p>53 <a class="footnote-reference brackets" href="#pyfixpfootnote" id="id8" role="doc-noteref"><span class="fn-bracket">[</span>4<span class="fn-bracket">]</span></a></p></td>
+<td><p>53 <a class="footnote-reference brackets" href="#pyfxpfootnote" id="id9" role="doc-noteref"><span class="fn-bracket">[</span>5<span class="fn-bracket">]</span></a> (64 claimed)</p></td>
+<td><p>None</p></td>
+<td><p>None</p></td>
+</tr>
+<tr class="row-even"><th class="stub"><p>Resizing of fixed-point results</p></th>
+<td><p>Yes</p></td>
+<td><p>Yes</p></td>
+<td><p>Yes</p></td>
+<td><p>Yes</p></td>
+<td><p>Yes</p></td>
+<td><p>Yes <a class="footnote-reference brackets" href="#numfifootnote" id="id10" role="doc-noteref"><span class="fn-bracket">[</span>2<span class="fn-bracket">]</span></a></p></td>
+<td><p>Yes <a class="footnote-reference brackets" href="#pychopfootnote" id="id11" role="doc-noteref"><span class="fn-bracket">[</span>3<span class="fn-bracket">]</span></a></p></td>
+<td><p>Yes <a class="footnote-reference brackets" href="#pyfixpfootnote" id="id12" role="doc-noteref"><span class="fn-bracket">[</span>4<span class="fn-bracket">]</span></a></p></td>
+<td><p>Yes <a class="footnote-reference brackets" href="#pyfxpfootnote" id="id13" role="doc-noteref"><span class="fn-bracket">[</span>5<span class="fn-bracket">]</span></a></p></td>
+<td><p>No</p></td>
+<td><p>Yes</p></td>
+</tr>
+<tr class="row-odd"><th class="stub"><p>Arrays</p></th>
+<td><p>Yes</p></td>
+<td><p>Yes</p></td>
+<td><p>No</p></td>
+<td><p>No <a class="footnote-reference brackets" href="#fpbinaryfootnote" id="id14" role="doc-noteref"><span class="fn-bracket">[</span>6<span class="fn-bracket">]</span></a></p></td>
+<td><p>Yes</p></td>
+<td><p>Yes</p></td>
+<td><p>Yes <a class="footnote-reference brackets" href="#pychopfootnote" id="id15" role="doc-noteref"><span class="fn-bracket">[</span>3<span class="fn-bracket">]</span></a></p></td>
+<td><p>Yes <a class="footnote-reference brackets" href="#pyfixpfootnote" id="id16" role="doc-noteref"><span class="fn-bracket">[</span>4<span class="fn-bracket">]</span></a></p></td>
+<td><p>Yes <a class="footnote-reference brackets" href="#pyfxpfootnote" id="id17" role="doc-noteref"><span class="fn-bracket">[</span>5<span class="fn-bracket">]</span></a></p></td>
+<td><p>No</p></td>
+<td><p>No</p></td>
+</tr>
+<tr class="row-even"><th class="stub"><p>Matrix multiplication (<code class="docutils literal notranslate"><span class="pre">&#64;</span></code>)</p></th>
 <td><p>Yes</p></td>
 <td><p>No</p></td>
 <td><p>N/A</p></td>
 <td><p>N/A</p></td>
 <td><p>No</p></td>
 <td><p>No</p></td>
-<td><p>Yes <a class="footnote-reference brackets" href="#pychopfootnote" id="id16" role="doc-noteref"><span class="fn-bracket">[</span>3<span class="fn-bracket">]</span></a></p></td>
-<td><p>Yes <a class="footnote-reference brackets" href="#pyfixpfootnote" id="id17" role="doc-noteref"><span class="fn-bracket">[</span>4<span class="fn-bracket">]</span></a></p></td>
-<td><p>Yes <a class="footnote-reference brackets" href="#pyfxpfootnote" id="id18" role="doc-noteref"><span class="fn-bracket">[</span>5<span class="fn-bracket">]</span></a></p></td>
+<td><p>Yes <a class="footnote-reference brackets" href="#pychopfootnote" id="id18" role="doc-noteref"><span class="fn-bracket">[</span>3<span class="fn-bracket">]</span></a></p></td>
+<td><p>Yes <a class="footnote-reference brackets" href="#pyfixpfootnote" id="id19" role="doc-noteref"><span class="fn-bracket">[</span>4<span class="fn-bracket">]</span></a></p></td>
+<td><p>Yes <a class="footnote-reference brackets" href="#pyfxpfootnote" id="id20" role="doc-noteref"><span class="fn-bracket">[</span>5<span class="fn-bracket">]</span></a></p></td>
 <td><p>N/A</p></td>
 <td><p>N/A</p></td>
 </tr>
-<tr class="row-even"><th class="stub"><p>Written in</p></th>
+<tr class="row-odd"><th class="stub"><p>Written in</p></th>
 <td><p>C++/Python</p></td>
 <td><p>Python</p></td>
 <td><p>Python</p></td>
 <td><p>C/Python</p></td>
 <td><p>Python</p></td>
 <td><p>Python</p></td>
-<td><p>Python <a class="footnote-reference brackets" href="#pychopfootnote" id="id19" role="doc-noteref"><span class="fn-bracket">[</span>3<span class="fn-bracket">]</span></a></p></td>
-<td><p>Python <a class="footnote-reference brackets" href="#pyfixpfootnote" id="id20" role="doc-noteref"><span class="fn-bracket">[</span>4<span class="fn-bracket">]</span></a></p></td>
-<td><p>Python <a class="footnote-reference brackets" href="#pyfxpfootnote" id="id21" role="doc-noteref"><span class="fn-bracket">[</span>5<span class="fn-bracket">]</span></a></p></td>
+<td><p>Python <a class="footnote-reference brackets" href="#pychopfootnote" id="id21" role="doc-noteref"><span class="fn-bracket">[</span>3<span class="fn-bracket">]</span></a></p></td>
+<td><p>Python <a class="footnote-reference brackets" href="#pyfixpfootnote" id="id22" role="doc-noteref"><span class="fn-bracket">[</span>4<span class="fn-bracket">]</span></a></p></td>
+<td><p>Python <a class="footnote-reference brackets" href="#pyfxpfootnote" id="id23" role="doc-noteref"><span class="fn-bracket">[</span>5<span class="fn-bracket">]</span></a></p></td>
 <td><p>Python</p></td>
 <td><p>C++/Python</p></td>
 </tr>
@@ -430,50 +445,51 @@
 <p class="rubric">Footnotes</p>
 <aside class="footnote-list brackets">
 <aside class="footnote brackets" id="enclfixfootnote" role="doc-footnote">
-<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id3">1</a><span class="fn-bracket">]</span></span>
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id5">1</a><span class="fn-bracket">]</span></span>
 <p><code class="docutils literal notranslate"><span class="pre">en_cl_fix</span></code> has two different fixed-point classes, one handles up to 53 bits, the other has no limitation. However, an operation involving the shorter format cannot produce the longer etc. In the comparison, the longer format was used for all tests.</p>
 </aside>
 <aside class="footnote brackets" id="numfifootnote" role="doc-footnote">
 <span class="label"><span class="fn-bracket">[</span>2<span class="fn-bracket">]</span></span>
-<span class="backrefs">(<a role="doc-backlink" href="#id1">1</a>,<a role="doc-backlink" href="#id4">2</a>,<a role="doc-backlink" href="#id8">3</a>)</span>
+<span class="backrefs">(<a role="doc-backlink" href="#id1">1</a>,<a role="doc-backlink" href="#id2">2</a>,<a role="doc-backlink" href="#id6">3</a>,<a role="doc-backlink" href="#id10">4</a>)</span>
 <p><code class="docutils literal notranslate"><span class="pre">numfi</span></code> is limited to 64 total bits (including results of e.g. multiplication).</p>
 </aside>
 <aside class="footnote brackets" id="pychopfootnote" role="doc-footnote">
 <span class="label"><span class="fn-bracket">[</span>3<span class="fn-bracket">]</span></span>
-<span class="backrefs">(<a role="doc-backlink" href="#id5">1</a>,<a role="doc-backlink" href="#id9">2</a>,<a role="doc-backlink" href="#id13">3</a>,<a role="doc-backlink" href="#id16">4</a>,<a role="doc-backlink" href="#id19">5</a>)</span>
+<span class="backrefs">(<a role="doc-backlink" href="#id7">1</a>,<a role="doc-backlink" href="#id11">2</a>,<a role="doc-backlink" href="#id15">3</a>,<a role="doc-backlink" href="#id18">4</a>,<a role="doc-backlink" href="#id21">5</a>)</span>
 <p><code class="docutils literal notranslate"><span class="pre">pychop</span></code> is essentially a package to simply quantize floating-point NumPy, PyTorch, and JAX-arrays to a corresponding fixed-point or floating-point representation. Computation still happens at the precision of the underlying array.</p>
 </aside>
 <aside class="footnote brackets" id="pyfixpfootnote" role="doc-footnote">
 <span class="label"><span class="fn-bracket">[</span>4<span class="fn-bracket">]</span></span>
-<span class="backrefs">(<a role="doc-backlink" href="#id6">1</a>,<a role="doc-backlink" href="#id10">2</a>,<a role="doc-backlink" href="#id14">3</a>,<a role="doc-backlink" href="#id17">4</a>,<a role="doc-backlink" href="#id20">5</a>)</span>
+<span class="backrefs">(<a role="doc-backlink" href="#id8">1</a>,<a role="doc-backlink" href="#id12">2</a>,<a role="doc-backlink" href="#id16">3</a>,<a role="doc-backlink" href="#id19">4</a>,<a role="doc-backlink" href="#id22">5</a>)</span>
 <p><code class="docutils literal notranslate"><span class="pre">pyfixp</span></code> is essentially a package to simply quantize floating-point NumPy-arrays with doubles to a corresponding fixed-point representation. Computation still happens at the precision of the underlying array.</p>
 </aside>
 <aside class="footnote brackets" id="pyfxpfootnote" role="doc-footnote">
 <span class="label"><span class="fn-bracket">[</span>5<span class="fn-bracket">]</span></span>
-<span class="backrefs">(<a role="doc-backlink" href="#id7">1</a>,<a role="doc-backlink" href="#id11">2</a>,<a role="doc-backlink" href="#id15">3</a>,<a role="doc-backlink" href="#id18">4</a>,<a role="doc-backlink" href="#id21">5</a>)</span>
+<span class="backrefs">(<a role="doc-backlink" href="#id3">1</a>,<a role="doc-backlink" href="#id9">2</a>,<a role="doc-backlink" href="#id13">3</a>,<a role="doc-backlink" href="#id17">4</a>,<a role="doc-backlink" href="#id20">5</a>,<a role="doc-backlink" href="#id23">6</a>)</span>
 <p><code class="docutils literal notranslate"><span class="pre">pyfxp</span></code> is essentially a package to simply quantize floating-point NumPy-arrays with doubles to a corresponding fixed-point representation. Computation still happens at the precision of the underlying array.</p>
 </aside>
 <aside class="footnote brackets" id="fpbinaryfootnote" role="doc-footnote">
-<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id12">6</a><span class="fn-bracket">]</span></span>
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id14">6</a><span class="fn-bracket">]</span></span>
 <p><code class="docutils literal notranslate"><span class="pre">fpbinary</span></code> provides a helper function to convert an array to a list with fixed-point numbers.</p>
 </aside>
 <aside class="footnote brackets" id="wlfootnote" role="doc-footnote">
-<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id2">7</a><span class="fn-bracket">]</span></span>
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id4">7</a><span class="fn-bracket">]</span></span>
 <p>Word length counts all integer bits (including the sign bit) plus all fractional bits. The precision limit applies to intermediate results as well. A binary64 product is exact for two signed 27-bit operands, but can lose a bit for two signed 28-bit operands; see <a class="reference internal" href="#the-issue-with-using-double-for-storing-fixed-point-numbers">The issue with using double for storing fixed-point numbers</a>.</p>
 </aside>
 </aside>
-<div class="table-wrapper docutils container" id="id43">
-<table class="docutils align-default" id="id43">
-<caption><span class="caption-text">Floating-point libraries</span><a class="headerlink" href="#id43" title="Link to this table">¶</a></caption>
+<div class="table-wrapper docutils container" id="id45">
+<table class="docutils align-default" id="id45">
+<caption><span class="caption-text">Floating-point libraries</span><a class="headerlink" href="#id45" title="Link to this table">¶</a></caption>
 <thead>
 <tr class="row-odd"><th class="head stub"><p>Library</p></th>
 <th class="head"><p>APyTypes</p></th>
-<th class="head"><p><a class="reference external" href="https://github.com/mdickinson/bigfloat">bigfloat</a> <a class="footnote-reference brackets" href="#bigfloatfootnote" id="id22" role="doc-noteref"><span class="fn-bracket">[</span>8<span class="fn-bracket">]</span></a></p></th>
-<th class="head"><p><a class="reference external" href="https://github.com/aleaxit/gmpy">gmpy2</a> <a class="footnote-reference brackets" href="#gmpy2footnote" id="id23" role="doc-noteref"><span class="fn-bracket">[</span>9<span class="fn-bracket">]</span></a></p></th>
+<th class="head"><p><a class="reference external" href="https://github.com/nadavrot/arpfloat">arpfloat</a></p></th>
+<th class="head"><p><a class="reference external" href="https://github.com/mdickinson/bigfloat">bigfloat</a> <a class="footnote-reference brackets" href="#bigfloatfootnote" id="id24" role="doc-noteref"><span class="fn-bracket">[</span>9<span class="fn-bracket">]</span></a></p></th>
+<th class="head"><p><a class="reference external" href="https://github.com/graphcore-research/gfloat">gfloat</a></p></th>
+<th class="head"><p><a class="reference external" href="https://github.com/aleaxit/gmpy">gmpy2</a> <a class="footnote-reference brackets" href="#gmpy2footnote" id="id25" role="doc-noteref"><span class="fn-bracket">[</span>11<span class="fn-bracket">]</span></a></p></th>
 <th class="head"><p><a class="reference external" href="https://github.com/mpmath/mpmath">mpmath</a></p></th>
 <th class="head"><p><a class="reference external" href="https://github.com/inEXASCALE/pychop">PyChop</a></p></th>
 <th class="head"><p><a class="reference external" href="https://github.com/florianschanda/PyMPF">PyMPF</a></p></th>
-<th class="head"><p><a class="reference external" href="https://github.com/graphcore-research/gfloat">gfloat</a></p></th>
 <th class="head"><p><a class="reference external" href="https://github.com/yeoshuyi/VeriFloat">VeriFloat</a></p></th>
 </tr>
 </thead>
@@ -483,8 +499,9 @@
 <td><p>No</p></td>
 <td><p>No</p></td>
 <td><p>No</p></td>
-<td><p>Yes <a class="footnote-reference brackets" href="#pychopfootnotefp" id="id26" role="doc-noteref"><span class="fn-bracket">[</span>10<span class="fn-bracket">]</span></a></p></td>
 <td><p>No</p></td>
+<td><p>No</p></td>
+<td><p>Yes <a class="footnote-reference brackets" href="#pychopfootnotefp" id="id28" role="doc-noteref"><span class="fn-bracket">[</span>13<span class="fn-bracket">]</span></a></p></td>
 <td><p>No</p></td>
 <td><p>Yes</p></td>
 </tr>
@@ -492,70 +509,88 @@
 <td><p>Yes</p></td>
 <td><p>Yes</p></td>
 <td><p>Yes</p></td>
+<td><p>Yes <a class="footnote-reference brackets" href="#gfloatfootnote" id="id29" role="doc-noteref"><span class="fn-bracket">[</span>10<span class="fn-bracket">]</span></a></p></td>
 <td><p>Yes</p></td>
-<td><p>Yes <a class="footnote-reference brackets" href="#pychopfootnotefp" id="id27" role="doc-noteref"><span class="fn-bracket">[</span>10<span class="fn-bracket">]</span></a></p></td>
 <td><p>Yes</p></td>
-<td><p>Yes <a class="footnote-reference brackets" href="#gfloatfootnote" id="id28" role="doc-noteref"><span class="fn-bracket">[</span>11<span class="fn-bracket">]</span></a></p></td>
-<td><p>Yes</p></td>
-</tr>
-<tr class="row-even"><th class="stub"><p>Binary representation of number <a class="footnote-reference brackets" href="#binaryfootnote" id="id29" role="doc-noteref"><span class="fn-bracket">[</span>12<span class="fn-bracket">]</span></a></p></th>
-<td><p>Yes</p></td>
-<td><p>No</p></td>
-<td><p>No</p></td>
-<td><p>No</p></td>
-<td><p>No</p></td>
-<td><p>Yes</p></td>
+<td><p>Yes <a class="footnote-reference brackets" href="#pychopfootnotefp" id="id30" role="doc-noteref"><span class="fn-bracket">[</span>13<span class="fn-bracket">]</span></a></p></td>
 <td><p>Yes</p></td>
 <td><p>Yes</p></td>
 </tr>
-<tr class="row-odd"><th class="stub"><p>Maximum wordlength</p></th>
-<td><p>32 bits for exponent, 64 bits for mantissa <a class="footnote-reference brackets" href="#apytypesfootnote" id="id30" role="doc-noteref"><span class="fn-bracket">[</span>13<span class="fn-bracket">]</span></a></p></td>
+<tr class="row-even"><th class="stub"><p>Complex values</p></th>
+<td><p>Yes</p></td>
+<td><p>No</p></td>
+<td><p>No</p></td>
+<td><p>No</p></td>
+<td><p>Yes</p></td>
+<td><p>Yes</p></td>
+<td><p>No</p></td>
+<td><p>No</p></td>
+<td><p>No</p></td>
+</tr>
+<tr class="row-odd"><th class="stub"><p>Binary representation of number <a class="footnote-reference brackets" href="#binaryfootnote" id="id31" role="doc-noteref"><span class="fn-bracket">[</span>14<span class="fn-bracket">]</span></a></p></th>
+<td><p>Yes</p></td>
+<td><p>Yes <a class="footnote-reference brackets" href="#arpfloatfootnote" id="id32" role="doc-noteref"><span class="fn-bracket">[</span>8<span class="fn-bracket">]</span></a></p></td>
+<td><p>No</p></td>
+<td><p>Yes</p></td>
+<td><p>No</p></td>
+<td><p>No</p></td>
+<td><p>No</p></td>
+<td><p>Yes</p></td>
+<td><p>Yes</p></td>
+</tr>
+<tr class="row-even"><th class="stub"><p>Maximum wordlength</p></th>
+<td><p>30 bits for exponent, 61 bits for mantissa</p></td>
+<td><p>64-bit signed internal exponent, arbitrary-precision mantissa</p></td>
+<td><p>None</p></td>
+<td><p>Yes <a class="footnote-reference brackets" href="#gfloatfootnote" id="id33" role="doc-noteref"><span class="fn-bracket">[</span>10<span class="fn-bracket">]</span></a></p></td>
 <td><p>None</p></td>
 <td><p>None</p></td>
-<td><p>None</p></td>
-<td><p>Yes <a class="footnote-reference brackets" href="#pychopfootnotefp" id="id31" role="doc-noteref"><span class="fn-bracket">[</span>10<span class="fn-bracket">]</span></a></p></td>
+<td><p>Yes <a class="footnote-reference brackets" href="#pychopfootnotefp" id="id34" role="doc-noteref"><span class="fn-bracket">[</span>13<span class="fn-bracket">]</span></a></p></td>
 <td><p>18 bits for exponent, none for mantissa</p></td>
-<td><p>Yes <a class="footnote-reference brackets" href="#gfloatfootnote" id="id32" role="doc-noteref"><span class="fn-bracket">[</span>11<span class="fn-bracket">]</span></a></p></td>
 <td><p>60 bits for exponent, <span class="math notranslate nohighlight">\(2^{24}\)</span> for mantissa</p></td>
 </tr>
-<tr class="row-even"><th class="stub"><p>Stochastic rounding</p></th>
+<tr class="row-odd"><th class="stub"><p>Stochastic rounding</p></th>
 <td><p>Yes</p></td>
 <td><p>No</p></td>
 <td><p>No</p></td>
-<td><p>No</p></td>
-<td><p>Yes</p></td>
-<td><p>No</p></td>
-<td><p>Yes <a class="footnote-reference brackets" href="#gfloatfootnote" id="id33" role="doc-noteref"><span class="fn-bracket">[</span>11<span class="fn-bracket">]</span></a></p></td>
-<td><p>Yes</p></td>
-</tr>
-<tr class="row-odd"><th class="stub"><p>Arrays</p></th>
-<td><p>Yes</p></td>
+<td><p>Yes <a class="footnote-reference brackets" href="#gfloatfootnote" id="id35" role="doc-noteref"><span class="fn-bracket">[</span>10<span class="fn-bracket">]</span></a></p></td>
 <td><p>No</p></td>
 <td><p>No</p></td>
 <td><p>Yes</p></td>
-<td><p>Yes <a class="footnote-reference brackets" href="#pychopfootnotefp" id="id34" role="doc-noteref"><span class="fn-bracket">[</span>10<span class="fn-bracket">]</span></a></p></td>
 <td><p>No</p></td>
-<td><p>Yes <a class="footnote-reference brackets" href="#gfloatfootnote" id="id35" role="doc-noteref"><span class="fn-bracket">[</span>11<span class="fn-bracket">]</span></a></p></td>
 <td><p>Yes</p></td>
 </tr>
-<tr class="row-even"><th class="stub"><p>Matrix multiplication (<code class="docutils literal notranslate"><span class="pre">&#64;</span></code>)</p></th>
+<tr class="row-even"><th class="stub"><p>Arrays</p></th>
+<td><p>Yes</p></td>
+<td><p>No</p></td>
+<td><p>No</p></td>
+<td><p>Yes <a class="footnote-reference brackets" href="#gfloatfootnote" id="id36" role="doc-noteref"><span class="fn-bracket">[</span>10<span class="fn-bracket">]</span></a></p></td>
+<td><p>No</p></td>
+<td><p>Yes</p></td>
+<td><p>Yes <a class="footnote-reference brackets" href="#pychopfootnotefp" id="id37" role="doc-noteref"><span class="fn-bracket">[</span>13<span class="fn-bracket">]</span></a></p></td>
+<td><p>No</p></td>
+<td><p>Yes, up to 64 bits per element</p></td>
+</tr>
+<tr class="row-odd"><th class="stub"><p>Matrix multiplication (<code class="docutils literal notranslate"><span class="pre">&#64;</span></code>)</p></th>
 <td><p>Yes</p></td>
 <td><p>N/A</p></td>
 <td><p>N/A</p></td>
-<td><p>Yes</p></td>
-<td><p>Yes <a class="footnote-reference brackets" href="#pychopfootnotefp" id="id36" role="doc-noteref"><span class="fn-bracket">[</span>10<span class="fn-bracket">]</span></a></p></td>
+<td><p>Yes <a class="footnote-reference brackets" href="#gfloatfootnote" id="id38" role="doc-noteref"><span class="fn-bracket">[</span>10<span class="fn-bracket">]</span></a></p></td>
 <td><p>N/A</p></td>
-<td><p>Yes <a class="footnote-reference brackets" href="#gfloatfootnote" id="id37" role="doc-noteref"><span class="fn-bracket">[</span>11<span class="fn-bracket">]</span></a></p></td>
 <td><p>Yes</p></td>
+<td><p>Yes <a class="footnote-reference brackets" href="#pychopfootnotefp" id="id39" role="doc-noteref"><span class="fn-bracket">[</span>13<span class="fn-bracket">]</span></a></p></td>
+<td><p>N/A</p></td>
+<td><p>Via <code class="docutils literal notranslate"><span class="pre">verifloat.matmul</span></code></p></td>
 </tr>
-<tr class="row-odd"><th class="stub"><p>Written in</p></th>
+<tr class="row-even"><th class="stub"><p>Written in</p></th>
 <td><p>C++/Python</p></td>
+<td><p>Rust/Python</p></td>
 <td><p>C/Python</p></td>
+<td><p>Python <a class="footnote-reference brackets" href="#gfloatfootnote" id="id40" role="doc-noteref"><span class="fn-bracket">[</span>10<span class="fn-bracket">]</span></a></p></td>
 <td><p>C/Python</p></td>
-<td><p>Python <a class="footnote-reference brackets" href="#mpmathfootnote" id="id38" role="doc-noteref"><span class="fn-bracket">[</span>14<span class="fn-bracket">]</span></a></p></td>
-<td><p>Python <a class="footnote-reference brackets" href="#pychopfootnotefp" id="id39" role="doc-noteref"><span class="fn-bracket">[</span>10<span class="fn-bracket">]</span></a></p></td>
+<td><p>Python <a class="footnote-reference brackets" href="#mpmathfootnote" id="id41" role="doc-noteref"><span class="fn-bracket">[</span>12<span class="fn-bracket">]</span></a></p></td>
+<td><p>Python <a class="footnote-reference brackets" href="#pychopfootnotefp" id="id42" role="doc-noteref"><span class="fn-bracket">[</span>13<span class="fn-bracket">]</span></a></p></td>
 <td><p>Python</p></td>
-<td><p>Python <a class="footnote-reference brackets" href="#gfloatfootnote" id="id40" role="doc-noteref"><span class="fn-bracket">[</span>11<span class="fn-bracket">]</span></a></p></td>
 <td><p>C++/Python</p></td>
 </tr>
 </tbody>
@@ -563,35 +598,35 @@
 </div>
 <p class="rubric">Footnotes</p>
 <aside class="footnote-list brackets">
+<aside class="footnote brackets" id="arpfloatfootnote" role="doc-footnote">
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id32">8</a><span class="fn-bracket">]</span></span>
+<p><code class="docutils literal notranslate"><span class="pre">arpfloat</span></code> exposes the sign, unbiased exponent and significand separately. The Python method <code class="docutils literal notranslate"><span class="pre">get_mantissa()</span></code> returns only the low 64 bits of the significand, which includes the implicit leading bit for normal numbers.</p>
+</aside>
 <aside class="footnote brackets" id="bigfloatfootnote" role="doc-footnote">
-<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id22">8</a><span class="fn-bracket">]</span></span>
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id24">9</a><span class="fn-bracket">]</span></span>
 <p><code class="docutils literal notranslate"><span class="pre">bigfloat</span></code> is a Python wrapper around the <a class="reference external" href="https://www.mpfr.org/">GNU MPFR</a> library.</p>
 </aside>
-<aside class="footnote brackets" id="gmpy2footnote" role="doc-footnote">
-<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id23">9</a><span class="fn-bracket">]</span></span>
-<p><code class="docutils literal notranslate"><span class="pre">gmpy2</span></code> is a Python wrapper around the <a class="reference external" href="https://www.mpfr.org/">GNU MPFR</a> and <a class="reference external" href="https://www.multiprecision.org/">GNU MPC</a> libraries.</p>
-</aside>
-<aside class="footnote brackets" id="pychopfootnotefp" role="doc-footnote">
-<span class="label"><span class="fn-bracket">[</span>10<span class="fn-bracket">]</span></span>
-<span class="backrefs">(<a role="doc-backlink" href="#id26">1</a>,<a role="doc-backlink" href="#id27">2</a>,<a role="doc-backlink" href="#id31">3</a>,<a role="doc-backlink" href="#id34">4</a>,<a role="doc-backlink" href="#id36">5</a>,<a role="doc-backlink" href="#id39">6</a>)</span>
-<p><code class="docutils literal notranslate"><span class="pre">pychop</span></code> is essentially a package to simply quantize floating-point NumPy, PyTorch, and JAX-arrays to a given fixed-point or floating-point representation. Computation still happens at the precision of the underlying array.</p>
-</aside>
 <aside class="footnote brackets" id="gfloatfootnote" role="doc-footnote">
-<span class="label"><span class="fn-bracket">[</span>11<span class="fn-bracket">]</span></span>
-<span class="backrefs">(<a role="doc-backlink" href="#id28">1</a>,<a role="doc-backlink" href="#id32">2</a>,<a role="doc-backlink" href="#id33">3</a>,<a role="doc-backlink" href="#id35">4</a>,<a role="doc-backlink" href="#id37">5</a>,<a role="doc-backlink" href="#id40">6</a>)</span>
+<span class="label"><span class="fn-bracket">[</span>10<span class="fn-bracket">]</span></span>
+<span class="backrefs">(<a role="doc-backlink" href="#id29">1</a>,<a role="doc-backlink" href="#id33">2</a>,<a role="doc-backlink" href="#id35">3</a>,<a role="doc-backlink" href="#id36">4</a>,<a role="doc-backlink" href="#id38">5</a>,<a role="doc-backlink" href="#id40">6</a>)</span>
 <p><code class="docutils literal notranslate"><span class="pre">gfloat</span></code> is a package for encoding/decoding floating-point numbers. Floating-point NumPy, PyTorch, and JAX-arrays are quantized to a given floating-point representation, and computation still happens at the precision of the underlying array.</p>
 </aside>
-<aside class="footnote brackets" id="binaryfootnote" role="doc-footnote">
-<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id29">12</a><span class="fn-bracket">]</span></span>
-<p>This means that it is possible to get a binary representation for comparison with, e.g., a hardware implementation.</p>
-</aside>
-<aside class="footnote brackets" id="apytypesfootnote" role="doc-footnote">
-<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id30">13</a><span class="fn-bracket">]</span></span>
-<p>This is a design choice since <code class="docutils literal notranslate"><span class="pre">apytypes</span></code>  is aimed at simulating shorter custom formats. However, there is unlimited word length support for fixed-point values which can, if deemed suitable at a later time, be used for floating-point as well.</p>
+<aside class="footnote brackets" id="gmpy2footnote" role="doc-footnote">
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id25">11</a><span class="fn-bracket">]</span></span>
+<p><code class="docutils literal notranslate"><span class="pre">gmpy2</span></code> is a Python wrapper around the <a class="reference external" href="https://www.mpfr.org/">GNU MPFR</a> and <a class="reference external" href="https://www.multiprecision.org/">GNU MPC</a> libraries.</p>
 </aside>
 <aside class="footnote brackets" id="mpmathfootnote" role="doc-footnote">
-<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id38">14</a><span class="fn-bracket">]</span></span>
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id41">12</a><span class="fn-bracket">]</span></span>
 <p><code class="docutils literal notranslate"><span class="pre">mpmath</span></code> can use <code class="docutils literal notranslate"><span class="pre">gmpy</span></code> as a backend to do faster arithmetic, but uses Python integers by default.</p>
+</aside>
+<aside class="footnote brackets" id="pychopfootnotefp" role="doc-footnote">
+<span class="label"><span class="fn-bracket">[</span>13<span class="fn-bracket">]</span></span>
+<span class="backrefs">(<a role="doc-backlink" href="#id28">1</a>,<a role="doc-backlink" href="#id30">2</a>,<a role="doc-backlink" href="#id34">3</a>,<a role="doc-backlink" href="#id37">4</a>,<a role="doc-backlink" href="#id39">5</a>,<a role="doc-backlink" href="#id42">6</a>)</span>
+<p><code class="docutils literal notranslate"><span class="pre">pychop</span></code> is essentially a package to simply quantize floating-point NumPy, PyTorch, and JAX-arrays to a given fixed-point or floating-point representation. Computation still happens at the precision of the underlying array.</p>
+</aside>
+<aside class="footnote brackets" id="binaryfootnote" role="doc-footnote">
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id31">14</a><span class="fn-bracket">]</span></span>
+<p>This means that it is possible to get a binary representation for comparison with, e.g., a hardware implementation.</p>
 </aside>
 </aside>
 </section>
@@ -614,9 +649,9 @@ each</strong> is the first width where quotients on <em>opposite</em> sides of a
 midpoint can become the same double, making correct round-to-nearest
 impossible from that double alone.</p></li>
 </ul>
-<div class="table-wrapper docutils container" id="id44">
-<table class="docutils align-default" id="id44">
-<caption><span class="caption-text">Signed fixed-point limits (bits) by floating-point format</span><a class="headerlink" href="#id44" title="Link to this table">¶</a></caption>
+<div class="table-wrapper docutils container" id="id46">
+<table class="docutils align-default" id="id46">
+<caption><span class="caption-text">Signed fixed-point limits (bits) by floating-point format</span><a class="headerlink" href="#id46" title="Link to this table">¶</a></caption>
 <thead>
 <tr class="row-odd"><th class="head"><p>Arithmetic format</p></th>
 <th class="head"><p>Significand precision</p></th>
@@ -674,14 +709,58 @@ with PyChop using binary32 storage and accumulation.</p>
 </section>
 <section id="performance-comparison">
 <h2>Performance comparison<a class="headerlink" href="#performance-comparison" title="Link to this heading">¶</a></h2>
-<p>This benchmark compares relevant fixed-point libraries from the list above.
-It is updated every documentation build and may vary over time as the code is further optimized.</p>
-<img alt="Benchmark numbers for different fixed-point libraries." src="_images/comparison.png" />
-<img alt="Benchmark relative to APyTypes for different fixed-point libraries." src="_images/comparison_relative.png" />
+<p>The benchmarks run on every documentation build. Timings can vary between runs.
+Relative times divide each library’s time by the APyTypes time for the same
+operation and format. Values below 1 indicate faster execution.</p>
+<section id="fixed-point-performance">
+<h3>Fixed-point performance<a class="headerlink" href="#fixed-point-performance" title="Link to this heading">¶</a></h3>
+<img alt="Benchmark numbers for different fixed-point libraries." class="only-light" src="_images/comparison.png" />
+<img alt="Benchmark numbers for different fixed-point libraries." class="only-dark" src="_images/comparison-dark.png" />
+<img alt="Benchmark relative to APyTypes for different fixed-point libraries." class="only-light" src="_images/comparison_relative.png" />
+<img alt="Benchmark relative to APyTypes for different fixed-point libraries." class="only-dark" src="_images/comparison_relative-dark.png" />
+</section>
+<section id="floating-point-performance">
+<h3>Floating-point performance<a class="headerlink" href="#floating-point-performance" title="Link to this heading">¶</a></h3>
+<p>The benchmarks use two floating-point formats.
+Both have one sign bit. The <strong>10-bit</strong> format (E4M5) has 4 exponent bits and
+5 stored mantissa bits. The <strong>70-bit</strong> format (E13M56) has 13 exponent bits
+and 56 stored mantissa bits. All three libraries round to nearest, ties to even.</p>
+<p>The charts show the median time per operation over three timed runs after
+<code class="docutils literal notranslate"><span class="pre">timeit</span></code> selects the loop count. The time axis is logarithmic. In the
+relative charts, the horizontal line marks the APyTypes baseline.
+Unsupported operations are recorded as <code class="docutils literal notranslate"><span class="pre">NaN</span></code> and leave an empty bar position.</p>
+<p class="rubric">Scalars</p>
+<p>The scalar benchmarks compare APyTypes, arpfloat and VeriFloat.
+The inputs are the Python floats <code class="docutils literal notranslate"><span class="pre">0.37</span></code> and <code class="docutils literal notranslate"><span class="pre">-1.54</span></code>. Arithmetic uses
+operands already rounded to the target format. Conversion to and from Python
+<code class="docutils literal notranslate"><span class="pre">float</span></code> is timed separately, excluding format setup. For arpfloat, converting
+from a Python float includes creating a binary64 value and casting it to the
+target format.</p>
+<img alt="Time per floating-point scalar operation for E4M5 and E13M56." class="only-light" src="_images/comparison_float.png" />
+<img alt="Time per floating-point scalar operation for E4M5 and E13M56." class="only-dark" src="_images/comparison_float-dark.png" />
+<img alt="Floating-point scalar operation times relative to APyTypes for E4M5 and E13M56." class="only-light" src="_images/comparison_float_relative.png" />
+<img alt="Floating-point scalar operation times relative to APyTypes for E4M5 and E13M56." class="only-dark" src="_images/comparison_float_relative-dark.png" />
+<p class="rubric">Arrays</p>
+<p>The array benchmarks use the same randomly generated inputs for each library
+and format. They time whole operations on 200 × 200 matrices or 200-element
+vectors, not individual elements. Matrix–scalar operations use <code class="docutils literal notranslate"><span class="pre">-0.375</span></code>.
+Only the conversion benchmarks include conversion to or from NumPy.</p>
+<p>For dot products and matrix multiplication, APyTypes uses <code class="docutils literal notranslate"><span class="pre">&#64;</span></code> and VeriFloat
+uses <code class="docutils literal notranslate"><span class="pre">verifloat.matmul</span></code> with a sequential accumulator. Both round each
+product and each running sum to the input format in index order.</p>
+<p>Only APyTypes supports both array formats. VeriFloat arrays are limited to
+64 bits per element, and arpfloat has no native array type. The E13M56
+panel of the relative chart therefore shows only the APyTypes baseline.</p>
+<img alt="Array operation times for APyTypes and VeriFloat in E4M5 and APyTypes alone in E13M56." class="only-light" src="_images/comparison_float_array.png" />
+<img alt="Array operation times for APyTypes and VeriFloat in E4M5 and APyTypes alone in E13M56." class="only-dark" src="_images/comparison_float_array-dark.png" />
+<img alt="Array operation times relative to APyTypes for E4M5 and E13M56, with unsupported results left blank." class="only-light" src="_images/comparison_float_array_relative.png" />
+<img alt="Array operation times relative to APyTypes for E4M5 and E13M56, with unsupported results left blank." class="only-dark" src="_images/comparison_float_array_relative-dark.png" />
+</section>
 </section>
 <section id="feature-comparison">
 <h2>Feature comparison<a class="headerlink" href="#feature-comparison" title="Link to this heading">¶</a></h2>
-<img alt="Feature matrix for different fixed-point libraries." src="_images/comparison_matrix.png" />
+<img alt="Feature matrix for different fixed-point libraries." class="only-light" src="_images/comparison_matrix.png" />
+<img alt="Feature matrix for different fixed-point libraries." class="only-dark" src="_images/comparison_matrix-dark.png" />
 </section>
 </section>
 
@@ -750,7 +829,11 @@ It is updated every documentation build and may vary over time as the code is fu
 <li><a class="reference internal" href="#">Comparison</a><ul>
 <li><a class="reference internal" href="#comparison-matrix">Comparison matrix</a></li>
 <li><a class="reference internal" href="#the-issue-with-using-double-for-storing-fixed-point-numbers">The issue with using double for storing fixed-point numbers</a></li>
-<li><a class="reference internal" href="#performance-comparison">Performance comparison</a></li>
+<li><a class="reference internal" href="#performance-comparison">Performance comparison</a><ul>
+<li><a class="reference internal" href="#fixed-point-performance">Fixed-point performance</a></li>
+<li><a class="reference internal" href="#floating-point-performance">Floating-point performance</a></li>
+</ul>
+</li>
 <li><a class="reference internal" href="#feature-comparison">Feature comparison</a></li>
 </ul>
 </li>
