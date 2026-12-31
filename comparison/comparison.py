@@ -1,14 +1,17 @@
-import os
 import sys
 import timeit
+from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.colors import ListedColormap
+from matplotlib.patches import Patch
 
-# Set up path for en_cl_fix
-root = os.path.dirname(__file__)  # noqa: PTH120
-en_cl_path = os.path.join(root, "../en_cl_fix/bittrue/models/python")  # noqa: PTH118
-sys.path.append(en_cl_path)
+sys.path.append(str(Path(__file__).resolve().parents[1] / "docs" / "_plots"))
+from plot_theme import THEMES
+
+root = Path(__file__).resolve().parents[1]
+sys.path.append(str(root / "en_cl_fix" / "bittrue" / "models" / "python"))
 
 libraries = {
     "APyTypes": "compare_apytypes",
@@ -67,90 +70,78 @@ benchmarks = {
     "Matrix multiplication": ("c = a @ b", CREATE_TWO_ARRAYS),
 }
 
-results = {}
-for lib_name, file in libraries.items():
-    results[lib_name] = []
-    for name, (func, setup) in benchmarks.items():
-        setup_tmp = (
-            f"import importlib; lib = importlib.import_module('{file}');" + setup
-        )
-        try:
-            num, timing = timeit.Timer(stmt=func, setup=setup_tmp).autorange()
-            results[lib_name].append(timing / num)
-            print(f"{lib_name} {name} (average of {num}): {timing / num}")
-        except Exception as e:
-            results[lib_name].append(float("NaN"))
-            print(f"{lib_name} {name}: Error ({e})")
 
-# %%
-fig, ax = plt.subplots(layout="constrained", figsize=(8, 10))
-
-x = np.arange(len(benchmarks))  # the label locations
-width = 1 / (len(libraries) + 2)  # the width of the bars
-
-for multiplier, (library, measurement) in enumerate(results.items()):
-    offset = width * multiplier
-    rects = ax.bar(x + offset, measurement, width, label=library)
-
-ax.set_yscale("log")
-ax.set_ylabel("Time, s")
-ax.set_xticks(
-    x + (len(libraries) - 1) * width / 2,
-    benchmarks.keys(),
-    rotation=90,
-)
-ax.legend(loc="upper left")
-ax.set_xbound((-0.5, len(benchmarks)))
-ax.grid(True, which="major", axis="y")
-fig.savefig("comparison.png")
+def benchmark():
+    results = {}
+    for lib_name, file in libraries.items():
+        results[lib_name] = []
+        for name, (func, setup) in benchmarks.items():
+            setup_tmp = (
+                f"import importlib; lib = importlib.import_module('{file}');" + setup
+            )
+            try:
+                num, timing = timeit.Timer(stmt=func, setup=setup_tmp).autorange()
+                results[lib_name].append(timing / num)
+                print(f"{lib_name} {name} (average of {num}): {timing / num}")
+            except Exception as e:
+                results[lib_name].append(float("NaN"))
+                print(f"{lib_name} {name}: Error ({e})")
+    return results
 
 
-fig, ax = plt.subplots(layout="constrained", figsize=(8, 10))
+def plot_timings(results, theme, *, relative):
+    fig, ax = plt.subplots(layout="constrained", figsize=(8, 10))
+    x = np.arange(len(benchmarks))
+    width = 1 / (len(results) + 2)
+    if relative:
+        ax.axhline(1, lw=2, color=theme.blue)
+    for i, (library, measurement) in enumerate(results.items()):
+        offset = (i - (len(results) - 1) / 2) * width
+        if relative:
+            values = np.array(measurement) / np.array(results["APyTypes"])
+            ax.bar(x + offset, values - 1, width, label=library, bottom=1)
+        else:
+            ax.bar(x + offset, measurement, width, label=library)
 
-x = np.arange(len(benchmarks))  # the label locations
-width = 1 / (len(libraries) + 2)  # the width of the bars
-ax.axhline(1, lw=2, color="C0", zorder=-2)
-ax.grid(True, which="major", axis="y")
+    ax.set_yscale("log")
+    ax.set_ylabel("Relative time" if relative else "Time, s")
+    ax.set_xticks(x, benchmarks.keys(), rotation=90)
+    ax.set_xlim(-0.5, len(benchmarks) - 0.5)
+    ax.grid(axis="y")
+    fig.legend(loc="outside upper center", ncols=4, frameon=False)
+    theme.save(fig, "comparison_relative" if relative else "comparison")
 
-for multiplier, (library, measurement) in enumerate(results.items()):
-    offset = width * multiplier
-    rects = ax.bar(
-        x + offset,
-        np.array(measurement) / np.array(results["APyTypes"]) - 1,
-        width,
-        label=library,
-        bottom=1,
+
+def plot_matrix(results, theme):
+    fig, ax = plt.subplots(layout="constrained", figsize=(8, 5))
+    working = np.array(list(results.values())) > 0
+    ax.pcolormesh(
+        working,
+        cmap=ListedColormap([theme.red, theme.green]),
+        vmin=0,
+        vmax=1,
+        edgecolors=theme.background,
+        linewidth=0.5,
     )
-
-ax.set_yscale("log")
-ax.set_ylabel("Relative time")
-ax.set_xticks(
-    x + (len(libraries) - 1) * width / 2,
-    benchmarks.keys(),
-    rotation=90,
-)
-ax.legend(loc="upper right")
-ax.set_xbound((-0.5, len(benchmarks)))
-fig.savefig("comparison_relative.png")
-
-
-working = []
-
-
-def map_color(b):
-    return (0, 255, 0) if b else (255, 0, 0)
+    ax.invert_yaxis()
+    ax.set_xticks(np.arange(len(benchmarks)) + 0.5, benchmarks.keys(), rotation=90)
+    ax.set_yticks(np.arange(len(results)) + 0.5, results.keys())
+    fig.legend(
+        handles=[
+            Patch(color=theme.green, label="Supported"),
+            Patch(color=theme.red, label="Unsupported"),
+        ],
+        loc="outside upper center",
+        ncols=2,
+        frameon=False,
+    )
+    theme.save(fig, "comparison_matrix")
 
 
-for library, measurement in results.items():
-    working.append([map_color(m > 0) for m in measurement])
-
-working = np.array(working)
-fig, ax = plt.subplots(layout="constrained", figsize=(8, 5))
-ax.imshow(working)
-ax.set_xticks(
-    x,
-    benchmarks.keys(),
-    rotation=90,
-)
-ax.set_yticks(range(len(libraries)), libraries.keys())
-fig.savefig("comparison_matrix.png")
+if __name__ == "__main__":
+    results = benchmark()
+    for theme in THEMES:
+        with theme.style():
+            plot_timings(results, theme, relative=False)
+            plot_timings(results, theme, relative=True)
+            plot_matrix(results, theme)

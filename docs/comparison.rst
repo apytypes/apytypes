@@ -325,10 +325,10 @@ operation and format. Values below 1 indicate faster execution.
 Fixed-point performance
 ~~~~~~~~~~~~~~~~~~~~~~~
 
-.. image:: _static/comparison.png
+.. themed-plot:: comparison
     :alt: Benchmark numbers for different fixed-point libraries.
 
-.. image:: _static/comparison_relative.png
+.. themed-plot:: comparison_relative
     :alt: Benchmark relative to APyTypes for different fixed-point libraries.
 
 Floating-point performance
@@ -353,10 +353,10 @@ operands already rounded to the target format. Conversion to and from Python
 from a Python float includes creating a binary64 value and casting it to the
 target format.
 
-.. image:: _static/comparison_float.png
+.. themed-plot:: comparison_float
     :alt: Time per floating-point scalar operation for E4M5 and E13M56.
 
-.. image:: _static/comparison_float_relative.png
+.. themed-plot:: comparison_float_relative
     :alt: Floating-point scalar operation times relative to APyTypes for E4M5 and E13M56.
 
 .. rubric:: Arrays
@@ -374,14 +374,14 @@ Only APyTypes supports both array formats. VeriFloat arrays are limited to
 64 bits per element, and arpfloat has no native array type. The E13M56
 panel of the relative chart therefore shows only the APyTypes baseline.
 
-.. image:: _static/comparison_float_array.png
+.. themed-plot:: comparison_float_array
     :alt: Array operation times for APyTypes and VeriFloat in E4M5 and APyTypes alone in E13M56.
 
-.. image:: _static/comparison_float_array_relative.png
+.. themed-plot:: comparison_float_array_relative
     :alt: Array operation times relative to APyTypes for E4M5 and E13M56, with unsupported results left blank.
 
 Feature comparison
 ------------------
 
-.. image:: _static/comparison_matrix.png
+.. themed-plot:: comparison_matrix
     :alt: Feature matrix for different fixed-point libraries.
