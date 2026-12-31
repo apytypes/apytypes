@@ -2,9 +2,9 @@ import random
 
 import pytest
 
-from apytypes import APyFloat, APyFloatQuantizationContext
+from apytypes import APyFloat, APyFloatArray, APyFloatQuantizationContext
 from apytypes import QuantizationMode as Q
-from apytypes._apytypes import _fma
+from apytypes._apytypes import _fma, _fused_dot
 
 
 def _integer(x: APyFloat) -> tuple[int, int]:
@@ -13,16 +13,22 @@ def _integer(x: APyFloat) -> tuple[int, int]:
     return -n if x.sign else n, max(1, x.exp) - x.bias - x.man_bits
 
 
-def _reference(a: APyFloat, b: APyFloat, c: APyFloat, dst: APyFloat, mode: Q):
+def _reference(
+    a: list[APyFloat], b: list[APyFloat], c: APyFloat, dst: APyFloat, mode: Q
+):
     """Align in unbounded Python integers, then round the exact sum once."""
-    x, xe = _integer(a)
-    y, ye = _integer(b)
-    z, ze = _integer(c)
-    scale = min(xe + ye, ze)
-    total = ((x * y) << (xe + ye - scale)) + (z << (ze - scale))
+    terms = [_integer(c)]
+    same_sign = True
+    for lhs, rhs in zip(a, b, strict=True):
+        x, xe = _integer(lhs)
+        y, ye = _integer(rhs)
+        terms.append((x * y, xe + ye))
+        same_sign &= (lhs.sign != rhs.sign) == c.sign
+    scale = min(e for _, e in terms)
+    total = sum(x << (e - scale) for x, e in terms)
     sign = total < 0
     if not total:
-        sign = c.sign if (a.sign != b.sign) == c.sign else mode == Q.TO_NEG
+        sign = c.sign if same_sign else mode == Q.TO_NEG
 
     bits = dst.man_bits
     exp = max(1, abs(total).bit_length() - 1 + scale + dst.bias) if total else 1
@@ -80,7 +86,7 @@ def test_fma_integer_reference(mode: Q):
             for _ in range(250):
                 a, b, c, dst = (finite(width) for _ in range(4))
                 result = _fma(a, b, c, dst)
-                expected = _reference(a, b, c, dst, mode)
+                expected = _reference([a], [b], c, dst, mode)
                 assert result.is_identical(expected), (a, b, c, result, expected)
 
 
@@ -176,3 +182,155 @@ def test_fma_weighted_low_bits():
         c = APyFloat(0, 0, ((threshold & 31) << 4) + tail, 7, 9, 62)
         with APyFloatQuantizationContext(Q.STOCH_WEIGHTED, seed=5489):
             assert _fma(one, b, c, one).man == expected
+
+
+def _vector(values: list[APyFloat]) -> APyFloatArray:
+    first = values[0]
+    return APyFloatArray(
+        [v.sign for v in values],
+        [v.exp for v in values],
+        [v.man for v in values],
+        first.exp_bits,
+        first.man_bits,
+        first.bias,
+    )
+
+
+@pytest.mark.parametrize(
+    "mode", [m for m in Q if m not in (Q.STOCH_EQUAL, Q.STOCH_WEIGHTED)]
+)
+def test_fused_dot_integer_reference(mode: Q):
+    rng = random.Random(131)
+
+    def vector(width: int, n: int):
+        bits = rng.choice([1, 10, 23, 52, 61])
+        bias = rng.randrange(1 << width)
+        return [
+            APyFloat(
+                rng.randrange(2),
+                rng.randrange((1 << width) - 1),
+                rng.getrandbits(bits),
+                width,
+                bits,
+                bias,
+            )
+            for _ in range(n)
+        ]
+
+    with APyFloatQuantizationContext(mode):
+        for _ in range(60):
+            # Alternate sparse and dense groups to exercise scratch reuse.
+            for width in (13, 4):
+                n = rng.choice([1, 2, 3, 5, 16, 33])
+                a = vector(width, n)
+                b = vector(width - 1, n)
+                c = vector(width, 1)[0]
+                dst = vector(width + 1, 1)[0]
+                result = _fused_dot(_vector(a), _vector(b), c, dst)
+                expected = _reference(a, b, c, dst, mode)
+                assert result.is_identical(expected), (a, b, c, result, expected)
+
+
+def test_fused_dot_one_rounding():
+    zero = APyFloat(0, 0, 0, 5, 10)
+    one = APyFloat(0, 15, 0, 5, 10)
+    h = APyFloat(0, 30, 0, 5, 10)
+    two = APyFloat(0, 16, 0, 5, 10)
+    # Both products individually overflow, but they cancel before rounding.
+    assert _fused_dot(_vector([h, -h]), _vector([two, two]), one, zero).is_identical(
+        one
+    )
+    # Rounding the group before adding the incoming accumulator would lose one.
+    assert _fused_dot(_vector([h, one]), _vector([one, one]), -h, zero).is_identical(
+        one
+    )
+    # Two products that individually underflow to zero sum to a subnormal.
+    half = APyFloat(0, 14, 0, 5, 10)
+    tiny = APyFloat(0, 0, 1, 5, 10)
+    assert _fused_dot(
+        _vector([half, half]), _vector([tiny, tiny]), zero, zero
+    ).is_identical(tiny)
+
+
+def test_fused_dot_extreme_gaps():
+    bias = (1 << 29) - 1
+    huge = APyFloat(0, 2 * bias, (1 << 61) - 1, 30, 61)
+    one = APyFloat(0, bias, 0, 30, 61)
+    tiny = APyFloat(0, 0, 1, 30, 61)
+    zero = APyFloat(0, 0, 0, 30, 61)
+    # The largest and smallest product scales differ by over two billion bits.
+    # Cancel two widely separated pairs, leaving only the lowest nonzero term.
+    a = _vector([tiny, huge, one, -huge, -one, tiny, -tiny])
+    b = _vector([one, huge, one, huge, one, tiny, tiny])
+    assert _fused_dot(a, b, zero, one).is_identical(tiny)
+    assert _fused_dot(a, b, -tiny, one).is_identical(zero)
+    # A borrow must propagate across the whole gap, for either result sign.
+    below = APyFloat(0, bias - 1, (1 << 61) - 1, 30, 61)
+    with APyFloatQuantizationContext(Q.TO_ZERO):
+        assert _fused_dot(
+            _vector([one, -tiny]), _vector([one, tiny]), zero, one
+        ).is_identical(below)
+        assert _fused_dot(
+            _vector([-one, tiny]), _vector([one, tiny]), zero, one
+        ).is_identical(-below)
+
+
+@pytest.mark.parametrize("gap", [255, 256, 1023, 1024, 1025, 4096])
+def test_fused_dot_block_boundaries(gap: int):
+    # With no explicit mantissa the product starts exactly at bit "gap".
+    # For multiples of 256 the borrow puts the leading bit in the preceding
+    # block, which need not be physically present.
+    one = APyFloat(0, 8191, 0, 14, 0)
+    tiny = APyFloat(0, 8191 - gap, 0, 14, 0)
+    zero = APyFloat(0, 0, 0, 5, 10)
+    below = APyFloat(0, 14, 1023, 5, 10)
+    with APyFloatQuantizationContext(Q.TO_ZERO):
+        result = _fused_dot(_vector([one, -tiny]), _vector([one, one]), zero, zero)
+        assert result.is_identical(below)
+
+
+def test_fused_dot_many_carries():
+    # Accumulate full-width products on both sides of a gap. Carries cross
+    # limb boundaries before the high terms cancel.
+    large = APyFloat(0, 4094, (1 << 61) - 1, 12, 61)
+    small = APyFloat(0, 2047, (1 << 61) - 1, 12, 61)
+    zero = APyFloat(0, 0, 0, 12, 61)
+    a = [large, small, -large] * 513
+    b = [large, small, large] * 513
+    expected = _reference(a, b, zero, zero, Q.TIES_EVEN)
+    assert _fused_dot(_vector(a), _vector(b), zero, zero).is_identical(expected)
+
+
+def test_fused_dot_special_values():
+    zero = APyFloat(0, 0, 0, 4, 3)
+    one = APyFloat(0, 7, 0, 4, 3)
+    inf = APyFloat(0, 15, 0, 4, 3)
+    nan = APyFloat(0, 15, 1, 4, 3)
+    ones = _vector([one, one])
+    assert _fused_dot(_vector([inf, -inf]), ones, zero, one).is_nan
+    assert _fused_dot(_vector([inf, inf]), _vector([one, zero]), zero, one).is_nan
+    assert _fused_dot(_vector([inf, nan]), ones, zero, one).is_nan
+    assert _fused_dot(_vector([inf, one]), ones, -inf, one).is_nan
+    assert _fused_dot(_vector([-inf, one]), ones, -inf, one).is_identical(-inf)
+    zeros = _vector([-zero, -zero])
+    assert _fused_dot(zeros, ones, -zero, one).is_identical(-zero)
+    assert _fused_dot(zeros, ones, zero, one).is_identical(zero)
+    with APyFloatQuantizationContext(Q.TO_NEG):
+        assert _fused_dot(zeros, ones, zero, one).is_identical(-zero)
+        assert _fused_dot(_vector([one, -one]), ones, zero, one).is_identical(-zero)
+
+
+@pytest.mark.parametrize("mode", [Q.STOCH_EQUAL, Q.STOCH_WEIGHTED])
+def test_fused_dot_stochastic_replay(mode: Q):
+    one = APyFloat(0, 2047, 0, 12, 61)
+    huge = APyFloat(0, 4094, 0, 12, 61)
+    small = APyFloat(0, 2041, 0, 12, 61)
+    dst = APyFloat(0, 7, 0, 4, 3)
+    a = _vector([huge, small, small, -huge])
+    b = _vector([huge, one, one, huge])
+    with APyFloatQuantizationContext(mode, seed=131):
+        results = [_fused_dot(a, b, one, dst).man for _ in range(128)]
+    with APyFloatQuantizationContext(mode, seed=131):
+        twice = APyFloat(0, 2048, 0, 12, 61)
+        assert results == [_fma(twice, small, one, dst).man for _ in range(128)]
+    assert set(results) == {0, 1}

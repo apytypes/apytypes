@@ -149,6 +149,9 @@ class ConvolutionMode(enum.Enum):
     """
 
 def _fma(a: APyFloat, b: APyFloat, c: APyFloat, dst: APyFloat, /) -> APyFloat: ...
+def _fused_dot(
+    a: APyFloatArray, b: APyFloatArray, c: APyFloat, dst: APyFloat, /
+) -> APyFloat: ...
 def set_float_quantization_mode(mode: QuantizationMode) -> None:
     """
     Set current quantization context.

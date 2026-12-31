@@ -32,37 +32,96 @@ struct ExactSum {
             ? 0
             : limb_vector_to_uint64(limbs, index * (64 / APY_LIMB_SIZE_BITS));
     }
-
-    // Read 64 consecutive bits, zero-extended past either end.
-    man_t window(std::int64_t start) const
-    {
-        if (start <= -64) {
-            return 0;
-        }
-        if (start < 0) {
-            return word(0) << -start;
-        }
-        const auto index = start / 64;
-        const auto shift = start % 64;
-        const auto low = word(index) >> shift;
-        return shift ? low | (word(index + 1) << (64 - shift)) : low;
-    }
-
-    // Compare the entire discarded fraction to a uniform random fraction,
-    // drawing another word only on a tie. A sticky bit cannot encode its weight.
-    bool weighted_increment(std::int64_t cut, std::int64_t bottom) const
-    {
-        while (cut > bottom) {
-            cut -= 64;
-            const auto part = window(cut);
-            const auto threshold = ~rnd64_fp();
-            if (part != threshold) {
-                return part > threshold;
-            }
-        }
-        return false;
-    }
 };
+
+// Read 64 consecutive bits, zero-extended past either end.
+template <class Sum> inline man_t window(const Sum& sum, std::int64_t start)
+{
+    if (start <= -64) {
+        return 0;
+    }
+    if (start < 0) {
+        return sum.word(0) << -start;
+    }
+    const auto index = start / 64;
+    const auto shift = start % 64;
+    const auto low = sum.word(index) >> shift;
+    return shift ? low | (sum.word(index + 1) << (64 - shift)) : low;
+}
+
+// Compare the entire discarded fraction to a uniform random fraction,
+// drawing another word only on a tie. A sticky bit cannot encode its weight.
+template <class Sum>
+inline bool weighted_increment(const Sum& sum, std::int64_t cut, std::int64_t bottom)
+{
+    while (cut > bottom) {
+        cut -= 64;
+        const auto part = window(sum, cut);
+        const auto threshold = ~rnd64_fp();
+        if (part != threshold) {
+            return part > threshold;
+        }
+    }
+    return false;
+}
+
+// Both a scalar FMA and an exact group expose the same logical 64-bit words.
+// Only after cancellation do we locate the rounding point and inspect the tail.
+template <class Sum>
+inline APyFloatData round_exact(
+    const Sum& sum,
+    std::int64_t low_exp,
+    std::int64_t top,
+    std::int64_t bottom,
+    bool sign,
+    const APyFloatSpec& dst,
+    QuantizationMode qntz
+)
+{
+    const exp_t max_exp = (exp_t(1) << dst.exp_bits) - 1;
+    const auto biased = low_exp + top + dst.bias;
+    const man_t one = man_t(1) << dst.man_bits;
+    if (biased >= max_exp) {
+        return do_infinity(qntz, sign) ? APyFloatData { sign, max_exp, 0 }
+                                       : APyFloatData { sign, max_exp - 1, one - 1 };
+    }
+
+    // Move the rounding point for gradual underflow, not the rounded result.
+    exp_t exp = biased > 0 ? exp_t(biased) : 0;
+    const auto cut = top - dst.man_bits + (biased < 1 ? 1 - biased : 0);
+    man_t man;
+    if (qntz == QuantizationMode::STOCH_WEIGHTED) {
+        man = window(sum, cut) + weighted_increment(sum, cut, bottom);
+        if (man == 2 * one) {
+            ++exp;
+            man = 0;
+        }
+    } else {
+        // Keep the hidden bit for tie parity even with zero explicit bits.
+        // TRN_MAG acts on an unsigned magnitude; overflow used the original mode.
+        man = (window(sum, cut - 1) << 1) | man_t(bottom < cut - 1);
+        const auto round = get_qntz_func(
+            qntz == QuantizationMode::TRN_MAG ? QuantizationMode::TRN_ZERO : qntz
+        );
+        round(man, exp, max_exp, 2, sign, 2 * one, 1);
+    }
+    if (!exp && man >= one) {
+        exp = 1; // rounded up to the smallest normal
+    }
+    return { sign, exp, man & (one - 1) };
+}
+
+inline void exact_product(apy_limb_t* dst, man_t a, man_t b)
+{
+    const apy_limb_t x[] = { UINT64_TO_LIMB(a) };
+    const apy_limb_t y[] = { UINT64_TO_LIMB(b) };
+    unsigned_product<true>(dst, x, std::size(x), y, std::size(y));
+}
+
+inline std::int64_t scale(const APyFloatData& x, const APyFloatSpec& spec)
+{
+    return true_exp(x, spec) - spec.man_bits;
+}
 
 } // namespace apyfloat_fma_detail
 
@@ -92,17 +151,14 @@ static inline APyFloatData floating_point_fma(
         return { product_inf ? sign : c.sign, max_exp, 0 };
     }
 
-    const apy_limb_t x[] = { UINT64_TO_LIMB(true_man(a, a_spec)) };
-    const apy_limb_t y[] = { UINT64_TO_LIMB(true_man(b, b_spec)) };
     ExactSum sum;
     auto& high = sum.limbs;
-    unsigned_product<true>(high.data(), x, std::size(x), y, std::size(y));
+    exact_product(high.data(), true_man(a, a_spec), true_man(b, b_spec));
     Magnitude low { UINT64_TO_LIMB(true_man(c, c_spec)) };
 
     // Exponents here refer to the least significant bit, including for subnormals.
-    auto high_exp
-        = true_exp(a, a_spec) - a_spec.man_bits + true_exp(b, b_spec) - b_spec.man_bits;
-    auto low_exp = true_exp(c, c_spec) - c_spec.man_bits;
+    auto high_exp = scale(a, a_spec) + scale(b, b_spec);
+    auto low_exp = scale(c, c_spec);
     if (product_zero) {
         high_exp = low_exp;
     } else if (is_zero(c)) {
@@ -138,36 +194,7 @@ static inline APyFloatData floating_point_fma(
     const auto top = storage_bits - 1 - std::int64_t(leading) + 64 * sum.gap_words;
     const auto bottom
         = std::int64_t(limb_vector_trailing_zeros(high.begin(), high.end()));
-    const auto biased = low_exp + top + dst.bias;
-    const man_t one = man_t(1) << dst.man_bits;
-    if (biased >= max_exp) {
-        return do_infinity(qntz, sign) ? APyFloatData { sign, max_exp, 0 }
-                                       : APyFloatData { sign, max_exp - 1, one - 1 };
-    }
-
-    // Move the rounding point for gradual underflow, not the rounded result.
-    exp_t exp = biased > 0 ? exp_t(biased) : 0;
-    const auto cut = top - dst.man_bits + (biased < 1 ? 1 - biased : 0);
-    man_t man;
-    if (qntz == QuantizationMode::STOCH_WEIGHTED) {
-        man = sum.window(cut) + sum.weighted_increment(cut, bottom);
-        if (man == 2 * one) {
-            ++exp;
-            man = 0;
-        }
-    } else {
-        // Keep the hidden bit for tie parity even with zero explicit bits.
-        // TRN_MAG acts on an unsigned magnitude; overflow used the original mode.
-        man = (sum.window(cut - 1) << 1) | man_t(bottom < cut - 1);
-        const auto round = get_qntz_func(
-            qntz == QuantizationMode::TRN_MAG ? QuantizationMode::TRN_ZERO : qntz
-        );
-        round(man, exp, max_exp, 2, sign, 2 * one, 1);
-    }
-    if (!exp && man >= one) {
-        exp = 1; // rounded up to the smallest normal
-    }
-    return { sign, exp, man & (one - 1) };
+    return round_exact(sum, low_exp, top, bottom, sign, dst, qntz);
 }
 
 #endif

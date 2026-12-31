@@ -1,6 +1,6 @@
 #include "apyfixed.h"
 #include "apyfloat.h"
-#include "apyfloat_fma.h"
+#include "apyfloat_fused_dot.h"
 #include "apyfloatarray.h" // Needed by: APyFloat::is_identical
 #include "nanobind_util.h"
 
@@ -59,6 +59,31 @@ static auto BIN_OP(const L_TYPE& lhs, const R_TYPE& rhs) -> decltype(OP()(lhs, r
 
 void bind_float(nb::module_& m)
 {
+    m.def(
+        "_fused_dot",
+        [](const APyFloatArray& a,
+           const APyFloatArray& b,
+           const APyFloat& c,
+           const APyFloat& dst) {
+            if (a.ndim() != 1 || b.ndim() != 1 || a._nitems != b._nitems) {
+                throw nb::value_error("Expected two vectors of equal length");
+            }
+            const auto spec = dst.spec();
+            const auto result = floating_point_fused_dot(
+                a._data.data(),
+                a.spec(),
+                b._data.data(),
+                b.spec(),
+                a._nitems,
+                c.get_data(),
+                c.spec(),
+                spec,
+                get_float_quantization_mode()
+            );
+            return APyFloat(result, spec.exp_bits, spec.man_bits, spec.bias);
+        }
+    );
+
     // Private scalar entry point for testing explicit accumulator formats.
     m.def(
         "_fma",
