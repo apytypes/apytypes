@@ -50,6 +50,7 @@ jobs:
         run: |
           cd docs
           python _plots/quantization.py
+          python _plots/float_quantization.py
           python _plots/performancescale.py
           python _plots/overflow.py
           cp *.png _static

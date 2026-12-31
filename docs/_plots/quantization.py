@@ -1,144 +1,113 @@
+"""Generate the fixed-point figures for the quantization reference."""
+
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib import gridspec
-from matplotlib.ticker import IndexLocator
 
-from apytypes import APyFixedArray, QuantizationMode  # noqa: F401
+from apytypes import APyFixedArray, QuantizationMode
 
-modes = [
-    "QuantizationMode.RND",
-    "QuantizationMode.RND_CONV",
-    "QuantizationMode.RND_CONV_ODD",
-    "QuantizationMode.RND_INF",
-    "QuantizationMode.RND_MIN_INF",
-    "QuantizationMode.RND_ZERO",
-    "QuantizationMode.TRN",
-    "QuantizationMode.TRN_INF",
-    "QuantizationMode.TRN_ZERO",
-    "QuantizationMode.TRN_AWAY",
-    "QuantizationMode.JAM",
-    "QuantizationMode.JAM_UNBIASED",
-    "QuantizationMode.TRN_MAG",
+MODES = [
+    "RND",
+    "RND_CONV",
+    "RND_CONV_ODD",
+    "RND_INF",
+    "RND_MIN_INF",
+    "RND_ZERO",
+    "TRN",
+    "TRN_INF",
+    "TRN_ZERO",
+    "TRN_AWAY",
+    "JAM",
+    "JAM_UNBIASED",
+    "TRN_MAG",
+    "STOCH_WEIGHTED",
+    "STOCH_EQUAL",
 ]
-a = np.arange(-3, 2.9, 0.125)
-ai = np.arange(-3, 2.1, 1)
-ah = np.arange(-2.5, 2.6, 1)
-bins = np.arange(-1, 1.1, 0.125)
-afx = APyFixedArray.from_float(a, int_bits=4, frac_bits=3)
-aifx = APyFixedArray.from_float(ai, int_bits=4, frac_bits=3)
-ahfx = APyFixedArray.from_float(ah, int_bits=4, frac_bits=3)
-fig, axs = plt.subplots(
-    10,
-    3,
-    layout="constrained",
-    height_ratios=[8, 1, 8, 1, 8, 1, 8, 1, 8, 1],
-    figsize=(8, 20),
-)
-for i, q in enumerate(modes):
-    aqfx = afx.cast(int_bits=4, frac_bits=0, quantization=eval(q))
-    aiqfx = aifx.cast(int_bits=4, frac_bits=0, quantization=eval(q))
-    ahqfx = ahfx.cast(int_bits=4, frac_bits=0, quantization=eval(q))
-    ax = axs[2 * (i // 3), i % 3]
+
+
+def samples(limit, mode):
+    """Return each input, possible integer output and its probability."""
+    x = np.arange(-limit, limit, 0.125)
+    if mode not in (QuantizationMode.STOCH_WEIGHTED, QuantizationMode.STOCH_EQUAL):
+        source = APyFixedArray.from_float(x, int_bits=4, frac_bits=3)
+        y = source.cast(int_bits=4, frac_bits=0, quantization=mode).to_numpy()
+        return x, y, np.ones_like(x)
+
+    # With integer targets the fractional part is the weight of the upper
+    # neighbour. Keep exact inputs once, with probability one.
+    lower = np.floor(x)
+    inexact = x != lower
+    p = x - lower
+    if mode == QuantizationMode.STOCH_EQUAL:
+        p[inexact] = 0.5
+    return (
+        np.r_[x, x[inexact]],
+        np.r_[lower, lower[inexact] + 1],
+        np.r_[1 - p, p[inexact]],
+    )
+
+
+def transfer(ax, x, y, probability, limit):
     ax.set_aspect("equal")
-    ax.plot((-3, 2.875), (-3, 2.875), "g")
-    ax.plot(afx, aqfx, "o")
-    ax.plot(aifx, aiqfx, "ro")
-    ax.plot(ahfx, ahqfx, "yo")
-    ax.xaxis.set_major_locator(IndexLocator(1, 0))
-    ax.yaxis.set_major_locator(IndexLocator(1, 0))
-    ax.set_title(q.split(".")[1])
-    ax.set_xlim(-3.2, 3.2)
-    ax.set_ylim(-3.2, 3.2)
-    ax.set_xlabel("x")
-    ax.set_ylabel("Q(x)")
+    ax.set_axisbelow(True)
+    ax.plot([-limit, limit], [-limit, limit], "g")
+    colors = np.select([x % 1 == 0, x % 1 == 0.5], ["red", "#ffcb35"], default="C0")
+    ax.scatter(
+        x, y, s=42 * probability, c=colors, edgecolors="white", linewidths=0.4, zorder=3
+    )
+    ticks = range(-limit, limit + 1)
+    limits = (-limit - 0.2, limit + 0.2)
+    ax.set(
+        xlim=limits, ylim=limits, xticks=ticks, yticks=ticks, xlabel="x", ylabel="Q(x)"
+    )
     ax.yaxis.set_label_coords(-0.1, 0.5)
     ax.grid(True)
-    ax = axs[2 * (i // 3) + 1, i % 3]
-    err = a - aqfx
-    ax.hist(
-        err, bins, align="left", weights=1 / len(err) * np.ones(len(err)), rwidth=0.8
-    )
-    ax.axvline(float(sum(err)) / len(err), color="r")
+
+
+def histogram(ax, errors, probability):
+    values, inverse = np.unique(errors, return_inverse=True)
+    mass = np.bincount(inverse, weights=probability) / probability.sum()
+    ax.bar(values, mass, width=0.1)
+    ax.axvline(np.average(errors, weights=probability), color="r")
     ax.grid(True)
-    ax.set_xlim(-1.1, 1.1)
-    ax.set_ylim(0, 0.14)
-    ax.set_xlabel("x - Q(x)")
-
-for i in range(len(modes), 15):
-    ax = axs[2 * (i // 3), i % 3]
-    fig.delaxes(ax)
-    ax = axs[2 * (i // 3) + 1, i % 3]
-    fig.delaxes(ax)
-
-fig.savefig("quantization.png")
+    ax.set(xlim=(-1.1, 1.1), ylim=(0, 0.14), xlabel="x - Q(x)")
 
 
-# %%
-a = np.arange(-4, 3.9, 0.125)
-ai = np.arange(-4, 3.1, 1)
-ah = np.arange(-3.5, 3.6, 1)
-bins = np.arange(-1, 1.1, 0.125)
-afx = APyFixedArray.from_float(a, int_bits=4, frac_bits=3)
-aifx = APyFixedArray.from_float(ai, int_bits=4, frac_bits=3)
-ahfx = APyFixedArray.from_float(ah, int_bits=4, frac_bits=3)
+def comparison():
+    fig, axes = plt.subplots(
+        10, 3, layout="constrained", height_ratios=[8, 1] * 5, figsize=(8, 20)
+    )
+    for i, name in enumerate(MODES):
+        row, col = divmod(i, 3)
+        ax, hist = axes[2 * row : 2 * row + 2, col]
+        x, y, probability = samples(3, getattr(QuantizationMode, name))
+        transfer(ax, x, y, probability, 3)
+        ax.set_title(name)
+        histogram(hist, x - y, probability)
+    fig.savefig("quantization.png")
+    plt.close(fig)
 
-half = len(a) // 2
-for q in modes:
+
+def detail(name):
+    x, y, probability = samples(4, getattr(QuantizationMode, name))
     fig = plt.figure(figsize=(8, 4), layout="constrained")
-    name = q.split(".")[1]
     fig.suptitle(name)
-    gs = gridspec.GridSpec(3, 2, figure=fig)
-    ax = fig.add_subplot(gs[:, 0])
-    aqfx = afx.cast(int_bits=4, frac_bits=0, quantization=eval(q))
-    aiqfx = aifx.cast(int_bits=4, frac_bits=0, quantization=eval(q))
-    ahqfx = ahfx.cast(int_bits=4, frac_bits=0, quantization=eval(q))
-    ax.set_aspect("equal")
-    ax.plot((-4, 3.875), (-4, 3.875), "g")
-    ax.plot(afx, aqfx, "o")
-    ax.plot(aifx, aiqfx, "ro")
-    ax.plot(ahfx, ahqfx, "yo")
-    ax.xaxis.set_major_locator(IndexLocator(1, 0))
-    ax.yaxis.set_major_locator(IndexLocator(1, 0))
-    ax.set_xlim(-4.2, 4.2)
-    ax.set_ylim(-4.2, 4.2)
-    ax.set_xlabel("x")
-    ax.set_ylabel("Q(x)")
-    ax.yaxis.set_label_coords(-0.1, 0.5)
-    ax.grid(True)
-    ax = fig.add_subplot(gs[0, 1])
-    err = a - aqfx
-    ax.hist(
-        err, bins, align="left", weights=1 / len(err) * np.ones(len(err)), rwidth=0.8
-    )
-    ax.axvline(float(sum(err)) / len(err), color="r")
-    ax.grid(True)
-    ax.set_xlim(-1.1, 1.1)
-    ax.set_ylim(0, 0.14)
-    ax.set_xlabel("x - Q(x)")
-    ax.set_title("All values")
-
-    ax = fig.add_subplot(gs[1, 1])
-    err = a - aqfx
-    ax.hist(
-        err[:half], bins, align="left", weights=1 / half * np.ones(half), rwidth=0.8
-    )
-    ax.axvline(float(sum(err[:half])) / half, color="r")
-    ax.grid(True)
-    ax.set_xlim(-1.1, 1.1)
-    ax.set_ylim(0, 0.14)
-    ax.set_xlabel("x - Q(x)")
-    ax.set_title("Negative values")
-
-    ax = fig.add_subplot(gs[2, 1])
-    err = a - aqfx
-    ax.hist(
-        err[half:], bins, align="left", weights=1 / half * np.ones(half), rwidth=0.8
-    )
-    ax.axvline(float(sum(err[half:])) / half, color="r")
-    ax.grid(True)
-    ax.set_xlim(-1.1, 1.1)
-    ax.set_ylim(0, 0.14)
-    ax.set_xlabel("x - Q(x)")
-    ax.set_title("Non-negative values")
-
+    grid = fig.add_gridspec(3, 2)
+    transfer(fig.add_subplot(grid[:, 0]), x, y, probability, 4)
+    for row, (title, mask) in enumerate(
+        [
+            ("All values", slice(None)),
+            ("Negative values", x < 0),
+            ("Non-negative values", x >= 0),
+        ]
+    ):
+        ax = fig.add_subplot(grid[row, 1])
+        histogram(ax, x[mask] - y[mask], probability[mask])
+        ax.set_title(title)
     fig.savefig(f"{name}.png")
+    plt.close(fig)
+
+
+if __name__ == "__main__":
+    comparison()
+    for name in MODES:
+        detail(name)
