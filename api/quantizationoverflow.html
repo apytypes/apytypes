@@ -727,6 +727,25 @@ Using this table one can derive the sign for subtraction as well.</p>
 </dd></dl>
 
 <img alt="Illustration of numeric_std overflowing" src="../_images/NUMERIC_STD.png" />
+<dl class="py attribute">
+<dt class="sig sig-object py" id="apytypes.OverflowMode.ERROR">
+<span class="sig-name descname"><span class="pre">ERROR</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">3</span></span><a class="headerlink" href="#apytypes.OverflowMode.ERROR" title="Link to this definition">¶</a></dt>
+<dd><p>Raise <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#OverflowError" title="(in Python v3.15)"><code class="xref py py-exc docutils literal notranslate"><span class="pre">OverflowError</span></code></a> if a fixed-point value does not fit after
+quantization. Discarding fractional bits alone is not an overflow.
+For arrays and complex values, any element or component can trigger
+the exception.</p>
+<p>Use <code class="docutils literal notranslate"><span class="pre">overflow=OverflowMode.ERROR</span></code> in a cast or in
+<a class="reference internal" href="context.html#apytypes.APyFixedCastContext" title="apytypes.APyFixedCastContext"><code class="xref py py-class docutils literal notranslate"><span class="pre">APyFixedCastContext</span></code></a> to check casts. In
+<a class="reference internal" href="context.html#apytypes.APyFixedAccumulatorContext" title="apytypes.APyFixedAccumulatorContext"><code class="xref py py-class docutils literal notranslate"><span class="pre">APyFixedAccumulatorContext</span></code></a>, the check applies to
+each quantized product and each partial sum, even if later terms
+would bring the result back into range.</p>
+<p>The plot shows individual casts to one integer bit and three fractional
+bits. The representable range is <span class="math notranslate nohighlight">\(-1\)</span> through <span class="math notranslate nohighlight">\(0.875\)</span>.
+Shading starts one LSB (<span class="math notranslate nohighlight">\(0.125\)</span>) beyond each endpoint, at the
+first inputs that raise <a class="reference external" href="https://docs.python.org/3/builtins/exceptions.html#OverflowError" title="(in Python v3.15)"><code class="xref py py-exc docutils literal notranslate"><span class="pre">OverflowError</span></code></a>: <span class="math notranslate nohighlight">\(-1.125\)</span> and <span class="math notranslate nohighlight">\(1\)</span>.</p>
+</dd></dl>
+
+<img alt="On this grid, inputs at or below -1.125 or at or above 1 raise OverflowError." src="../_images/ERROR.png" />
 </dd></dl>
 
 <dl class="py function">
@@ -862,6 +881,7 @@ Using this table one can derive the sign for subtraction as well.</p>
 <li><a class="reference internal" href="#apytypes.OverflowMode.WRAP"><code class="docutils literal notranslate"><span class="pre">OverflowMode.WRAP</span></code></a></li>
 <li><a class="reference internal" href="#apytypes.OverflowMode.SAT"><code class="docutils literal notranslate"><span class="pre">OverflowMode.SAT</span></code></a></li>
 <li><a class="reference internal" href="#apytypes.OverflowMode.NUMERIC_STD"><code class="docutils literal notranslate"><span class="pre">OverflowMode.NUMERIC_STD</span></code></a></li>
+<li><a class="reference internal" href="#apytypes.OverflowMode.ERROR"><code class="docutils literal notranslate"><span class="pre">OverflowMode.ERROR</span></code></a></li>
 </ul>
 </li>
 <li><a class="reference internal" href="#apytypes.get_fixed_overflow_mode"><code class="docutils literal notranslate"><span class="pre">get_fixed_overflow_mode()</span></code></a></li>

@@ -319,6 +319,8 @@ and this project adheres to <a class="reference external" href="https://semver.o
 <section id="added">
 <h3>Added<a class="headerlink" href="#added" title="Link to this heading">¶</a></h3>
 <ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">OverflowMode.ERROR</span></code> raises <code class="docutils literal notranslate"><span class="pre">OverflowError</span></code> on overflow in real and complex
+fixed-point casts and accumulators.</p></li>
 <li><p>Specializations for complex-real fixed-point multiplication and division.</p></li>
 <li><p>Complex-real fixed-point matrix multiplication.</p></li>
 <li><p>Operator overloading for real APy* and Python complex.</p></li>
@@ -348,8 +350,11 @@ active fixed-point cast settings (#1113).</p></li>
 <section id="fixed">
 <h3>Fixed<a class="headerlink" href="#fixed" title="Link to this heading">¶</a></h3>
 <ul class="simple">
-<li><p>Signed fixed-point accumulator results now wrap and sign-extend consistently
-for dot products, matrix multiplication, and convolution.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">APyFixedAccumulatorContext</span></code> now applies <code class="docutils literal notranslate"><span class="pre">OverflowMode.SAT</span></code> and
+<code class="docutils literal notranslate"><span class="pre">OverflowMode.NUMERIC_STD</span></code> after each addition in dot products, matrix
+multiplication, and convolution.</p></li>
+<li><p>Real and complex fixed-point accumulator results now wrap and sign-extend
+consistently for dot products, matrix multiplication, and convolution.</p></li>
 <li><p>Creation of floating-point scalars and arrays from large negative Python integers.</p></li>
 <li><p>Wrapped fixed-point casts from multi-limb sources now store the correct signed
 value.</p></li>
