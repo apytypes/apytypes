@@ -1,5 +1,6 @@
 #include "apyfixed.h"
 #include "apyfloat.h"
+#include "apyfloat_fma.h"
 #include "apyfloatarray.h" // Needed by: APyFloat::is_identical
 #include "nanobind_util.h"
 
@@ -58,6 +59,27 @@ static auto BIN_OP(const L_TYPE& lhs, const R_TYPE& rhs) -> decltype(OP()(lhs, r
 
 void bind_float(nb::module_& m)
 {
+    // Private scalar entry point for testing explicit accumulator formats.
+    m.def(
+        "_fma",
+        [](
+            const APyFloat& a, const APyFloat& b, const APyFloat& c, const APyFloat& dst
+        ) {
+            const auto spec = dst.spec();
+            const auto result = floating_point_fma(
+                a.get_data(),
+                a.spec(),
+                b.get_data(),
+                b.spec(),
+                c.get_data(),
+                c.spec(),
+                spec,
+                get_float_quantization_mode()
+            );
+            return APyFloat(result, spec.exp_bits, spec.man_bits, spec.bias);
+        }
+    );
+
     nb::class_<APyFloat>(m, "APyFloat")
         /*
          * Constructor

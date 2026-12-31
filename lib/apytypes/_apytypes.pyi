@@ -148,6 +148,7 @@ class ConvolutionMode(enum.Enum):
     min(M, N) + 1`.
     """
 
+def _fma(a: APyFloat, b: APyFloat, c: APyFloat, dst: APyFloat, /) -> APyFloat: ...
 def set_float_quantization_mode(mode: QuantizationMode) -> None:
     """
     Set current quantization context.
