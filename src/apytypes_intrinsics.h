@@ -10,7 +10,9 @@
  */
 #if defined(_MSC_VER)
 #include <intrin.h>
+#if defined(_M_X64)
 #pragma intrinsic(_umul128)
+#endif
 #endif
 
 #if defined(__x86_64__)
@@ -50,6 +52,8 @@ long_unsigned_mult(apy_limb_t src0, apy_limb_t src1)
 #ifdef APY_HAVE_WIDE_LIMB
     const auto res = apy_wide_limb_t(src0) * src1;
     return { apy_limb_t(res >> APY_LIMB_SIZE_BITS), apy_limb_t(res) };
+#elif defined(_MSC_VER) && defined(_M_ARM64)
+    return { __umulh(src0, src1), src0 * src1 };
 #elif defined(_MSC_VER)
     // Microsoft Visual C/C++ compiler
     apy_limb_t high_limb;
@@ -77,6 +81,9 @@ long_signed_mult(apy_limb_t src0, apy_limb_t src1)
     const auto res
         = apy_wide_limb_signed_t(apy_limb_signed_t(src0)) * apy_limb_signed_t(src1);
     return { apy_limb_t(res >> APY_LIMB_SIZE_BITS), apy_limb_t(res) };
+#elif defined(_MSC_VER) && defined(_M_ARM64)
+    const auto high = __mulh(apy_limb_signed_t(src0), apy_limb_signed_t(src1));
+    return { apy_limb_t(high), src0 * src1 };
 #elif defined(_MSC_VER)
     // Microsoft Visual C/C++ compiler
     apy_limb_signed_t high_limb;
@@ -108,16 +115,13 @@ long_signed_unsigned_mult(apy_limb_signed_t src0, apy_limb_t src1)
     return { apy_limb_t(res >> APY_LIMB_SIZE_BITS), apy_limb_t(res) };
 #elif defined(_MSC_VER)
     // Microsoft Visual C/C++ compiler
-    apy_limb_signed_t high_limb_signed;
-    apy_limb_signed_t low_limb_signed
-        = apy_limb_signed_t(_mul128(src0, apy_limb_signed_t(src1), &high_limb_signed));
-    apy_limb_t high_limb = apy_limb_t(high_limb_signed);
+    auto [high_limb, low_limb] = long_signed_mult(src0, src1);
     if (src1 >> (COMPILER_LIMB_SIZE - 1)) {
-        // _mul128 performs signed * signed multiplication. If src1 has its top bit
+        // We used signed * signed multiplication. If src1 has its top bit
         // set, compensate by adding src0 to the high limb.
         high_limb += apy_limb_t(src0);
     }
-    return { high_limb, apy_limb_t(low_limb_signed) };
+    return { high_limb, low_limb };
 #else
     // No 128-bit multiplication intrinsic found. We could implement this function,
     // but fail for now so we can clearly see which systems are missing out on these
@@ -286,6 +290,12 @@ template <typename INT_TYPE>
         return n == 0 ? 64 : __builtin_clzll(n);
     } else {
         return n == 0 ? 32 : __builtin_clz(n);
+    }
+#elif defined(_MSC_VER) && defined(_M_ARM64)
+    if constexpr (sizeof(INT_TYPE) == 8) {
+        return _CountLeadingZeros64(n);
+    } else {
+        return _CountLeadingZeros(n);
     }
 #elif defined(_MSC_VER)
     // Microsoft Visual C/C++ compiler

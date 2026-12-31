@@ -62,6 +62,11 @@ endif
 py3 = import('python').find_installation('python3', pure: false)
 py3_dep = py3.dependency()
 
+# Free-threaded nanobind includes windows.h before using std::max.
+if host_machine.system() == 'windows'
+    add_project_arguments('-DNOMINMAX', language: 'cpp')
+endif
+
 # Nanobind dependency
 nanobind_dep = dependency('nanobind')
 

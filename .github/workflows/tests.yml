@@ -26,7 +26,7 @@ jobs:
       fail-fast: false
       matrix:
         python-version: ["3.11", "3.12", "3.13", "3.13t", "3.14", "3.14t", "3.15", "3.15t"]
-        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, macos-15, macos-15-intel, macos-26-intel, macos-26] # windows-11-arm,
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm, macos-15, macos-15-intel, macos-26-intel, macos-26]
         numpy-version: [">=2.1"]
         exclude:
           # Only Python 3.13 and later for windows-11-arm
@@ -34,13 +34,6 @@ jobs:
             python-version: "3.11"
           - os: "windows-11-arm"
             python-version: "3.12"
-          # No free-threaded Python on Windows
-          - os: "windows-latest"
-            python-version: "3.13t"
-          - os: "windows-latest"
-            python-version: "3.14t"
-          - os: "windows-latest"
-            python-version: "3.15t"
 
     runs-on: ${{ matrix.os }}
 
@@ -50,7 +43,10 @@ jobs:
         fetch-depth: 0
         fetch-tags: true
         persist-credentials: false
-    - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756  # v1.13.0  # Active MSVC environment on Windows virtual env
+    - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756  # v1.13.0
+      if: runner.os == 'Windows'
+      with:
+        arch: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
     - name: Set up Python ${{ matrix.python-version }}
       uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
       with:
@@ -72,9 +68,9 @@ jobs:
         python -m pip install .[test] -v
     - name: Test with pytest (free-threaded)
       if: contains(matrix.python-version, 't')
-      run: |
-        export PYTHON_GIL=0
-        pytest --color=yes lib/test
+      env:
+        PYTHON_GIL: "0"
+      run: python -m pytest --color=yes lib/test
     - name: Test with pytest
       run: |
         pytest --color=yes lib/test

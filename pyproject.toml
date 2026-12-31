@@ -96,12 +96,24 @@ markers = [
 testpaths = ["lib/test"]
 
 [tool.cibuildwheel]
-skip = [
-    "*t-win*",  # no free-threading versions on Windows
-    "*-win32*", # win32 does not work
-]
-enable = ["cpython-freethreading", "cpython-prerelease"]
-# "graalpy" does also work
+skip = "*-win32"
+test-extras = ["test"]
+test-sources = ["pyproject.toml", "lib/test"]
+test-command = "python -m pytest lib/test"
+
+[[tool.cibuildwheel.overrides]]
+select = "cp*t-*"
+test-environment = { PYTHON_GIL = "0" }
+
+[[tool.cibuildwheel.overrides]]
+# Run the minimum-dependency suite where NumPy wheels are unavailable on PyPI.
+# The legacy Pyodide job also tests Python 3.13 with bundled NumPy.
+select = ["*-manylinux_{armv7l,ppc64le,riscv64,s390x}", "cp313-pyodide_wasm32"]
+test-extras = []
+test-requires = ["pytest>=8.2"]
+
+[tool.cibuildwheel.windows]
+archs = ["native"]
 
 [tool.cibuildwheel.macos.environment]
 # MacOS 10.14 is the first MacOS release with full support for C++17
