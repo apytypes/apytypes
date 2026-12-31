@@ -71,7 +71,15 @@ static auto L_OP(const APyCFloatArray& lhs, const R_TYPE& rhs)
     [[maybe_unused]] int exp_bits = lhs.get_exp_bits();
     [[maybe_unused]] int man_bits = lhs.get_man_bits();
     [[maybe_unused]] exp_t bias = lhs.get_bias();
-    if constexpr (is_same_v<std::complex<double>, R_TYPE>) {
+    constexpr bool compare = is_same_v<L_FUNC, STD_EQ<>> || is_same_v<L_FUNC, STD_NE<>>;
+    if constexpr (compare && is_same_v<R_TYPE, nb::int_>) {
+        return L_OP<L_FUNC>(lhs, APyFloat::comparison_integer(rhs));
+    } else if constexpr (
+        compare
+        && (is_same_v<R_TYPE, double> || is_same_v<R_TYPE, std::complex<double>>)
+    ) {
+        return L_FUNC()(lhs, APyCFloat::from_complex(rhs, 11, 52));
+    } else if constexpr (is_same_v<std::complex<double>, R_TYPE>) {
         auto rhs_cplx = APyCFloat::from_complex(rhs, exp_bits, man_bits, bias);
         return L_FUNC()(lhs, rhs_cplx);
     } else if constexpr (std::is_floating_point_v<R_TYPE>) {

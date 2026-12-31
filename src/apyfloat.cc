@@ -170,7 +170,7 @@ APyFloat APyFloat::from_integer(
         throw nb::python_error();
     }
     constexpr auto exact = 1LL << 53;
-    if (!overflow && n >= -exact && n <= exact && man_bits > 0) {
+    if (!overflow && n >= -exact && n <= exact) {
         const APyFloatSpec dst { std::uint8_t(exp_bits), std::uint8_t(man_bits), bias };
         APyFloatData data;
         floating_point_from_double(double(n), dst, data);
@@ -189,6 +189,35 @@ APyFloat APyFloat::from_integer(
     );
 
     return APyFloat { data, std::uint8_t(exp_bits), std::uint8_t(man_bits), bias };
+}
+
+APyFloat APyFloat::comparison_integer(const nb::int_& value)
+{
+    int overflow;
+    const auto n = PyLong_AsLongLongAndOverflow(value.ptr(), &overflow);
+    if (n == -1 && PyErr_Occurred()) {
+        throw nb::python_error();
+    }
+    constexpr auto exact = 1LL << 53;
+    if (!overflow && n >= -exact && n <= exact) {
+        return from_double(double(n), 11, 52);
+    }
+
+    // One extra bit, jammed if any lower bit was set, distinguishes an
+    // integer between two representable values from either endpoint.
+    constexpr auto bits = _MAN_LIMIT_BITS + 1;
+    const auto fixed = APyFixed::from_unspecified_integer(value);
+    const auto data = floating_point_from_fixed_point(
+        fixed._data.begin(),
+        fixed._data.end(),
+        fixed.bits(),
+        fixed.int_bits(),
+        32,
+        bits,
+        1,
+        QuantizationMode::JAM_UNBIASED
+    );
+    return APyFloat(data, 32, bits, 1);
 }
 
 APyFloat APyFloat::from_fixed(
@@ -922,7 +951,7 @@ APyFloat APyFloat::pown(const APyFloat& x, int n)
     }
 
     if (n == 0) {
-        return APyFloat(0, x.bias, 0, x.exp_bits, x.man_bits, x.bias); // Return '1'
+        return one(x.exp_bits, x.man_bits, x.bias);
     }
 
     // Early exit for one of the most common cases
@@ -930,106 +959,81 @@ APyFloat APyFloat::pown(const APyFloat& x, int n)
         return x * x;
     }
 
-    bool new_sign = x.sign & (n % 2);
-
+    const bool sign = x.sign && (n & 1);
     if (x.is_zero()) {
-        if (n < 0) {
-            return x.construct_inf(new_sign);
-        } else {
-            return x.construct_zero(new_sign);
-        }
+        return x.construct_zero(sign);
     }
-
     if (x.is_inf()) {
-        new_sign &= x.sign;
+        return x.construct_inf(sign);
+    }
 
-        if (n > 0) {
-            return x.construct_inf(new_sign);
-        } else {
-            return x.construct_zero(new_sign);
+    const auto mode = get_float_quantization_mode();
+    const auto max_exp = x.max_exponent();
+    const auto one_bit = x.leading_one();
+    const auto mx = x.true_man();
+    const auto result = [&](APyFloatData data) {
+        return APyFloat(data, x.exp_bits, x.man_bits, x.bias);
+    };
+    const auto overflow
+        = [&]() { return result(float_overflow(sign, max_exp, one_bit, mode)); };
+    const auto underflow
+        = [&]() { return result(float_underflow(sign, x.man_bits, mode)); };
+
+    // The integer significand is scaled by 2**(true_exp - man_bits),
+    // including for subnormals. Normalize its exact power only once.
+    const std::int64_t base_exp = x.true_exp() * n + x.bias;
+    if (std::uint64_t(n) * bit_width(mx) <= _MAN_T_SIZE_BITS) {
+        const auto power = ipow(mx, n);
+        const int top = int(bit_width(power)) - 1;
+        const auto exp = base_exp + top - std::int64_t(n) * x.man_bits;
+        if (exp >= max_exp) {
+            return overflow();
         }
-    }
-
-    const auto quantization = get_float_quantization_mode();
-
-    const int abs_n = std::abs(n);
-
-    int tmp_man_bits = x.man_bits;
-
-    std::int64_t new_exp = (static_cast<std::int64_t>(x.exp) - x.bias) * n + x.bias;
-
-    std::uint64_t new_man = 0, mx = x.true_man();
-
-    const int x_is_normal = x.is_normal();
-    const unsigned int max_man_bits = abs_n * (x.man_bits + x_is_normal);
-
-    if (max_man_bits <= _MAN_T_SIZE_BITS) {
-        new_man = ipow(mx, abs_n);
-
-        // Calculate carries from mantissa to perform normalization
-        const int man_width = bit_width(new_man);
-        const int num_bits_no_carry
-            = max_man_bits - abs_n + 1; // width if no carry was generated
-        const int carries = man_width - num_bits_no_carry;
-
-        // carries < 0 can occur with subnormal numbers
-        if (carries >= 0) {
-            new_exp += carries;
-            tmp_man_bits = man_width - x_is_normal;
+        if (exp < -std::int64_t(x.man_bits)) {
+            return underflow();
         }
-
-        // Handle subnormal case
-        if (new_exp <= 0) {
-            tmp_man_bits += -new_exp + 1;
-            new_exp = 0;
+        const int discard = top - x.man_bits + (exp <= 0 ? 1 - int(exp) : 0);
+        APyFloatData out { sign, exp_t(std::max<std::int64_t>(0, exp)), power };
+        if (exp > 0) {
+            out.man ^= man_t(1) << top;
         }
-
-        // If a leading one was added, mask it away
-        if (x_is_normal) {
-            new_man &= (1ULL << tmp_man_bits) - 1;
+        // Keep a guard and sticky bit even when the entire word is discarded.
+        const int shift = std::min(discard, int(_MAN_T_SIZE_BITS) - 1);
+        if (shift < discard) {
+            out.man = shift_right_sticky(out.man, discard - shift);
         }
-
-        APyFloat res(new_sign, new_exp, new_man, x.exp_bits, tmp_man_bits, x.bias);
-        res.cast_mantissa_shorter(x.man_bits, quantization);
-        return res;
+        const auto sticky = shift > 0 ? (man_t(1) << (shift - 1)) - 1 : 0;
+        get_qntz_func(mode, true)(
+            out.man, out.exp, max_exp, shift, sign, one_bit, sticky
+        );
+        return result(out);
     }
 
-    // Slow path
-    const APyFixed apy_mx(2 + x.man_bits, 2, { UINT64_TO_LIMB(mx) });
-    APyFixed apy_res = apy_mx.ipow(abs_n);
-
-    // Normalize mantissa
-    if (apy_res.positive_greater_than_equal_pow2(1)) {
-        const std::int64_t shift = static_cast<std::int64_t>(apy_res.bits())
-            - static_cast<std::int64_t>(apy_res.leading_zeros()) - apy_res.frac_bits()
-            - 1;
-        apy_res >>= static_cast<int>(shift);
-        new_exp += shift;
+    const APyFixed significand(2 + x.man_bits, 2, { UINT64_TO_LIMB(mx) });
+    auto power = significand.ipow(n);
+    const int shift = power.int_bits() - int(power.leading_zeros()) - 1;
+    auto exp = base_exp + shift;
+    if (exp >= max_exp) {
+        return overflow();
     }
-
-    // Handle subnormal case
-    if (new_exp <= 0) {
-        apy_res >>= std::abs(new_exp) + 1;
-        new_exp = 0;
+    if (exp < -std::int64_t(x.man_bits)) {
+        return underflow();
     }
-
-    // Quantize mantissa
-    quantize_apymantissa(apy_res, new_sign, x.man_bits, quantization);
-
-    // Carry from quantization
-    if (apy_res.positive_greater_than_equal_pow2(1)) {
-        new_exp++;
-        apy_res >>= 1;
+    power >>= shift + (exp <= 0 ? 1 - int(exp) : 0);
+    quantize_apymantissa(power, sign, x.man_bits, mode);
+    auto man = power.get_lsbs();
+    if (mode == QuantizationMode::TRN_MAG && sign) {
+        ++man;
     }
-
-    if (new_exp >= x.max_exponent()) {
-        return x.construct_inf();
+    if (exp <= 0) {
+        exp = man >= one_bit;
+    } else if (man >= 2 * one_bit) {
+        ++exp;
     }
-
-    apy_res.set_bit_pow2(0, 0); // Remove leading one
-    apy_res <<= x.man_bits;
-    new_man = static_cast<man_t>(apy_res.to_double());
-    return APyFloat(new_sign, new_exp, new_man, x.exp_bits, x.man_bits, x.bias);
+    if (exp >= max_exp) {
+        return overflow();
+    }
+    return result({ sign, exp_t(exp), man & (one_bit - 1) });
 }
 
 /* ******************************************************************************
@@ -1296,7 +1300,7 @@ APyFloat APyFloat::cast_to_bfloat16(std::optional<QuantizationMode> qntz) const
 APyFloat APyFloat::next_up() const
 {
     if (is_zero()) {
-        return APyFloat(0, 0, 1, exp_bits, man_bits, bias);
+        return APyFloat(0, man_bits == 0, man_bits != 0, exp_bits, man_bits, bias);
     } else if (is_nan()) {
         return *this;
     }
@@ -1327,7 +1331,7 @@ APyFloat APyFloat::next_down() const
     // next_down(x) should behave as -next_up(-x)
 
     if (is_zero()) {
-        return APyFloat(1, 0, 1, exp_bits, man_bits, bias);
+        return APyFloat(1, man_bits == 0, man_bits != 0, exp_bits, man_bits, bias);
     } else if (is_nan()) {
         return *this;
     }

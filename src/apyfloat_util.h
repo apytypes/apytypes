@@ -118,7 +118,8 @@ cast_special_mantissa(man_t man, man_t dst_leading_one)
         const bool sticky = (man & ((1ULL << (discard - 1)) - 1)) != 0;
         // Round up on a tie only if the retained mantissa is odd.
         man >>= discard;
-        man += guard & (man | sticky);
+        const bool hidden_lsb = dst.man_bits == 0 && exp != 0;
+        man += guard & (man | sticky | hidden_lsb);
         if (man == (1ULL << dst.man_bits)) {
             ++exp;
             man = 0;
@@ -394,10 +395,13 @@ template <QuantizationMode QNTZ, bool SUPPORT_NEGATIVE_BITS_TO_QUANTIZE = false>
     G = (man >> (bits_to_quantize - 1)) & 1;
     T = (man & sticky_constant) != 0;
 
+    // With no fraction bits the implicit one is the retained bit. At
+    // the zero/minimum-normal boundary there is no implicit one yet.
+    const bool hidden_lsb = man_msb_constant == 1 && exp != 0;
     if constexpr (QNTZ == QuantizationMode::RND_CONV) {
-        B = G & (res_man | T);
+        B = G & (res_man | hidden_lsb | T);
     } else if constexpr (QNTZ == QuantizationMode::RND_CONV_ODD) {
-        B = G & ((res_man ^ 1) | T);
+        B = G & (((res_man | hidden_lsb) ^ 1) | T);
     } else if constexpr (QNTZ == QuantizationMode::TRN_INF) {
         B = sign ? 0 : (G | T);
     } else if constexpr (QNTZ == QuantizationMode::TRN) {
@@ -510,6 +514,7 @@ quantize_close_to_zero(bool sign, QuantizationMode quantization)
     case QuantizationMode::JAM_UNBIASED:
         return 1;
     case QuantizationMode::TRN:
+    case QuantizationMode::TRN_MAG:
         return sign;
     case QuantizationMode::TRN_INF:
         return !sign;
@@ -524,6 +529,13 @@ quantize_close_to_zero(bool sign, QuantizationMode quantization)
 /* ********************************************************************************** *
  * *                        Floating-point cast functions                           * *
  * ********************************************************************************** */
+
+static APY_INLINE APyFloatData
+float_underflow(bool sign, int man_bits, QuantizationMode mode)
+{
+    const auto up = quantize_close_to_zero(sign, mode);
+    return { sign, exp_t(!man_bits && up), man_bits ? up : 0 };
+}
 
 //! Cast a floating-point value from one format to another
 template <typename QNTZ_FUNC_SIGNATURE>
@@ -564,7 +576,7 @@ template <typename QNTZ_FUNC_SIGNATURE>
     if (exp <= 0) {
         if (exp < -std::int64_t(dst_spec.man_bits)) {
             // Exponent too small after rounding
-            return { src.sign, 0, quantize_close_to_zero(src.sign, qntz) };
+            return float_underflow(src.sign, dst_spec.man_bits, qntz);
         }
 
         const int MAN_BITS_DELTA = 1 - exp + (src_spec.man_bits - dst_spec.man_bits);
@@ -592,16 +604,11 @@ template <typename QNTZ_FUNC_SIGNATURE>
     // Quantize the mantissa and return
     const int MAN_BITS_DELTA = src_spec.man_bits - dst_spec.man_bits;
     const man_t LEADING_ONE = (1ULL << dst_spec.man_bits);
+    if (exp >= MAX_EXP) {
+        return float_overflow(src.sign, MAX_EXP, LEADING_ONE, qntz);
+    }
     if (MAN_BITS_DELTA <= 0) {
-        if (exp >= MAX_EXP) {
-            if (do_infinity(qntz, src.sign)) {
-                return { src.sign, MAX_EXP, 0 }; // inf
-            } else {
-                return { src.sign, MAX_EXP - 1, LEADING_ONE - 1 }; // largest normal
-            }
-        } else { /* exp < MAX_EXP */
-            return { src.sign, exp_t(exp), (man << -MAN_BITS_DELTA) };
-        }
+        return { src.sign, exp_t(exp), (man << -MAN_BITS_DELTA) };
     }
 
     APyFloatData res { src.sign, exp_t(exp), man };
@@ -655,7 +662,7 @@ template <typename QNTZ_FUNC_SIGNATURE>
     if (exp <= 0) {
         if (exp < -std::int64_t(dst_spec.man_bits)) {
             // Exponent too small after rounding
-            return { src.sign, 0, quantize_close_to_zero(src.sign, qntz) };
+            return float_underflow(src.sign, dst_spec.man_bits, qntz);
         }
 
         const int MAN_BITS_DELTA = 1 - exp - SPEC_MAN_BITS_DELTA;
@@ -738,7 +745,7 @@ template <typename QNTZ_FUNC_SIGNATURE>
     if (exp <= 0) {
         if (exp < -std::int64_t(dst_spec.man_bits)) {
             // Exponent too small after rounding
-            return { src.sign, 0, quantize_close_to_zero(src.sign, qntz) };
+            return float_underflow(src.sign, dst_spec.man_bits, qntz);
         }
 
         const int MAN_BITS_DELTA = 1 - exp + SPEC_MAN_BITS_DELTA_REV;
@@ -761,7 +768,10 @@ template <typename QNTZ_FUNC_SIGNATURE>
         }
     }
 
-    // Quantize the mantissa and return
+    // Check before narrowing: the rebased exponent may not fit in exp_t.
+    if (exp >= DST_MAX_EXP) {
+        return float_overflow(src.sign, DST_MAX_EXP, DST_LEADING_ONE, qntz);
+    }
     APyFloatData res { src.sign, exp_t(exp), man };
     qntz_func(
         res.man,
@@ -1783,8 +1793,6 @@ static APY_INLINE APyFloatData add_wide_significands(
         exp = exp > shift ? exp - shift : 0;
     }
 
-    // TRN_MAG truncates an unsigned fixed-point magnitude, but its overflow
-    // rule differs from TRN_ZERO's. Apply the original mode on exponent overflow.
     if (exp >= max_exp) {
         return do_infinity(qntz, sign) ? APyFloatData { sign, max_exp, 0 }
                                        : APyFloatData { sign, max_exp - 1, one - 1 };
@@ -2052,7 +2060,7 @@ template <
     if (tmp_exp <= 0) {
         if (tmp_exp < -std::int64_t(dst_spec.man_bits)) {
             // Exponent too small after rounding
-            z = { res_sign, 0, quantize_close_to_zero(res_sign, qntz) };
+            z = float_underflow(res_sign, dst_spec.man_bits, qntz);
             return; // early exit
         }
         // A wide accumulator can retain bits below the product's binary
@@ -2067,8 +2075,7 @@ template <
         }
         new_man = shift_right_sticky(new_man, 1 - tmp_exp);
         tmp_exp = 0;
-    } else if (tmp_exp >= RES_MAX_EXP && MAN_DELTA <= 0) {
-        // Exact widening skips the rounding function's overflow check.
+    } else if (tmp_exp >= RES_MAX_EXP) {
         z = float_overflow(res_sign, RES_MAX_EXP, TWO_RES, qntz);
         return;
     }
@@ -2202,6 +2209,10 @@ template <
     quantize<width>(
         std::begin(man), std::end(man), man_spec.bits, left_shift, qntz_fl, rnd64_fp
     );
+    // Fixed-point quantization sees a positive magnitude, not the result sign.
+    if (qntz == QuantizationMode::TRN_MAG && res_sign) {
+        limb_vector_increment<width>(man.begin(), man.end());
+    }
     man_spec.bits = res_bits;
     man_spec.int_bits = 3;
 
@@ -3516,9 +3527,7 @@ public:
         // Preserve the extended random fraction and RNG sequence for stochastic modes.
         if (qntz != QuantizationMode::STOCH_EQUAL
             && qntz != QuantizationMode::STOCH_WEIGHTED) {
-            round = get_qntz_func(
-                qntz == QuantizationMode::TRN_MAG ? QuantizationMode::TRN_ZERO : qntz
-            );
+            round = get_qntz_func(qntz);
         }
     }
 
@@ -3858,10 +3867,7 @@ public:
         const int shift = dst_spec.man_bits + src2_spec.man_bits - src1_spec.man_bits;
         if (shift >= 0 && qntz != QuantizationMode::STOCH_WEIGHTED
             && qntz != QuantizationMode::STOCH_EQUAL) {
-            // TRN_MAG truncates the unsigned mantissa in the fixed-point divider.
-            const auto round = get_qntz_func(
-                qntz == QuantizationMode::TRN_MAG ? QuantizationMode::TRN_ZERO : qntz
-            );
+            const auto round = get_qntz_func(qntz);
             // Select once per array. The existing loops still handle special
             // operands and hoist normalization of a broadcast scalar.
             auto divide_words = [&](auto wide) {

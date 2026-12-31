@@ -7,6 +7,7 @@
 #include "apytypes_intrinsics.h"
 #include "apytypes_util.h"
 #include "array_utils.h"
+#include "float_product.h"
 #include "float_sequence.h"
 #include "ieee754.h"
 #include "python_util.h"
@@ -837,6 +838,12 @@ FloatFoldResult reduce_float(
     const auto axes = cpp_axes_from_python(py_axis, src._ndim);
     const auto spec = src.spec();
     const auto init = fold_identity(spec, product);
+    if (product && !float_has_one(spec)) {
+        const FloatingPointMultiplier<> mul(
+            spec, spec, spec, get_float_quantization_mode()
+        );
+        return unseeded_product<false>(src, axes, init, skip_nan, mul);
+    }
     // Sorted, unique axes form a contiguous reduction if they cover a suffix.
     if (!axes.empty() && axes.front() + axes.size() != src._ndim) {
         return dispatch_float_fold(spec, product, [&](const auto& op) {
@@ -901,6 +908,18 @@ APyFloatArray scan_float(
     }
 
     const auto spec = src.spec();
+    if (product && !float_has_one(spec)) {
+        const FloatingPointMultiplier<> mul(
+            spec, spec, spec, get_float_quantization_mode()
+        );
+        return unseeded_cumprod(
+            src,
+            py_axis ? std::optional<std::size_t>(axis) : std::nullopt,
+            fold_identity(spec, true),
+            skip_nan,
+            mul
+        );
+    }
     const auto init = fold_identity(spec, product).get_data();
     auto result = src.create_array_for_overwrite(
         py_axis ? src._shape : std::vector<std::size_t> { src._nitems }

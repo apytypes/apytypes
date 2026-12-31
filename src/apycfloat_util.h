@@ -234,12 +234,21 @@ struct ComplexFloatingPointDivider {
         : src1_spec(src1_spec)
         , src2_spec(src2_spec)
         , dst_spec(dst_spec)
+        , work_spec(
+              src1_spec.bias == dst_spec.bias && src2_spec.bias == dst_spec.bias
+                  ? dst_spec
+                  : APyFloatSpec { 32, dst_spec.man_bits, ieee_bias(32) }
+          )
         , qntz(qntz)
         , qntz_f(get_qntz_func(qntz))
-        , add(dst_spec, dst_spec, dst_spec, qntz)
-        , sub(dst_spec, dst_spec, dst_spec, qntz)
-        , mul(dst_spec, dst_spec, dst_spec, qntz)
-        , div(dst_spec, dst_spec, dst_spec, qntz)
+        , add(work_spec, work_spec, work_spec, qntz)
+        , sub(work_spec, work_spec, work_spec, qntz)
+        , mul(work_spec, work_spec, work_spec, qntz)
+        , ratio_div(work_spec, work_spec, work_spec, qntz)
+        , div({ work_spec.exp_bits, work_spec.man_bits, src1_spec.bias },
+              { work_spec.exp_bits, work_spec.man_bits, src2_spec.bias },
+              dst_spec,
+              qntz)
     {
         using F = ComplexFloatingPointDivider<SRC1_INC, SRC2_INC, DST_INC>;
         if (src1_spec == dst_spec && src2_spec == dst_spec) {
@@ -263,6 +272,10 @@ struct ComplexFloatingPointDivider {
 private:
     // Set first during functor initialization
     const APyFloatSpec src1_spec, src2_spec, dst_spec;
+    // Mixed biases may make even a finite operand unrepresentable in the
+    // result format. Keep the requested precision but restrict the exponent
+    // range only on the final two divisions.
+    const APyFloatSpec work_spec;
     const QuantizationMode qntz;
 
     // Pointer to quantization function
@@ -271,7 +284,7 @@ private:
     FloatingPointAdder<> add;
     FloatingPointSubtractor<> sub;
     FloatingPointMultiplier<> mul;
-    FloatingPointDivider<> div;
+    FloatingPointDivider<> ratio_div, div;
 
     // Pointer `f` to the correct function based on the floating-point specs
     void (ComplexFloatingPointDivider::*f)(
@@ -285,7 +298,14 @@ private:
     APyFloatData operand(const APyFloatData& x, const APyFloatSpec& spec) const
     {
         if constexpr (PROMOTE) {
-            return floating_point_cast(x, spec, dst_spec, qntz, qntz_f);
+            auto scaled = spec;
+            // Scale each complex operand by its own 2^bias. The divisor
+            // ratio is unchanged. The final divider restores both biases;
+            // the common work bias cancels in the exponent difference.
+            if (work_spec != dst_spec) {
+                scaled.bias = 0;
+            }
+            return floating_point_cast(x, scaled, work_spec, qntz, qntz_f);
         }
         return x;
     }
@@ -299,9 +319,9 @@ private:
     {
         rhs.real_dominant = !floating_point_less_than_abs_same_wl(rhs.c, rhs.d);
         if (rhs.real_dominant) {
-            div(rhs.d, rhs.c, rhs.ratio);
+            ratio_div(rhs.d, rhs.c, rhs.ratio);
         } else {
-            div(rhs.c, rhs.d, rhs.ratio);
+            ratio_div(rhs.c, rhs.d, rhs.ratio);
         }
     }
 
@@ -333,7 +353,7 @@ private:
                 && qntz != QuantizationMode::STOCH_WEIGHTED) {
                 rhs.c = operand<PROMOTE>(src2[0], src2_spec);
                 rhs.d = operand<PROMOTE>(src2[1], src2_spec);
-                if (is_finite(rhs.c, dst_spec) && is_finite(rhs.d, dst_spec)
+                if (is_finite(rhs.c, work_spec) && is_finite(rhs.d, work_spec)
                     && !(is_zero(rhs.c) && is_zero(rhs.d))) {
                     compute_ratio(rhs);
                     compute_denominator(rhs);
@@ -369,14 +389,14 @@ private:
             APyFloatData& dst_imag = *(dst + 2 * i * DST_INC + 1);
 
             if (!PREPARED && is_zero(c) && is_zero(d)
-                && (!is_nan(a, src1_spec) || !is_nan(b, src1_spec))) {
+                && (!is_nan(a, work_spec) || !is_nan(b, work_spec))) {
                 // This branch should be removed once the zeros and infs recovery logic
                 // is added to floating-point complex division.
                 const exp_t DST_MAX_EXP = exp_t((1ULL << dst_spec.exp_bits) - 1);
                 bool re = a.sign ^ c.sign;
                 bool im = b.sign ^ c.sign;
-                dst_real = { re, DST_MAX_EXP, is_zero(a) || is_nan(a, src1_spec) };
-                dst_imag = { im, DST_MAX_EXP, is_zero(b) || is_nan(b, src1_spec) };
+                dst_real = { re, DST_MAX_EXP, is_zero(a) || is_nan(a, work_spec) };
+                dst_imag = { im, DST_MAX_EXP, is_zero(b) || is_nan(b, work_spec) };
                 continue;
 #if PY_VERSION_HEX >= 0x030E0000
                 /*
@@ -384,9 +404,9 @@ private:
                  * See: ``gh-119372: Recover inf's and zeros in _Py_c_quot (GH-119457)''
                  * (*) https://github.com/python/cpython/pull/119457
                  */
-            } else if (!PREPARED && is_nan(c, dst_spec) && is_nan(d, dst_spec)) {
+            } else if (!PREPARED && is_nan(c, work_spec) && is_nan(d, work_spec)) {
 #else
-            } else if (!PREPARED && (is_nan(c, dst_spec) || is_nan(d, dst_spec))) {
+            } else if (!PREPARED && (is_nan(c, work_spec) || is_nan(d, work_spec))) {
 #endif
                 const exp_t DST_MAX_EXP = exp_t((1ULL << dst_spec.exp_bits) - 1);
                 dst_real = { 0, DST_MAX_EXP, 1 }; // NaN
@@ -419,12 +439,16 @@ private:
              * (*) https://github.com/python/cpython/pull/119457
              */
             if (is_nan(dst_real, dst_spec) && is_nan(dst_imag, dst_spec)) {
-                if ((is_inf(a, dst_spec) || is_inf(b, dst_spec))
-                    && is_finite(c, dst_spec) && is_finite(d, dst_spec)) {
-                    APyFloatData INF = { 0, exp_t((1ULL << dst_spec.exp_bits)) - 1, 0 };
+                const FloatingPointMultiplier<> recover(
+                    work_spec, work_spec, dst_spec, qntz
+                );
+                if ((is_inf(a, work_spec) || is_inf(b, work_spec))
+                    && is_finite(c, work_spec) && is_finite(d, work_spec)) {
+                    APyFloatData INF
+                        = { 0, exp_t((1ULL << work_spec.exp_bits)) - 1, 0 };
                     APyFloatData xc, xd, yc, yd, xc_yd, yc_xd;
-                    exp_t x_exp = is_inf(a, dst_spec) ? dst_spec.bias : exp_t(0);
-                    exp_t y_exp = is_inf(b, dst_spec) ? dst_spec.bias : exp_t(0);
+                    exp_t x_exp = is_inf(a, work_spec) ? work_spec.bias : exp_t(0);
+                    exp_t y_exp = is_inf(b, work_spec) ? work_spec.bias : exp_t(0);
                     APyFloatData x { a.sign, x_exp, 0 };
                     APyFloatData y { b.sign, y_exp, 0 };
                     mul(x, c, xc);
@@ -433,16 +457,16 @@ private:
                     mul(x, d, xd);
                     add(xc, yd, xc_yd);
                     sub(yc, xd, yc_xd);
-                    mul(INF, xc_yd, dst_real);
-                    mul(INF, yc_xd, dst_imag);
+                    recover(INF, xc_yd, dst_real);
+                    recover(INF, yc_xd, dst_imag);
                 } else if (
-                    (is_inf(c, dst_spec) || is_inf(d, dst_spec))
-                    && is_finite(a, dst_spec) && is_finite(b, dst_spec)
+                    (is_inf(c, work_spec) || is_inf(d, work_spec))
+                    && is_finite(a, work_spec) && is_finite(b, work_spec)
                 ) {
                     APyFloatData ZERO = { 0, 0, 0 };
                     APyFloatData ax, ay, bx, by, ax_by, bx_ay;
-                    exp_t x_exp = is_inf(c, dst_spec) ? dst_spec.bias : exp_t(0);
-                    exp_t y_exp = is_inf(d, dst_spec) ? dst_spec.bias : exp_t(0);
+                    exp_t x_exp = is_inf(c, work_spec) ? work_spec.bias : exp_t(0);
+                    exp_t y_exp = is_inf(d, work_spec) ? work_spec.bias : exp_t(0);
                     APyFloatData x { c.sign, x_exp, 0 };
                     APyFloatData y { d.sign, y_exp, 0 };
                     mul(a, x, ax);
@@ -451,8 +475,8 @@ private:
                     mul(b, y, by);
                     add(ax, by, ax_by);
                     sub(bx, ay, bx_ay);
-                    mul(ZERO, ax_by, dst_real);
-                    mul(ZERO, bx_ay, dst_imag);
+                    recover(ZERO, ax_by, dst_real);
+                    recover(ZERO, bx_ay, dst_imag);
                 }
             }
 #endif

@@ -30,9 +30,19 @@ static auto R_OP(const APyFloatArray& rhs, const L_TYPE& lhs) -> APyFloatArray
     }
 }
 
-/*
- * Binding function of a custom L-operator (e.g., `__sub__`) with non APyFloatArray type
- */
+// Arithmetic converts a Python operand to the array format. Comparisons
+// must instead preserve its ordering against every element.
+template <typename OP, typename R_TYPE>
+static auto compare_number(const APyFloatArray& lhs, const R_TYPE& rhs)
+    -> decltype(OP()(lhs, lhs))
+{
+    if constexpr (std::is_same_v<R_TYPE, nb::int_>) {
+        return OP()(lhs, APyFloat::comparison_integer(rhs));
+    } else {
+        return OP()(lhs, APyFloat::from_double(rhs, 11, 52));
+    }
+}
+
 template <typename OP, typename R_TYPE>
 static auto L_OP(const APyFloatArray& lhs, const R_TYPE& rhs)
     -> decltype(OP()(lhs, lhs))
@@ -222,12 +232,22 @@ void bind_float_array(nb::module_& m)
         .def("__truediv__", L_OP<STD_DIV<>, nb::int_>, NB_OP())
         .def("__rtruediv__", R_OP<&APyFloatArray::rdiv, nb::int_>, NB_OP())
 
-        .def("__eq__", L_OP<std::equal_to<>, nb::int_>, CMP("__eq__", "int"))
-        .def("__ne__", L_OP<std::not_equal_to<>, nb::int_>, CMP("__ne__", "int"))
-        .def("__lt__", L_OP<std::less<>, nb::int_>, CMP("__lt__", "int"))
-        .def("__le__", L_OP<std::less_equal<>, nb::int_>, CMP("__le__", "int"))
-        .def("__gt__", L_OP<std::greater<>, nb::int_>, CMP("__gt__", "int"))
-        .def("__ge__", L_OP<std::greater_equal<>, nb::int_>, CMP("__ge__", "int"))
+        .def("__eq__", compare_number<std::equal_to<>, nb::int_>, CMP("__eq__", "int"))
+        .def(
+            "__ne__",
+            compare_number<std::not_equal_to<>, nb::int_>,
+            CMP("__ne__", "int")
+        )
+        .def("__lt__", compare_number<std::less<>, nb::int_>, CMP("__lt__", "int"))
+        .def(
+            "__le__", compare_number<std::less_equal<>, nb::int_>, CMP("__le__", "int")
+        )
+        .def("__gt__", compare_number<std::greater<>, nb::int_>, CMP("__gt__", "int"))
+        .def(
+            "__ge__",
+            compare_number<std::greater_equal<>, nb::int_>,
+            CMP("__ge__", "int")
+        )
 
         /*
          * Arithmetic operators with floats
@@ -241,12 +261,22 @@ void bind_float_array(nb::module_& m)
         .def("__truediv__", L_OP<STD_DIV<>, double>, NB_OP())
         .def("__rtruediv__", R_OP<&APyFloatArray::rdiv, double>, NB_OP())
 
-        .def("__eq__", L_OP<std::equal_to<>, double>, CMP("__eq__", "float"))
-        .def("__ne__", L_OP<std::not_equal_to<>, double>, CMP("__ne__", "float"))
-        .def("__lt__", L_OP<std::less<>, double>, CMP("__lt__", "float"))
-        .def("__le__", L_OP<std::less_equal<>, double>, CMP("__le__", "float"))
-        .def("__gt__", L_OP<std::greater<>, double>, CMP("__gt__", "float"))
-        .def("__ge__", L_OP<std::greater_equal<>, double>, CMP("__ge__", "float"))
+        .def("__eq__", compare_number<std::equal_to<>, double>, CMP("__eq__", "float"))
+        .def(
+            "__ne__",
+            compare_number<std::not_equal_to<>, double>,
+            CMP("__ne__", "float")
+        )
+        .def("__lt__", compare_number<std::less<>, double>, CMP("__lt__", "float"))
+        .def(
+            "__le__", compare_number<std::less_equal<>, double>, CMP("__le__", "float")
+        )
+        .def("__gt__", compare_number<std::greater<>, double>, CMP("__gt__", "float"))
+        .def(
+            "__ge__",
+            compare_number<std::greater_equal<>, double>,
+            CMP("__ge__", "float")
+        )
 
         /*
          * Arithmetic operators with APyFloat

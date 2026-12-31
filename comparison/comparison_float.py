@@ -16,7 +16,7 @@ from apytypes import APyFloat, APyFloatArray
 sys.path.append(str(Path(__file__).resolve().parents[1] / "docs" / "_plots"))
 from plot_theme import THEMES
 
-FORMATS = [(4, 5), (13, 56)]
+FORMATS = [(4, 5), (10, 33), (13, 56)]
 LIBRARIES = ("APyTypes", "arpfloat", "VeriFloat")
 
 
@@ -148,7 +148,7 @@ def plot(results, theme, *, relative, arrays=False):
         1,
         len(results),
         sharey=True,
-        figsize=(9, 6),
+        figsize=(3.5 * len(results), 6),
         layout="constrained",
         squeeze=False,
     )

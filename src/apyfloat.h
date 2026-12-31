@@ -163,6 +163,8 @@ public:
         int man_bits,
         std::optional<exp_t> bias = std::nullopt
     );
+    //! Internal comparison operand, retaining a sticky bit beyond public precision.
+    static APyFloat comparison_integer(const nb::int_& value);
     //! Create `APyFloat` from `APyFixed`
     static APyFloat from_fixed(
         const APyFixed& value,

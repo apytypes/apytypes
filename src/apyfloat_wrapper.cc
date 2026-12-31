@@ -16,6 +16,11 @@
 
 namespace nb = nanobind;
 
+template <typename OP> static bool compare_integer(const APyFloat& x, const nb::int_& y)
+{
+    return OP()(x, APyFloat::comparison_integer(y));
+}
+
 /*
  * Binding function of a custom R-operator (e.g., `__rmul__`) with non APyFloat type
  */
@@ -279,6 +284,12 @@ void bind_float(nb::module_& m)
         /*
          * Arithmetic operations with integers
          */
+        .def("__eq__", compare_integer<std::equal_to<>>, NB_OP())
+        .def("__ne__", compare_integer<std::not_equal_to<>>, NB_OP())
+        .def("__lt__", compare_integer<std::less<>>, NB_OP())
+        .def("__le__", compare_integer<std::less_equal<>>, NB_OP())
+        .def("__gt__", compare_integer<std::greater<>>, NB_OP())
+        .def("__ge__", compare_integer<std::greater_equal<>>, NB_OP())
         .def("__add__", L_OP<STD_ADD<>, nb::int_>, NB_OP())
         .def("__radd__", R_OP<STD_ADD<>, nb::int_>, NB_OP())
         .def("__sub__", L_OP<STD_SUB<>, nb::int_>, NB_OP())
