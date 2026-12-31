@@ -536,82 +536,23 @@ APyCFloat APyCFloat::operator-() const
 
 APyCFloat APyCFloat::operator&(const APyCFloat& rhs) const
 {
-    if (is_same_spec(rhs)) {
-        const auto real_data = floating_point_logic_and(real(), rhs.real());
-        const auto imag_data = floating_point_logic_and(imag(), rhs.imag());
-
-        return APyCFloat(real_data, imag_data, exp_bits, man_bits, bias);
-    }
-
-    const auto max_exp_bits = std::max(exp_bits, rhs.exp_bits);
-    const auto max_man_bits = std::max(man_bits, rhs.man_bits);
-    const exp_t res_bias = calc_bias(max_exp_bits, spec(), rhs.spec());
-    const APyFloatSpec big_spec = { max_exp_bits, max_man_bits, res_bias };
-
-    const auto lhs_big_real = floating_point_cast_no_quant(real(), spec(), big_spec);
-    const auto lhs_big_imag = floating_point_cast_no_quant(imag(), spec(), big_spec);
-    const auto rhs_big_real
-        = floating_point_cast_no_quant(rhs.real(), rhs.spec(), big_spec);
-    const auto rhs_big_imag
-        = floating_point_cast_no_quant(rhs.imag(), rhs.spec(), big_spec);
-
-    const auto real_data = floating_point_logic_and(lhs_big_real, rhs_big_real);
-    const auto imag_data = floating_point_logic_and(lhs_big_imag, rhs_big_imag);
-
-    return APyCFloat(real_data, imag_data, max_exp_bits, max_man_bits, res_bias);
+    const FloatingPointLogic<floating_point_logic_and> op(spec(), rhs.spec());
+    const auto [e, m, b] = op.result;
+    return APyCFloat(op(real(), rhs.real()), op(imag(), rhs.imag()), e, m, b);
 }
 
 APyCFloat APyCFloat::operator|(const APyCFloat& rhs) const
 {
-    if (is_same_spec(rhs)) {
-        const auto real_data = floating_point_logic_or(real(), rhs.real());
-        const auto imag_data = floating_point_logic_or(imag(), rhs.imag());
-
-        return APyCFloat(real_data, imag_data, exp_bits, man_bits, bias);
-    }
-
-    const auto max_exp_bits = std::max(exp_bits, rhs.exp_bits);
-    const auto max_man_bits = std::max(man_bits, rhs.man_bits);
-    const exp_t res_bias = calc_bias(max_exp_bits, spec(), rhs.spec());
-    const APyFloatSpec big_spec = { max_exp_bits, max_man_bits, res_bias };
-
-    const auto lhs_big_real = floating_point_cast_no_quant(real(), spec(), big_spec);
-    const auto lhs_big_imag = floating_point_cast_no_quant(imag(), spec(), big_spec);
-    const auto rhs_big_real
-        = floating_point_cast_no_quant(rhs.real(), rhs.spec(), big_spec);
-    const auto rhs_big_imag
-        = floating_point_cast_no_quant(rhs.imag(), rhs.spec(), big_spec);
-
-    const auto real_data = floating_point_logic_or(lhs_big_real, rhs_big_real);
-    const auto imag_data = floating_point_logic_or(lhs_big_imag, rhs_big_imag);
-
-    return APyCFloat(real_data, imag_data, max_exp_bits, max_man_bits, res_bias);
+    const FloatingPointLogic<floating_point_logic_or> op(spec(), rhs.spec());
+    const auto [e, m, b] = op.result;
+    return APyCFloat(op(real(), rhs.real()), op(imag(), rhs.imag()), e, m, b);
 }
 
 APyCFloat APyCFloat::operator^(const APyCFloat& rhs) const
 {
-    if (is_same_spec(rhs)) {
-        const auto real_data = floating_point_logic_xor(real(), rhs.real());
-        const auto imag_data = floating_point_logic_xor(imag(), rhs.imag());
-
-        return APyCFloat(real_data, imag_data, exp_bits, man_bits, bias);
-    }
-    const auto max_exp_bits = std::max(exp_bits, rhs.exp_bits);
-    const auto max_man_bits = std::max(man_bits, rhs.man_bits);
-    const exp_t res_bias = calc_bias(max_exp_bits, spec(), rhs.spec());
-    const APyFloatSpec big_spec = { max_exp_bits, max_man_bits, res_bias };
-
-    const auto lhs_big_real = floating_point_cast_no_quant(real(), spec(), big_spec);
-    const auto lhs_big_imag = floating_point_cast_no_quant(imag(), spec(), big_spec);
-    const auto rhs_big_real
-        = floating_point_cast_no_quant(rhs.real(), rhs.spec(), big_spec);
-    const auto rhs_big_imag
-        = floating_point_cast_no_quant(rhs.imag(), rhs.spec(), big_spec);
-
-    const auto real_data = floating_point_logic_xor(lhs_big_real, rhs_big_real);
-    const auto imag_data = floating_point_logic_xor(lhs_big_imag, rhs_big_imag);
-
-    return APyCFloat(real_data, imag_data, max_exp_bits, max_man_bits, res_bias);
+    const FloatingPointLogic<floating_point_logic_xor> op(spec(), rhs.spec());
+    const auto [e, m, b] = op.result;
+    return APyCFloat(op(real(), rhs.real()), op(imag(), rhs.imag()), e, m, b);
 }
 
 APyCFloat APyCFloat::operator~() const

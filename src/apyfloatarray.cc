@@ -525,18 +525,24 @@ APyFloatArray APyFloatArray::outer_product(const APyFloatArray& rhs) const
     return res;
 }
 
+APyFloatArray APyFloatArray::operator&(const APyFloatArray& rhs) const
+{
+    return floating_point_array_logic<floating_point_logic_and>(*this, rhs, "__and__");
+}
+
+APyFloatArray APyFloatArray::operator|(const APyFloatArray& rhs) const
+{
+    return floating_point_array_logic<floating_point_logic_or>(*this, rhs, "__or__");
+}
+
+APyFloatArray APyFloatArray::operator^(const APyFloatArray& rhs) const
+{
+    return floating_point_array_logic<floating_point_logic_xor>(*this, rhs, "__xor__");
+}
+
 APyFloatArray APyFloatArray::operator~() const
 {
-    auto res = *this;
-    auto exp_mask = ((1ULL << exp_bits) - 1);
-    auto man_mask = ((1ULL << man_bits) - 1);
-    VECTORIZE_LOOP
-    for (std::size_t i = 0; i < res._data.size(); i++) {
-        res._data[i].sign = !res._data[i].sign;
-        res._data[i].exp = (~res._data[i].exp) & exp_mask;
-        res._data[i].man = (~res._data[i].man) & man_mask;
-    }
-    return res;
+    return floating_point_array_not(*this);
 }
 
 /* ****************************************************************************** *

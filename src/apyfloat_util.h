@@ -796,6 +796,80 @@ template <typename QNTZ_FUNC_SIGNATURE>
     return { src.sign, exp_t(new_exp), new_man };
 }
 
+//! Combine raw fields after converting both operands to a common format.
+//! A change of bias can move a value into or out of the subnormal range.
+template <auto Op> struct FloatingPointLogic {
+    APyFloatSpec lhs, rhs, result;
+
+    FloatingPointLogic(APyFloatSpec a, APyFloatSpec b)
+        : lhs(a)
+        , rhs(b)
+        , result(a)
+    {
+        if (a != b) {
+            result.exp_bits = std::max(a.exp_bits, b.exp_bits);
+            result.man_bits = std::max(a.man_bits, b.man_bits);
+            result.bias = calc_bias(result.exp_bits, a, b);
+        }
+    }
+
+    APyFloatData extend(APyFloatData value, const APyFloatSpec& src) const
+    {
+        if (src == result) {
+            return value;
+        }
+        const auto mode = get_float_quantization_mode();
+        return floating_point_cast(value, src, result, mode, get_qntz_func(mode));
+    }
+
+    APyFloatData operator()(APyFloatData x, APyFloatData y) const
+    {
+        return Op(extend(x, lhs), extend(y, rhs));
+    }
+};
+
+//! Apply the scalar operation to every component, including both parts of complex
+//! values.
+template <auto Op, class Array>
+static Array
+floating_point_array_logic(const Array& lhs, const Array& rhs, std::string_view name)
+{
+    const FloatingPointLogic<Op> op(lhs.spec(), rhs.spec());
+    const auto [exp_bits, man_bits, bias] = op.result;
+    Array result(lhs.binary_broadcast_shape(rhs, name), exp_bits, man_bits, bias);
+    const auto components = result._itemsize;
+    lhs.broadcast_rows(
+        rhs,
+        result,
+        [&](auto left, auto right, auto dst, auto n, auto lhs_inc, auto rhs_inc) {
+            for (std::size_t i = 0; i < n; ++i) {
+                for (std::size_t c = 0; c < components; ++c) {
+                    dst[i * components + c] = op(
+                        left[i * lhs_inc * components + c],
+                        right[i * rhs_inc * components + c]
+                    );
+                }
+            }
+        }
+    );
+    return result;
+}
+
+template <class Array> static Array floating_point_array_not(const Array& src)
+{
+    auto result = src;
+    const auto exp_mask = (1ULL << src.spec().exp_bits) - 1;
+    const auto man_mask = (1ULL << src.spec().man_bits) - 1;
+    VECTORIZE_LOOP
+    for (std::size_t i = 0; i < result._data.size(); ++i) {
+        auto& value = result._data[i];
+        value.sign = !value.sign;
+        value.exp = ~value.exp & exp_mask;
+        value.man = ~value.man & man_mask;
+    }
+    return result;
+}
+
 //! Widen a floating-point mantissa without changing the sign or exponent.
 //! Assumes equal biases, a non-max exponent, and dst_man_bits >= src_man_bits.
 [[maybe_unused]] static APY_INLINE APyFloatData widening_man(

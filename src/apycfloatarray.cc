@@ -977,6 +977,26 @@ APyCFloatArray APyCFloatArray::operator-() const
     return res;
 }
 
+APyCFloatArray APyCFloatArray::operator&(const APyCFloatArray& rhs) const
+{
+    return floating_point_array_logic<floating_point_logic_and>(*this, rhs, "__and__");
+}
+
+APyCFloatArray APyCFloatArray::operator|(const APyCFloatArray& rhs) const
+{
+    return floating_point_array_logic<floating_point_logic_or>(*this, rhs, "__or__");
+}
+
+APyCFloatArray APyCFloatArray::operator^(const APyCFloatArray& rhs) const
+{
+    return floating_point_array_logic<floating_point_logic_xor>(*this, rhs, "__xor__");
+}
+
+APyCFloatArray APyCFloatArray::operator~() const
+{
+    return floating_point_array_not(*this);
+}
+
 APyCFloatArray APyCFloatArray::rsub(const APyCFloat& lhs) const
 {
     const std::uint8_t res_exp_bits = std::max(exp_bits, lhs.get_exp_bits());

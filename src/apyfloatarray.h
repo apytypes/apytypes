@@ -165,7 +165,10 @@ public:
     //! Elementwise R-subtraction with floating-point scalar
     APyFloatArray rsub(const APyFloat& lhs) const;
 
-    //! Elementwise logic not
+    //! Elementwise bitwise operations
+    APyFloatArray operator&(const APyFloatArray& rhs) const;
+    APyFloatArray operator|(const APyFloatArray& rhs) const;
+    APyFloatArray operator^(const APyFloatArray& rhs) const;
     APyFloatArray operator~() const;
 
     template <typename T> ThirdPartyArray<bool> operator==(const T& rhs) const;

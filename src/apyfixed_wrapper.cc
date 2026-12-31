@@ -125,6 +125,9 @@ void bind_fixed(nb::module_& m)
         /*
          * Logic operations
          */
+        .def(nb::self & nb::self)
+        .def(nb::self | nb::self)
+        .def(nb::self ^ nb::self)
         .def(~nb::self)
 
         /*

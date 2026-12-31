@@ -114,26 +114,20 @@ APyFixed::APyFixed(int bits, int int_bits, const ScratchVector<apy_limb_t>& data
  * *                            Arithmetic member functions                         * *
  * ********************************************************************************** */
 
-template <class base_op, class ripple_carry_op>
-inline APyFixed APyFixed::_apyfixed_base_add_sub(const APyFixed& rhs) const
+template <class Op> APyFixed APyFixed::aligned_binary(const APyFixed& rhs) const
 {
-    auto f_bits = frac_bits();
-    auto rhs_f_bits = rhs.frac_bits();
-    const int res_int_bits = std::max(rhs.int_bits(), int_bits()) + 1;
-    const int res_frac_bits = std::max(rhs_f_bits, f_bits);
-    const int res_bits = res_int_bits + res_frac_bits;
-
-    auto lhs_shift_amount = unsigned(res_frac_bits - f_bits);
-    auto rhs_shift_amount = unsigned(res_frac_bits - rhs_f_bits);
+    const auto [res_bits, res_int_bits] = aligned_fixed_spec<Op>(spec(), rhs.spec());
+    const int res_frac_bits = res_bits - res_int_bits;
+    const auto lhs_shift_amount = unsigned(res_frac_bits - frac_bits());
+    const auto rhs_shift_amount = unsigned(res_frac_bits - rhs.frac_bits());
 
     if (unsigned(res_bits) <= APY_LIMB_SIZE_BITS) {
-        const auto limb = base_op {}(
-            _data[0] << lhs_shift_amount, rhs._data[0] << rhs_shift_amount
-        );
+        const auto limb
+            = Op {}(_data[0] << lhs_shift_amount, rhs._data[0] << rhs_shift_amount);
         return APyFixed({ res_bits, res_int_bits }, { limb });
     }
 
-    // Multi-limb result: align the operands and use the ripple-carry operation.
+    // Multi-limb result: align the operands before combining their limbs.
     APyFixed result(res_bits, res_int_bits);
     ScratchVector<apy_limb_t, 8> operand(bits_to_limbs(res_bits));
     _cast_no_quantize_no_overflow(
@@ -150,23 +144,33 @@ inline APyFixed APyFixed::_apyfixed_base_add_sub(const APyFixed& rhs) const
         std::end(operand),
         rhs_shift_amount
     );
-    ripple_carry_op {}(
-        result._data.data(), // dst
-        result._data.data(), // src1
-        operand.data(),      // src2
-        result.vector_size() // limb vector length
-    );
+    combine_fixed_limbs<Op>(result._data.data(), operand.data(), result.vector_size());
     return result;
 }
 
 APyFixed APyFixed::operator+(const APyFixed& rhs) const
 {
-    return _apyfixed_base_add_sub<std::plus<>, apy_add_n_functor<>>(rhs);
+    return aligned_binary<std::plus<>>(rhs);
 }
 
 APyFixed APyFixed::operator-(const APyFixed& rhs) const
 {
-    return _apyfixed_base_add_sub<std::minus<>, apy_sub_n_functor<>>(rhs);
+    return aligned_binary<std::minus<>>(rhs);
+}
+
+APyFixed APyFixed::operator&(const APyFixed& rhs) const
+{
+    return aligned_binary<std::bit_and<>>(rhs);
+}
+
+APyFixed APyFixed::operator|(const APyFixed& rhs) const
+{
+    return aligned_binary<std::bit_or<>>(rhs);
+}
+
+APyFixed APyFixed::operator^(const APyFixed& rhs) const
+{
+    return aligned_binary<std::bit_xor<>>(rhs);
 }
 
 APyFixed APyFixed::operator*(const APyFixed& rhs) const

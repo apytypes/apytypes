@@ -1432,6 +1432,21 @@ APyCFixedArray APyCFixedArray::operator-() const
     return result;
 }
 
+APyCFixedArray APyCFixedArray::operator&(const APyCFixedArray& rhs) const
+{
+    return bitwise_fixed<std::bit_and<>>(rhs, "__and__");
+}
+
+APyCFixedArray APyCFixedArray::operator|(const APyCFixedArray& rhs) const
+{
+    return bitwise_fixed<std::bit_or<>>(rhs, "__or__");
+}
+
+APyCFixedArray APyCFixedArray::operator^(const APyCFixedArray& rhs) const
+{
+    return bitwise_fixed<std::bit_xor<>>(rhs, "__xor__");
+}
+
 APyCFixedArray APyCFixedArray::operator~() const
 {
     // Resulting `APyCFixedArray` fixed-point tensor

@@ -138,6 +138,12 @@ public:
     APyCFloatArray rsub(const APyCFloat& rhs) const;
     APyCFloatArray rdiv(const APyCFloat& rhs) const;
 
+    //! Elementwise bitwise operations
+    APyCFloatArray operator&(const APyCFloatArray& rhs) const;
+    APyCFloatArray operator|(const APyCFloatArray& rhs) const;
+    APyCFloatArray operator^(const APyCFloatArray& rhs) const;
+    APyCFloatArray operator~() const;
+
     template <typename T> ThirdPartyArray<bool> operator==(const T& rhs) const;
     template <typename T> ThirdPartyArray<bool> operator!=(const T& rhs) const;
 

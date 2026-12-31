@@ -174,9 +174,8 @@ public:
      * ****************************************************************************** */
 
 private:
-    //! Base addition/subtraction routine for two `APyFixed`
-    template <class base_op, class ripple_carry_op>
-    inline APyFixed _apyfixed_base_add_sub(const APyFixed& rhs) const;
+    //! Addition, subtraction and bitwise operations with aligned binary points.
+    template <class Op> APyFixed aligned_binary(const APyFixed& rhs) const;
     APyFixed multiply_wide(const APyFixed& rhs, APyFixedSpec result_spec) const;
 
 public:
@@ -246,7 +245,10 @@ public:
     //! Unary positive
     APY_INLINE APyFixed operator+() const { return *this; };
 
-    //! Logic not
+    //! Bitwise operations
+    APyFixed operator&(const APyFixed& rhs) const;
+    APyFixed operator|(const APyFixed& rhs) const;
+    APyFixed operator^(const APyFixed& rhs) const;
     APyFixed operator~() const;
 
     //! Absolute value
