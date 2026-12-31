@@ -348,9 +348,13 @@ active fixed-point cast settings (#1113).</p></li>
 <section id="fixed">
 <h3>Fixed<a class="headerlink" href="#fixed" title="Link to this heading">¶</a></h3>
 <ul class="simple">
+<li><p>Signed fixed-point accumulator results now wrap and sign-extend consistently
+for dot products, matrix multiplication, and convolution.</p></li>
 <li><p>Creation of floating-point scalars and arrays from large negative Python integers.</p></li>
 <li><p>Wrapped fixed-point casts from multi-limb sources now store the correct signed
 value.</p></li>
+<li><p>Floating-point casts now preserve NaN payloads that fit in the destination
+mantissa, including when casting to the same format.</p></li>
 <li><p>Nearest rounding with ties away from zero when creating fixed-point values
 from integers with a negative number of fractional bits.</p></li>
 <li><p>Fixed-point saturation when a cast adds fractional bits and rescaling exceeds
