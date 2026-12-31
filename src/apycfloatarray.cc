@@ -7,6 +7,7 @@
 #include "apytypes_common.h"
 #include "apytypes_intrinsics.h"
 #include "apytypes_util.h"
+#include "float_product.h"
 #include "float_sequence.h"
 #include "simd_hints.h"
 
@@ -1400,6 +1401,9 @@ APyCFloatArray::prod(const std::optional<PyShapeParam_t>& py_axis) const
         = [&](auto acc_it, auto src_it) { mul(&*acc_it, &*src_it, &*acc_it); };
 
     APyCFloat init_one = APyCFloat::one(exp_bits, man_bits, bias);
+    if (!float_has_one(spec())) {
+        return unseeded_product<false>(*this, axes, init_one, false, mul);
+    }
     return array_fold(
         axes,      // axes
         fold_func, // fold function
@@ -1432,6 +1436,9 @@ APyCFloatArray APyCFloatArray::cumprod(std::optional<nb::int_> py_axis) const
         = [&](auto acc_it, auto src_it) { mul(&*acc_it, &*src_it, &*acc_it); };
 
     APyCFloat init_one = APyCFloat::one(exp_bits, man_bits, bias);
+    if (!float_has_one(spec())) {
+        return unseeded_cumprod(*this, axes, init_one, false, mul);
+    }
     return array_fold_cumulative(
         axes,               // axes
         fold_func,          // fold function
@@ -1461,6 +1468,9 @@ APyCFloatArray::nanprod(const std::optional<PyShapeParam_t>& py_axis) const
     };
 
     APyCFloat init_one = APyCFloat::one(exp_bits, man_bits, bias);
+    if (!float_has_one(spec())) {
+        return unseeded_product<false>(*this, axes, init_one, true, mul);
+    }
     return array_fold(
         axes,      // axes
         fold_func, // fold function
@@ -1496,6 +1506,9 @@ APyCFloatArray APyCFloatArray::nancumprod(std::optional<nb::int_> py_axis) const
     };
 
     APyCFloat init_one = APyCFloat::one(exp_bits, man_bits, bias);
+    if (!float_has_one(spec())) {
+        return unseeded_cumprod(*this, axes, init_one, true, mul);
+    }
     return array_fold_cumulative(
         axes,               // axes
         fold_func,          // fold function

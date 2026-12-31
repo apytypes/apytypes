@@ -58,7 +58,13 @@ static auto L_OP(const APyCFloat& lhs, const R_TYPE& rhs) -> decltype(OP()(lhs, 
     [[maybe_unused]] int exp_bits = lhs.get_exp_bits();
     [[maybe_unused]] int man_bits = lhs.get_man_bits();
     [[maybe_unused]] exp_t bias = lhs.get_bias();
-    if constexpr (is_complex_v<R_TYPE>) {
+    constexpr bool compare
+        = std::is_same_v<OP, STD_EQ<>> || std::is_same_v<OP, STD_NE<>>;
+    if constexpr (compare && std::is_same_v<R_TYPE, nb::int_>) {
+        return OP()(lhs, APyFloat::comparison_integer(rhs));
+    } else if constexpr (compare && is_complex_v<R_TYPE>) {
+        return OP()(lhs, APyCFloat::from_complex(rhs, 11, 52));
+    } else if constexpr (is_complex_v<R_TYPE>) {
         return OP()(lhs, APyCFloat::from_complex(rhs, exp_bits, man_bits, bias));
     } else if constexpr (std::is_floating_point_v<R_TYPE>) {
         return OP()(lhs, APyCFloat::from_double(rhs, exp_bits, man_bits, bias));
@@ -223,6 +229,8 @@ void bind_cfloat(nb::module_& m)
         /*
          * Arithmetic operations with `int`
          */
+        .def("__eq__", L_OP<STD_EQ<>, nb::int_>, NB_OP())
+        .def("__ne__", L_OP<STD_NE<>, nb::int_>, NB_OP())
         .def("__add__", L_OP<STD_ADD<>, nb::int_>, NB_OP())
         .def("__radd__", R_OP<STD_ADD<>, nb::int_>, NB_OP())
         .def("__sub__", L_OP<STD_SUB<>, nb::int_>, NB_OP())
@@ -277,6 +285,8 @@ void bind_cfloat(nb::module_& m)
         /*
          * Arithmetic operations with Python `complex`
          */
+        .def("__eq__", L_OP<STD_EQ<>, std::complex<double>>, NB_OP())
+        .def("__ne__", L_OP<STD_NE<>, std::complex<double>>, NB_OP())
         .def("__add__", L_OP<STD_ADD<>, std::complex<double>>, NB_OP())
         .def("__radd__", R_OP<STD_ADD<>, std::complex<double>>, NB_OP())
         .def("__sub__", L_OP<STD_SUB<>, std::complex<double>>, NB_OP())

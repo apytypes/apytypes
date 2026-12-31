@@ -179,15 +179,16 @@ def test_div_mixed_bias_overflow(apyfloat: type[APyCFloat]):
     x = apyfloat(sign=0, exp=21, man=0, exp_bits=5, man_bits=2, bias=5)
     y = apyfloat(sign=0, exp=25, man=0, exp_bits=5, man_bits=2, bias=25)
 
-    # Divide with one
-    assert (_ := x / y).is_identical(
-        apyfloat(sign=(0, 0), exp=(31, 31), man=(0, 1), exp_bits=5, man_bits=2, bias=15)
+    # Divide by one. Only the real quotient overflows; the imaginary part
+    # remains zero because the finite numerator is not rounded to infinity.
+    assert (x / y).is_identical(
+        apyfloat(sign=(0, 0), exp=(31, 0), man=(0, 0), exp_bits=5, man_bits=2, bias=15)
     )
 
     # Divide with one but with larger bias difference
     y = apyfloat(sign=0, exp=27, man=0, exp_bits=5, man_bits=2, bias=27)
-    assert (_ := x / y).is_identical(
-        apyfloat(sign=(0, 0), exp=(31, 31), man=(0, 1), exp_bits=5, man_bits=2, bias=16)
+    assert (x / y).is_identical(
+        apyfloat(sign=(0, 0), exp=(31, 0), man=(0, 0), exp_bits=5, man_bits=2, bias=16)
     )
 
 
