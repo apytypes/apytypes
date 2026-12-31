@@ -351,6 +351,8 @@ active fixed-point cast settings (#1113).</p></li>
 <li><p>Creation of floating-point scalars and arrays from large negative Python integers.</p></li>
 <li><p>Wrapped fixed-point casts from multi-limb sources now store the correct signed
 value.</p></li>
+<li><p>Nearest rounding with ties away from zero when creating fixed-point values
+from integers with a negative number of fractional bits.</p></li>
 <li><p>Fixed-point saturation when a cast adds fractional bits and rescaling exceeds
 the source storage width.</p></li>
 <li><p>Bug where fixed-point rounding can cause overflow if the number of bits
@@ -372,6 +374,8 @@ the smallest normal value of the destination format.</p></li>
 <li><p>Floating-point addition with mixed formats.</p></li>
 <li><p>Floating-point addition when subnormals are rounded to normals for large mantissas.</p></li>
 <li><p>Overflow handling for floating-point addition with Jamming.</p></li>
+<li><p>Subnormal values are preserved when widening the mantissa of <code class="docutils literal notranslate"><span class="pre">APyFloatArray</span></code>
+without changing the bias.</p></li>
 </ul>
 </section>
 <section id="changed">
