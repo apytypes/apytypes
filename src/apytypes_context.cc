@@ -82,7 +82,11 @@ APyFloatAccumulatorContext::APyFloatAccumulatorContext(
     std::optional<int> man_bits,
     std::optional<exp_t> bias,
     std::optional<QuantizationMode> quantization,
-    std::optional<std::uint64_t> seed
+    std::optional<std::uint64_t> seed,
+    DotSize dot_size,
+    std::size_t accumulators,
+    AccumulatorDistribution distribution,
+    AccumulatorReduction reduction
 )
 {
     // Extract the input
@@ -95,7 +99,17 @@ APyFloatAccumulatorContext::APyFloatAccumulatorContext(
     }
     check_exponent_format(exp_bits.value(), "APyFloatAccumulatorContext");
     check_mantissa_format(man_bits.value(), "APyFloatAccumulatorContext");
+    if (const auto* width = std::get_if<std::size_t>(&dot_size); width && !*width) {
+        throw nb::value_error("dot_size must be positive");
+    }
+    if (!accumulators) {
+        throw nb::value_error("accumulators must be positive");
+    }
 
+    new_mode.dot_size = dot_size;
+    new_mode.accumulators = accumulators;
+    new_mode.distribution = distribution;
+    new_mode.reduction = reduction;
     new_mode.exp_bits = exp_bits.value();
     new_mode.man_bits = man_bits.value();
     new_mode.bias = bias;

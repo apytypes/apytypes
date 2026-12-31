@@ -9,6 +9,7 @@
 #include <nanobind/ndarray.h>
 #include <nanobind/stl/function.h>
 
+#include <cstddef>  // std::size_t
 #include <cstdint>  // std::uint32_t, uint64_t
 #include <optional> // std::optional
 #include <random>   // std::mt19937_64, std::random_device
@@ -127,6 +128,12 @@ void set_accumulator_mode_fixed(const std::optional<APyFixedAccumulatorOption>& 
  * *            Global (`thread_local`) floating-point accumulator mode             * *
  * ********************************************************************************** */
 
+//! A positive width is a fused group (one for FMA). FULL depends on the overlap.
+enum class DotProductMode { SEPARATE, FULL };
+using DotSize = std::variant<DotProductMode, std::size_t>;
+enum class AccumulatorDistribution { INTERLEAVED, BLOCKED };
+enum class AccumulatorReduction { SEQUENTIAL, TREE };
+
 //! Accumulator mode type for APyFloat
 struct APyFloatAccumulatorOption {
     //! Number of exponent bits
@@ -137,10 +144,14 @@ struct APyFloatAccumulatorOption {
     std::optional<exp_t> bias;
     //! Quantization mode
     QuantizationMode quantization;
-    //! Psueod RNG seed
+    //! Pseudo RNG seed
     std::uint64_t seed;
     //! RNG engine
     std::mt19937_64 rng_engine;
+    DotSize dot_size = DotProductMode::SEPARATE;
+    std::size_t accumulators = 1;
+    AccumulatorDistribution distribution = AccumulatorDistribution::INTERLEAVED;
+    AccumulatorReduction reduction = AccumulatorReduction::SEQUENTIAL;
 
     APyFloatSpec get_spec(exp_t backup_bias) const noexcept
     {

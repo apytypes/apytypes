@@ -3,6 +3,8 @@ from __future__ import annotations
 import numbers
 
 from apytypes._apytypes import (
+    AccumulatorDistribution,
+    AccumulatorReduction,
     APyCFixed,
     APyCFixedArray,
     APyCFloat,
@@ -16,6 +18,7 @@ from apytypes._apytypes import (
     APyFloatArray,
     APyFloatQuantizationContext,
     ConvolutionMode,
+    DotSize,
     OverflowMode,
     QuantizationMode,
     ThirdPartyArrayLibrary,
@@ -76,7 +79,10 @@ __all__ = [
     "APyFloatAccumulatorContext",
     "APyFloatArray",
     "APyFloatQuantizationContext",
+    "AccumulatorDistribution",
+    "AccumulatorReduction",
     "ConvolutionMode",
+    "DotSize",
     "OverflowMode",
     "QuantizationMode",
     "ThirdPartyArrayLibrary",
@@ -247,12 +253,23 @@ Nesting the contexts is also possible.
 """
 
 APyFloatAccumulatorContext.__doc__ = r"""
-Context for using custom accumulators when performing inner products and matrix
-multiplications.
+Context for floating-point inner products, matrix multiplication and convolution.
 
 Inner products and matrix multiplications will by default perform the summation in the
 resulting format of the operands, but with :class:`APyFloatAccumulatorContext` a custom
 accumulator can be simulated as seen in the example below.
+
+The keyword-only scheduling settings are validated and stored as read-only
+properties. They do not yet change the arithmetic performed by the kernels.
+
+* ``dot_size``: ``None`` (separate operations), a positive integer width, or
+  ``"full"``. ``"fma"`` and ``DotSize.FMA`` normalize to 1; ``DotSize.FULL``
+  normalizes to ``"full"``.
+* ``accumulators``: positive number of independent sums (default 1).
+* ``distribution``: ``"interleaved"`` (default), ``"blocked"`` or the corresponding
+  ``AccumulatorDistribution`` member.
+* ``reduction``: ``"sequential"`` (default), ``"tree"`` or the corresponding
+  ``AccumulatorReduction`` member.
 
 Examples
 --------
