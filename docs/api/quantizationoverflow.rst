@@ -344,7 +344,9 @@ TRN_MAG
 
 This fixed-point rule adds the sign bit to the truncated mantissa. For negative
 inputs, it increases the magnitude by one local ULP after truncation, even for
-exactly representable inputs. Use :attr:`~apytypes.QuantizationMode.TRN_ZERO`
+exactly representable inputs. With zero fraction bits this increment carries
+into the exponent, so a negative normal result doubles in magnitude unless it
+overflows. Use :attr:`~apytypes.QuantizationMode.TRN_ZERO`
 to round toward zero.
 
 .. themed-plot:: float_TRN_MAG
@@ -354,7 +356,10 @@ JAM
 ^^^
 
 Set the least significant retained mantissa bit to one, even for exactly
-representable inputs.
+representable inputs. With zero fraction bits, the implicit leading one of a
+normal result already satisfies this rule. Exact cancellation produces the
+smallest positive representable value, which is the first normal number when
+there are no fraction bits.
 
 .. themed-plot:: float_JAM
    :alt: Floating-point quantization and signed errors for jamming.
@@ -363,7 +368,9 @@ JAM_UNBIASED
 ^^^^^^^^^^^^
 
 Set the least significant retained mantissa bit to one only if a nonzero bit is
-discarded.
+discarded. Exact cancellation therefore gives zero. With zero fraction bits,
+a nonzero magnitude below the first normal rounds to the first normal with
+the same sign.
 
 .. themed-plot:: float_JAM_UNBIASED
    :alt: Floating-point quantization and signed errors for unbiased jamming.

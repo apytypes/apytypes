@@ -268,28 +268,6 @@ APyCFloatArray APyCFloatArray::from_array(
     return result;
 }
 
-// Complex inputs fill both components (stride 1); real inputs fill only the
-// real components (stride 2), leaving the zero-initialized imaginary parts alone.
-template <std::size_t STRIDE, typename T>
-static void write_float_components(
-    const T* src, APyFloatData* dst, std::size_t count, const APyFloatSpec& format
-)
-{
-    if (format == APyFloatSpec { 11, 52, 1023 }) {
-        for (std::size_t i = 0; i < count; ++i) {
-            const double x = static_cast<double>(src[i]);
-            dst[STRIDE * i]
-                = { sign_of_double(x), exp_t(exp_of_double(x)), man_of_double(x) };
-        }
-    } else {
-        for (std::size_t i = 0; i < count; ++i) {
-            floating_point_from_double(
-                static_cast<double>(src[i]), format, dst[STRIDE * i]
-            );
-        }
-    }
-}
-
 void APyCFloatArray::_set_values_from_ndarray(const nb::ndarray<nb::c_contig>& ndarray)
 {
     const auto dst = spec();

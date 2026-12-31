@@ -420,12 +420,13 @@ template <QuantizationMode QNTZ, bool SUPPORT_NEGATIVE_BITS_TO_QUANTIZE = false>
         B = G & (T | !sign);
     } else if constexpr (QNTZ == QuantizationMode::RND_MIN_INF) {
         B = G & (T | sign);
-    } else if constexpr (QNTZ == QuantizationMode::JAM) {
+    } else if constexpr (
+        QNTZ == QuantizationMode::JAM || QNTZ == QuantizationMode::JAM_UNBIASED
+    ) {
         B = 0;
-        res_man |= 1;
-    } else if constexpr (QNTZ == QuantizationMode::JAM_UNBIASED) {
-        B = 0;
-        if (T || G) {
+        // A hidden LSB is already odd. Setting the low bit of the empty
+        // fraction instead would carry into the exponent.
+        if (!hidden_lsb && (QNTZ == QuantizationMode::JAM || T || G)) {
             res_man |= 1;
         }
     } else if constexpr (QNTZ == QuantizationMode::STOCH_WEIGHTED) {
@@ -503,8 +504,8 @@ get_qntz_func(QuantizationMode qntz, bool support_negative_bits_to_quantize = fa
     });
 }
 
-//! Quantize mantissa when the result is guaranteed to be either be 0 or 1.
-//! Quantization mode `STOCH_WEIGHTED` should be used with this function.
+//! Round a nonzero magnitude below half an ULP. Weighted rounding needs the
+//! actual discarded bits and must be handled separately.
 [[maybe_unused]] static APY_INLINE man_t
 quantize_close_to_zero(bool sign, QuantizationMode quantization)
 {
@@ -519,7 +520,6 @@ quantize_close_to_zero(bool sign, QuantizationMode quantization)
     case QuantizationMode::TRN_INF:
         return !sign;
     case QuantizationMode::STOCH_EQUAL:
-        // STOCH_WEIGHTED should not use this function
         return rnd64_fp() & 1;
     default:
         return 0;
@@ -530,11 +530,66 @@ quantize_close_to_zero(bool sign, QuantizationMode quantization)
  * *                        Floating-point cast functions                           * *
  * ********************************************************************************** */
 
+// Without fraction bits the smallest nonzero magnitude is the first normal.
+static APY_INLINE APyFloatData float_zero_or_min(bool sign, int man_bits, bool up)
+{
+    return { sign, exp_t(!man_bits && up), man_t(man_bits && up) };
+}
+
+static APY_INLINE APyFloatData
+float_zero_sum(bool sign, int man_bits, QuantizationMode mode)
+{
+    return float_zero_or_min(sign, man_bits, mode == QuantizationMode::JAM);
+}
+
 static APY_INLINE APyFloatData
 float_underflow(bool sign, int man_bits, QuantizationMode mode)
 {
-    const auto up = quantize_close_to_zero(sign, mode);
-    return { sign, exp_t(!man_bits && up), man_bits ? up : 0 };
+    return float_zero_or_min(sign, man_bits, quantize_close_to_zero(sign, mode));
+}
+
+// A discarded fraction with n leading zeros can round up only if the
+// corresponding n random bits are all ones. Stop at the first mismatch.
+static APY_INLINE bool weighted_passes_zeros(std::int64_t n)
+{
+    while (n >= 64) {
+        if (~rnd64_fp() != 0) {
+            return false;
+        }
+        n -= 64;
+    }
+    return !n || (~rnd64_fp() >> (64 - n)) == 0;
+}
+
+// Round the full significand (including its implicit one) at subnormal spacing.
+// In particular, do not collapse discarded bits to sticky before weighted rounding.
+template <typename Round>
+static APY_INLINE APyFloatData round_subnormal(
+    bool sign,
+    man_t man,
+    std::int64_t discard,
+    exp_t max_exp,
+    int man_bits,
+    QuantizationMode mode,
+    Round round
+)
+{
+    if (discard <= 0) {
+        return { sign, 0, man << -discard };
+    }
+    if (discard >= 64) {
+        if (mode == QuantizationMode::STOCH_WEIGHTED) {
+            const bool up = weighted_passes_zeros(discard - 64) && man > ~rnd64_fp();
+            return float_zero_or_min(sign, man_bits, up);
+        }
+        // Keep guard and sticky even when no bits are retained.
+        man = shift_right_sticky(man, discard - 63);
+        discard = 63;
+    }
+    exp_t exp = 0;
+    const man_t sticky = (man_t(1) << (discard - 1)) - 1;
+    round(man, exp, max_exp, int(discard), sign, man_t(1) << man_bits, sticky);
+    return { sign, exp, man };
 }
 
 //! Cast a floating-point value from one format to another
@@ -572,33 +627,16 @@ template <typename QNTZ_FUNC_SIGNATURE>
         man = remainder << left_shift_amount;
     }
 
-    // Check if the result will be subnormal after cast
     if (exp <= 0) {
-        if (exp < -std::int64_t(dst_spec.man_bits)) {
-            // Exponent too small after rounding
-            return float_underflow(src.sign, dst_spec.man_bits, qntz);
-        }
-
-        const int MAN_BITS_DELTA = 1 - exp + (src_spec.man_bits - dst_spec.man_bits);
-        const man_t SRC_LEADING_ONE = (1ULL << src_spec.man_bits);
-        man |= SRC_LEADING_ONE; // Add the hidden one
-        if (MAN_BITS_DELTA <= 0) {
-            return { src.sign, 0, (man << -MAN_BITS_DELTA) };
-        } else { /* man_bits_delta > 0 */
-            const man_t STICKY = (1ULL << (MAN_BITS_DELTA - 1)) - 1;
-            APyFloatData res = { src.sign, 0, man };
-            const man_t DST_LEADING_ONE = (1ULL << dst_spec.man_bits);
-            qntz_func(
-                res.man,
-                res.exp,
-                MAX_EXP,
-                MAN_BITS_DELTA,
-                res.sign,
-                DST_LEADING_ONE,
-                STICKY
-            );
-            return res;
-        }
+        return round_subnormal(
+            src.sign,
+            man | (man_t(1) << src_spec.man_bits),
+            1 - exp + src_spec.man_bits - dst_spec.man_bits,
+            MAX_EXP,
+            dst_spec.man_bits,
+            qntz,
+            qntz_func
+        );
     }
 
     // Quantize the mantissa and return
@@ -658,31 +696,16 @@ template <typename QNTZ_FUNC_SIGNATURE>
         exp = std::int64_t(src.exp) - BIAS_DELTA;
     }
 
-    // Check if the result will be subnormal after cast
     if (exp <= 0) {
-        if (exp < -std::int64_t(dst_spec.man_bits)) {
-            // Exponent too small after rounding
-            return float_underflow(src.sign, dst_spec.man_bits, qntz);
-        }
-
-        const int MAN_BITS_DELTA = 1 - exp - SPEC_MAN_BITS_DELTA;
-        man |= SRC_HIDDEN_ONE; // Add the hidden one
-        if (MAN_BITS_DELTA <= 0) {
-            return { src.sign, 0, (man << -MAN_BITS_DELTA) };
-        } else { /* man_bits_delta > 0 */
-            const man_t STICKY = (1ULL << (MAN_BITS_DELTA - 1)) - 1;
-            APyFloatData res = { src.sign, 0, man };
-            qntz_func(
-                res.man,
-                res.exp,
-                DST_MAX_EXP,
-                MAN_BITS_DELTA,
-                res.sign,
-                DST_LEADING_ONE,
-                STICKY
-            );
-            return res;
-        }
+        return round_subnormal(
+            src.sign,
+            man | SRC_HIDDEN_ONE,
+            1 - exp - SPEC_MAN_BITS_DELTA,
+            DST_MAX_EXP,
+            dst_spec.man_bits,
+            qntz,
+            qntz_func
+        );
     }
 
     // Shift the mantissa and return
@@ -741,31 +764,16 @@ template <typename QNTZ_FUNC_SIGNATURE>
         exp = std::int64_t(src.exp) - BIAS_DELTA;
     }
 
-    // Check if the result will be subnormal after cast
     if (exp <= 0) {
-        if (exp < -std::int64_t(dst_spec.man_bits)) {
-            // Exponent too small after rounding
-            return float_underflow(src.sign, dst_spec.man_bits, qntz);
-        }
-
-        const int MAN_BITS_DELTA = 1 - exp + SPEC_MAN_BITS_DELTA_REV;
-        man |= SRC_HIDDEN_ONE; // Add the hidden one
-        if (MAN_BITS_DELTA <= 0) {
-            return { src.sign, 0, (man << -MAN_BITS_DELTA) };
-        } else { /* man_bits_delta > 0 */
-            const man_t STICKY = (1ULL << (MAN_BITS_DELTA - 1)) - 1;
-            APyFloatData res = { src.sign, 0, man };
-            qntz_func(
-                res.man,
-                res.exp,
-                DST_MAX_EXP,
-                MAN_BITS_DELTA,
-                res.sign,
-                DST_LEADING_ONE,
-                STICKY
-            );
-            return res;
-        }
+        return round_subnormal(
+            src.sign,
+            man | SRC_HIDDEN_ONE,
+            1 - exp + SPEC_MAN_BITS_DELTA_REV,
+            DST_MAX_EXP,
+            dst_spec.man_bits,
+            qntz,
+            qntz_func
+        );
     }
 
     // Check before narrowing: the rebased exponent may not fit in exp_t.
@@ -1046,11 +1054,12 @@ translate_quantization_mode(QuantizationMode quantization, bool sign)
         apyman = apyman + rnd_num;
         apyman = apyman.cast_no_overflow(2 + bits, 2, QuantizationMode::TRN);
     } else if (quantization == QuantizationMode::STOCH_EQUAL) {
-        const apy_limb_t rnd = -(rnd64_fp() % 2);
-        auto rnd_data = { UINT64_TO_LIMB(rnd), UINT64_TO_LIMB(rnd), UINT64_TO_LIMB(0) };
-        APyFixed rnd_num(64 * 3, 64 - bits, rnd_data);
-        apyman = apyman + rnd_num;
-        apyman = apyman.cast_no_overflow(2 + bits, 2, QuantizationMode::TRN);
+        const int discard = apyman.frac_bits() - bits;
+        const bool inexact = discard > 0 && apyman.trailing_zeros() < unsigned(discard);
+        apyman = apyman.cast_no_overflow(3 + bits, 3, QuantizationMode::TRN);
+        if (inexact && (rnd64_fp() & 1)) {
+            apyman.increment_lsb();
+        }
     } else {
         quantization = translate_quantization_mode(quantization, sign);
         apyman = apyman.cast_no_overflow(3 + bits, 3, quantization);
@@ -1100,6 +1109,20 @@ check_mantissa_format(int man_bits, std::string_view exception_msg_prefix = "apy
  * *                           Floating-point conversion                            * *
  * ********************************************************************************** */
 
+// NumPy integer scalars implement __index__ but are not Python int instances.
+// Arrays can implement __index__ too; leave them to sequence traversal.
+inline std::optional<nb::int_> integer_scalar(nb::handle value)
+{
+    if (!PyIndex_Check(value.ptr()) || PySequence_Check(value.ptr())) {
+        return std::nullopt;
+    }
+    auto* integer = PyNumber_Index(value.ptr());
+    if (!integer) {
+        throw nb::python_error();
+    }
+    return nb::steal<nb::int_>(integer);
+}
+
 template <typename RANDOM_ACCESS_ITERATOR_IN>
 APyFloatData floating_point_from_fixed_point(
     RANDOM_ACCESS_ITERATOR_IN cbegin_it,
@@ -1118,62 +1141,42 @@ APyFloatData floating_point_from_fixed_point(
         return { 0, 0, 0 };
     }
 
-    // Create the resulting floating-point data and extract its sign by taking absolute
-    // value of fixed-point number.
-    ScratchVector<apy_limb_t, 8> fx_abs(std::distance(cbegin_it, cend_it));
-    bool sign = limb_vector_abs(cbegin_it, cend_it, std::begin(fx_abs));
-
-    // Extract leading zeros in the fixed-point number
-    std::size_t fx_lz = limb_vector_leading_zeros(std::begin(fx_abs), std::end(fx_abs));
-    APY_ASSERT(fx_lz > 0);
-    std::size_t bits_last_limb = ((bits - 1) % APY_LIMB_SIZE_BITS) + 1;
-    fx_lz -= (APY_LIMB_SIZE_BITS - bits_last_limb);
-
-    // Make the fixed-point number become [1, 2)
-    const std::int64_t target_exp = std::int64_t(int_bits) - fx_lz - 1;
-    int_bits -= target_exp;
-
-    std::int64_t tmp_exp = target_exp + bias;
-    if (tmp_exp <= 0) {
-        int_bits += tmp_exp - 1;
-        tmp_exp = 0;
-
-        // Forcing a one (1.xx) here makes the rest of the code the same
-        const unsigned binary_point = std::max(0, bits - int_bits);
-        limb_vector_set_bit(std::begin(fx_abs), std::end(fx_abs), binary_point, 1);
-    }
-
-    // Cast the absolute fixed-point mantissa to a `fx<int_bits=3, frac_bits=man_bits>`
-    // `fixed_point_cast_unsafe` is safe to use because `fx_man` is guaranteed have as
-    // many limbs as `fx_abs`.
-    ScratchVector<apy_limb_t, 8> fx_man(bits_to_limbs(std::max(3 + man_bits, bits)));
-    APY_ASSERT(fx_man.size() >= fx_abs.size());
-    fixed_point_cast_unsafe(
-        std::begin(fx_abs), // src_begin
-        std::end(fx_abs),   // src_end
-        std::begin(fx_man), // dst_begin
-        std::end(fx_man),   // dst_end
-        bits,               // src_bits
-        int_bits,           // src_int_bits
-        3 + man_bits,       // dst_bits
-        3,                  // dst_int_bits
-        q_mode,             // q_mode
-        OverflowMode::WRAP  // v_mode (NOTE: this can never overflow, use `WRAP`)
+    // The absolute value of the signed minimum needs one more sign bit.
+    // Leave room for the implicit one and a rounding carry in the same buffer.
+    const int magnitude_bits = bits + 1;
+    ScratchVector<apy_limb_t, 8> magnitude(
+        bits_to_limbs(std::max(magnitude_bits, man_bits + 3))
     );
+    const bool sign = limb_vector_abs(cbegin_it, cend_it, magnitude.begin());
+    const auto zeros = limb_vector_leading_zeros(magnitude.begin(), magnitude.end());
+    const int top = int(magnitude.size() * APY_LIMB_SIZE_BITS - zeros - 1);
+    std::int64_t exp = std::int64_t(int_bits) - bits + top + bias;
 
-    // Check for carry
-    bool c = limb_vector_gte_pow2(std::begin(fx_man), std::end(fx_man), man_bits + 1);
-    tmp_exp += c;
-
-    // Check for overflow
-    const exp_t MAX_EXP = (1ULL << exp_bits) - 1;
-    if (tmp_exp >= MAX_EXP) {
-        return { sign, MAX_EXP, 0 }; // inf
-    } else {
-        // We know the mantissa is in [1, 2), so remove the leading one
-        limb_vector_set_bit(std::begin(fx_man), std::end(fx_man), man_bits + c, 0);
-        return { sign, exp_t(tmp_exp), limb_vector_to_uint64(fx_man, 0) };
+    // At subnormal spacing there is no implicit one. In particular, with no
+    // fraction bits the tie between zero and the first normal rounds to zero.
+    int shift = man_bits - top;
+    if (exp <= 0) {
+        if (exp < -std::int64_t(man_bits)) {
+            return float_underflow(sign, man_bits, q_mode);
+        }
+        shift -= 1 - int(exp);
+        exp = 0;
     }
+    with_limb_width(magnitude.size(), [&](auto width) {
+        quantize<decltype(width)::value>(
+            magnitude.begin(), magnitude.end(), magnitude_bits, shift, q_mode, rnd64_fx
+        );
+    });
+
+    // A subnormal carries into the first normal at 1.0, a normal at 2.0.
+    const man_t man = limb_vector_to_uint64(magnitude, 0);
+    const man_t one = man_t(1) << man_bits;
+    exp += man >= (one << (exp != 0));
+    const exp_t max_exp = (1ULL << exp_bits) - 1;
+    if (exp >= max_exp) {
+        return { sign, max_exp, 0 };
+    }
+    return { sign, exp_t(exp), man & (one - 1) };
 }
 
 [[maybe_unused]] static APY_INLINE double
@@ -1561,9 +1564,7 @@ template <
         new_man <<= 1;
     } else {
         if (new_man == 0 && !same_sign && x.exp == y.exp) {
-            man_t res_man = qntz == QuantizationMode::JAM ? 1 : 0;
-            bool res_sign = qntz == QuantizationMode::TRN;
-            z = { res_sign, exp_t(0), res_man };
+            z = float_zero_sum(qntz == QuantizationMode::TRN, spec.man_bits, qntz);
             return;
         }
 
@@ -1661,16 +1662,14 @@ template <
         }
     } else if (is_zero(x)) {
         // If `x` is zero, then so is `y`
-        bool res_sign = same_sign ? x_sign : qntz == QuantizationMode::TRN;
-        man_t res_man = qntz == QuantizationMode::JAM ? 1 : 0;
-        z = { res_sign, 0, res_man };
+        const bool res_sign = same_sign ? x_sign : qntz == QuantizationMode::TRN;
+        z = float_zero_sum(res_sign, dst_spec.man_bits, qntz);
         return;
     }
 
     // Check cancellation. Since we know |x|>= |y|, entering here means same magnitude
     if (!same_sign && !floating_point_less_than_abs(y, y_spec, x, x_spec)) {
-        const man_t res_man = qntz == QuantizationMode::JAM ? 1 : 0;
-        z = { qntz == QuantizationMode::TRN, 0, res_man };
+        z = float_zero_sum(qntz == QuantizationMode::TRN, dst_spec.man_bits, qntz);
         return;
     }
 
@@ -1858,14 +1857,12 @@ template <
     } else if (is_zero(x)) {
         // If `x` is zero, then so is `y`
         const bool res_sign = same_sign ? x_sign : qntz == QuantizationMode::TRN;
-        const man_t res_man = qntz == QuantizationMode::JAM ? 1 : 0;
-        z = { res_sign, 0, res_man };
+        z = float_zero_sum(res_sign, dst_spec.man_bits, qntz);
         return;
     }
 
     if (!same_sign && !floating_point_less_than_abs(y, y_spec, x, x_spec)) {
-        const man_t res_man = qntz == QuantizationMode::JAM ? 1 : 0;
-        z = { qntz == QuantizationMode::TRN, 0, res_man };
+        z = float_zero_sum(qntz == QuantizationMode::TRN, dst_spec.man_bits, qntz);
         return;
     }
 
@@ -2058,23 +2055,21 @@ template <
     }
 
     if (tmp_exp <= 0) {
-        if (tmp_exp < -std::int64_t(dst_spec.man_bits)) {
-            // Exponent too small after rounding
+        if (tmp_exp < -std::int64_t(dst_spec.man_bits)
+            && qntz != QuantizationMode::STOCH_WEIGHTED) {
             z = float_underflow(res_sign, dst_spec.man_bits, qntz);
-            return; // early exit
-        }
-        // A wide accumulator can retain bits below the product's binary
-        // point. Combine both shifts so sticky never becomes a retained bit.
-        if (MAN_DELTA < 2) {
-            const int discard = MAN_DELTA + int(1 - tmp_exp);
-            exp_t exp = 0;
-            const man_t sticky = discard > 0 ? (man_t(1) << (discard - 1)) - 1 : 0;
-            qntz_func(new_man, exp, RES_MAX_EXP, discard, res_sign, TWO_RES, sticky);
-            z = { res_sign, exp, new_man };
             return;
         }
-        new_man = shift_right_sticky(new_man, 1 - tmp_exp);
-        tmp_exp = 0;
+        z = round_subnormal(
+            res_sign,
+            new_man,
+            MAN_DELTA + 1 - tmp_exp,
+            RES_MAX_EXP,
+            dst_spec.man_bits,
+            qntz,
+            qntz_func
+        );
+        return;
     } else if (tmp_exp >= RES_MAX_EXP) {
         z = float_overflow(res_sign, RES_MAX_EXP, TWO_RES, qntz);
         return;
@@ -2194,18 +2189,36 @@ template <
         new_exp++;
     }
 
-    // Handle subnormal case
+    // Bound the subnormal shift before narrowing it to the fixed-point format.
     if (new_exp <= 0) {
-        man_spec.int_bits -= std::abs(new_exp) + 1;
+        const auto half_min_exp = -std::int64_t(dst_spec.man_bits);
+        if (new_exp < half_min_exp) {
+            if (qntz != QuantizationMode::STOCH_WEIGHTED) {
+                z = float_underflow(res_sign, dst_spec.man_bits, qntz);
+                return;
+            }
+            if (!weighted_passes_zeros(half_min_exp - new_exp)) {
+                z = { res_sign, 0, 0 };
+                return;
+            }
+            new_exp = half_min_exp;
+        }
+        man_spec.int_bits -= int(1 - new_exp);
         new_exp = 0;
     }
 
     // Quantize the mantissa
-    auto&& qntz_fl = translate_quantization_mode(qntz, res_sign);
+    auto qntz_fl = translate_quantization_mode(qntz, res_sign);
     auto res_bits = 3 + dst_spec.man_bits;
     constexpr auto width
         = MAN_LIMBS == 2 ? LimbWidth::DOUBLE_LIMB : LimbWidth::MULTI_LIMB;
     const int left_shift = dst_spec.man_bits - (man_spec.bits - man_spec.int_bits);
+    // The fixed-point equal-probability quantizer flips a coin on every
+    // right shift. Floating-point rounding must leave exact products alone.
+    if (qntz == QuantizationMode::STOCH_EQUAL && left_shift < 0
+        && !limb_vector_or_reduce<width>(man.begin(), man.end(), -left_shift)) {
+        qntz_fl = QuantizationMode::TRN;
+    }
     quantize<width>(
         std::begin(man), std::end(man), man_spec.bits, left_shift, qntz_fl, rnd64_fp
     );
@@ -2314,8 +2327,8 @@ struct FixedMantissaDivision {
     }
 };
 
-// Deterministic rounding only needs a guard bit and a sticky bit. Stochastic
-// rounding uses more of the fractional quotient and stays on the fixed-point path.
+// Guard and sticky also suffice for STOCH_EQUAL: only inexactness matters.
+// Weighted rounding needs more of the fractional quotient.
 template <bool Wide, bool SameFormatTiesEven = false> struct WordMantissaDivision {
     using Mantissa = man_t;
 
@@ -3865,8 +3878,7 @@ public:
 
         // The scaled numerator has at most 1 + src2.man_bits + dst.man_bits bits.
         const int shift = dst_spec.man_bits + src2_spec.man_bits - src1_spec.man_bits;
-        if (shift >= 0 && qntz != QuantizationMode::STOCH_WEIGHTED
-            && qntz != QuantizationMode::STOCH_EQUAL) {
+        if (shift >= 0 && qntz != QuantizationMode::STOCH_WEIGHTED) {
             const auto round = get_qntz_func(qntz);
             // Select once per array. The existing loops still handle special
             // operands and hoist normalization of a broadcast scalar.

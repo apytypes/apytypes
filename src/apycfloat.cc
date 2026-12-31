@@ -174,9 +174,8 @@ APyCFloat APyCFloat::from_number(
 )
 {
     exp_t res_bias = bias ? *bias : ieee_bias(exp_bits);
-    if (nb::isinstance<nb::int_>(py_obj)) {
-        const nb::int_& val = nb::cast<nb::int_>(py_obj);
-        return APyCFloat::from_integer(val, exp_bits, man_bits, res_bias);
+    if (auto integer = integer_scalar(py_obj)) {
+        return APyCFloat::from_integer(*integer, exp_bits, man_bits, res_bias);
     } else if (nb::isinstance<nb::float_>(py_obj)) {
         double val = static_cast<double>(nb::cast<nb::float_>(py_obj));
         return APyCFloat::from_double(val, exp_bits, man_bits, res_bias);
