@@ -565,6 +565,28 @@ def test_cast_special_cases():
     assert a.is_identical(APyFloat(0, 1, 0, 3, 4))
 
 
+@pytest.mark.parametrize(
+    ("exp_bits", "man_bits", "payload"), [(4, 6, 7), (8, 23, 0x12345)]
+)
+def test_cast_nan_same_format(exp_bits, man_bits, payload):
+    a = APyFloat(0, (1 << exp_bits) - 1, payload, exp_bits, man_bits)
+    assert a.cast(exp_bits, man_bits, bias=a.bias).to_bits() == a.to_bits()
+
+
+def test_cast_nan_payload():
+    a = APyCFloat((1, 0), (15, 15), (7, 8), exp_bits=4, man_bits=6)
+    # Only the real payload fits in three bits.
+    expected = APyCFloat((1, 0), (31, 31), (7, 1), exp_bits=5, man_bits=3)
+    assert a.cast(5, 3).is_identical(expected)
+
+
+def test_from_float_nan_payload():
+    value = float("nan")
+    binary64 = APyFloat.from_float(value, exp_bits=11, man_bits=52)
+    wider = APyFloat.from_float(value, exp_bits=12, man_bits=53)
+    assert wider.man == binary64.man
+
+
 def test_casting_special_numbers():
     # Cast -0 to -0
     a = APyFloat(1, 0, 0, 5, 7)
@@ -580,6 +602,7 @@ def test_casting_special_numbers():
     a = APyFloat(0, 31, 123, 5, 7)
     a = a.cast(11, 34)
     assert a.is_nan
+    assert a.man == 123
     assert a.exp_bits == 11
     assert a.man_bits == 34
 

@@ -41,6 +41,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Creation of floating-point scalars and arrays from large negative Python integers.
 - Wrapped fixed-point casts from multi-limb sources now store the correct signed
   value.
+- Floating-point casts now preserve NaN payloads that fit in the destination
+  mantissa, including when casting to the same format.
 - Nearest rounding with ties away from zero when creating fixed-point values
   from integers with a negative number of fractional bits.
 - Fixed-point saturation when a cast adds fractional bits and rescaling exceeds

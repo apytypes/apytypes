@@ -524,6 +524,21 @@ def test_cast(float_array: type[APyCFloatArray]):
 
 @pytest.mark.float_array
 @pytest.mark.parametrize("float_array", [APyFloatArray, APyCFloatArray])
+@pytest.mark.parametrize(("exp_bits", "man_bits"), [(5, 8), (3, 8), (4, 3)])
+def test_cast_nan_payload(float_array, exp_bits, man_bits):
+    a = float_array([0, 1, 0], [15] * 3, [0, 7, 8], exp_bits=4, man_bits=6)
+    expected = float_array(
+        [0, 1, 0],
+        [(1 << exp_bits) - 1] * 3,
+        [0, 7, 1 if man_bits == 3 else 8],
+        exp_bits,
+        man_bits,
+    )
+    assert a.cast(exp_bits, man_bits).is_identical(expected)
+
+
+@pytest.mark.float_array
+@pytest.mark.parametrize("float_array", [APyFloatArray, APyCFloatArray])
 @pytest.mark.parametrize(
     ("value", "bias"),
     [(1.0, 0), (2.0**-126, 126), (3 * 2.0**126, 128)],
