@@ -332,6 +332,17 @@
 <li class="toctree-l1"><a class="reference internal" href="utils.html">Utility functions</a></li>
 </ul>
 </div>
+<section id="arithmetic-with-python-complex-numbers">
+<h2>Arithmetic with Python complex numbers<a class="headerlink" href="#arithmetic-with-python-complex-numbers" title="Link to this heading">¶</a></h2>
+<p>All numeric types support <code class="docutils literal notranslate"><span class="pre">+</span></code>, <code class="docutils literal notranslate"><span class="pre">-</span></code>, <code class="docutils literal notranslate"><span class="pre">*</span></code>, and <code class="docutils literal notranslate"><span class="pre">/</span></code> with a Python <code class="docutils literal notranslate"><span class="pre">complex</span></code>
+on either side. Both components of the Python number are first converted
+to the APyTypes operand’s format. The result is complex even when the
+imaginary part is zero.</p>
+<p>For example, if <code class="docutils literal notranslate"><span class="pre">a</span></code> is an <a class="reference internal" href="apyfloatarray.html#apytypes.APyFloatArray" title="apytypes.APyFloatArray"><code class="xref py py-class docutils literal notranslate"><span class="pre">APyFloatArray</span></code></a>, then <code class="docutils literal notranslate"><span class="pre">1j</span> <span class="pre">/</span> <span class="pre">a</span></code>
+returns an <a class="reference internal" href="apycfloatarray.html#apytypes.APyCFloatArray" title="apytypes.APyCFloatArray"><code class="xref py py-class docutils literal notranslate"><span class="pre">APyCFloatArray</span></code></a> with the same shape, exponent
+width, mantissa width, and bias as <code class="docutils literal notranslate"><span class="pre">a</span></code>. To use a different format for the
+complex operand, pass an <a class="reference internal" href="apycfloat.html#apytypes.APyCFloat" title="apytypes.APyCFloat"><code class="xref py py-class docutils literal notranslate"><span class="pre">APyCFloat</span></code></a> instead.</p>
+</section>
 <section id="bitwise-operators">
 <h2>Bitwise operators<a class="headerlink" href="#bitwise-operators" title="Link to this heading">¶</a></h2>
 <p>All numeric types support AND (<code class="docutils literal notranslate"><span class="pre">&amp;</span></code>), OR (<code class="docutils literal notranslate"><span class="pre">|</span></code>), XOR (<code class="docutils literal notranslate"><span class="pre">^</span></code>), and NOT (<code class="docutils literal notranslate"><span class="pre">~</span></code>).
@@ -412,6 +423,7 @@ exponent, and mantissa bits independently.</p>
           <div class="toc-tree">
             <ul>
 <li><a class="reference internal" href="#"><code class="docutils literal notranslate"><span class="pre">apytypes</span></code> Python package</a><ul>
+<li><a class="reference internal" href="#arithmetic-with-python-complex-numbers">Arithmetic with Python complex numbers</a></li>
 <li><a class="reference internal" href="#bitwise-operators">Bitwise operators</a></li>
 </ul>
 </li>
