@@ -123,6 +123,17 @@ public:
         const std::vector<std::size_t>& shape, int bits, int int_bits
     );
 
+    explicit APyFixedArray(
+        APyBufferForOverwrite tag,
+        const std::vector<std::size_t>& shape,
+        APyFixedSpec spec
+    )
+        : APyArray(tag, shape, bits_to_limbs(spec.bits))
+        , _bits(spec.bits)
+        , _int_bits(spec.int_bits)
+    {
+    }
+
     //! Constructor: specify shape and word-length and steal the data from vector
     explicit APyFixedArray(
         const std::vector<std::size_t>& shape, int bits, int int_bits, vector_type&& v
@@ -372,7 +383,11 @@ public:
         std::optional<int> bits = std::nullopt
     )
     {
-        return zeros(shape, int_bits, frac_bits, bits);
+        return APyFixedArray(
+            APyBufferForOverwrite {},
+            cpp_shape_from_python_shape_like(shape),
+            fixed_spec_from_optional(bits, int_bits, frac_bits)
+        );
     }
 
     //! Create an `APyFixedArray` initialized with zeros

@@ -78,6 +78,16 @@ public:
     {
     }
 
+    //! Allocate a same-format result whose elements will all be written.
+    ARRAY_TYPE create_array_for_overwrite(const std::vector<std::size_t>& shape) const
+    {
+        return ARRAY_TYPE(
+            APyBufferForOverwrite {},
+            shape,
+            static_cast<const ARRAY_TYPE*>(this)->spec()
+        );
+    }
+
     /* ****************************************************************************** *
      * *                    `__getitem__` family of methods                         * *
      * ****************************************************************************** */
@@ -218,8 +228,7 @@ public:
             // Element stride is the new shape folded over multiplication
             std::size_t element_stride = fold_shape(new_shape);
 
-            ARRAY_TYPE result
-                = static_cast<const ARRAY_TYPE*>(this)->create_array(new_shape);
+            ARRAY_TYPE result = create_array_for_overwrite(new_shape);
             auto src = std::begin(_data) + idx * _itemsize * element_stride;
             std::copy_n(src, _itemsize * element_stride, std::begin(result._data));
             return RESULT_TYPE(std::in_place_type<ARRAY_TYPE>, result);
@@ -355,8 +364,7 @@ public:
             /*
              * The result is an array
              */
-            ARRAY_TYPE result
-                = static_cast<const ARRAY_TYPE*>(this)->create_array(result_shape);
+            ARRAY_TYPE result = create_array_for_overwrite(result_shape);
 
             // Perform the recursive descent of data-copying along each dimension
             get_item_tuple_recursive_descent(
@@ -418,7 +426,7 @@ public:
         res_shape[0] = std::count(key.data(), key.data() + key.size(), true);
 
         // Copy elements into result
-        ARRAY_TYPE res = static_cast<const ARRAY_TYPE*>(this)->create_array(res_shape);
+        ARRAY_TYPE res = create_array_for_overwrite(res_shape);
         std::size_t i_dst = 0;
         for (std::size_t i = 0; i < key.size(); i++) {
             if (key.data()[i]) {
@@ -609,8 +617,7 @@ public:
              * The value shape can be broadcast to the slice shape. Broadcast first, and
              * then copy the data using recursive descent.
              */
-            ARRAY_TYPE val_broadcasted
-                = static_cast<const ARRAY_TYPE*>(this)->create_array(slice_shape);
+            ARRAY_TYPE val_broadcasted = create_array_for_overwrite(slice_shape);
             broadcast_data_copy(
                 std::begin(val._data),             // src
                 std::begin(val_broadcasted._data), // dst
@@ -645,8 +652,7 @@ public:
         }
 
         // Make an array out of the scalar and set item from there
-        ARRAY_TYPE array_val
-            = static_cast<const ARRAY_TYPE*>(this)->create_array({ 1 });
+        ARRAY_TYPE array_val = create_array_for_overwrite({ 1 });
         val.copy_n_to(std::begin(array_val._data), _itemsize);
         set_item_from_array(key, array_val);
     }
@@ -760,7 +766,9 @@ public:
 
         if (is_broadcastable(squeeze_shape, slice_shape)) {
             // The elements of `val` can be broadcast to match the slice
-            vector_type broadcast(_itemsize * n_chunk * slice_shape[0]);
+            auto broadcast = APyBuffer<T>::make_vector_for_overwrite(
+                _itemsize * n_chunk * slice_shape[0]
+            );
             broadcast_data_copy(
                 std::begin(val._data), // src
                 std::begin(broadcast), // dst
@@ -934,7 +942,7 @@ public:
             throw nb::value_error(error_msg.c_str());
         }
 
-        ARRAY_TYPE result = static_cast<const ARRAY_TYPE*>(this)->create_array(shape);
+        ARRAY_TYPE result = create_array_for_overwrite(shape);
         broadcast_data_copy(
             _data.begin(), result._data.begin(), _shape, shape, _itemsize
         );
@@ -1019,7 +1027,11 @@ public:
         const OTHER_ARRAY_TYPE& rhs, std::string_view name, int bits, int int_bits
     ) const
     {
-        ARRAY_TYPE result(binary_broadcast_shape(rhs, name), bits, int_bits);
+        ARRAY_TYPE result(
+            APyBufferForOverwrite {},
+            binary_broadcast_shape(rhs, name),
+            { bits, int_bits }
+        );
         if constexpr (
             std::is_same_v<Op, std::plus<>> || std::is_same_v<Op, std::minus<>>
             || std::is_same_v<Op, std::bit_and<>> || std::is_same_v<Op, std::bit_or<>>
@@ -1062,7 +1074,7 @@ public:
     {
         const auto& lhs = *static_cast<const ARRAY_TYPE*>(this);
         if (_shape == rhs._shape && lhs.is_same_spec(rhs)) {
-            auto result = lhs.create_array(_shape);
+            auto result = lhs.create_array_for_overwrite(_shape);
             std::transform(
                 _data.begin(),
                 _data.end(),
@@ -1085,10 +1097,11 @@ public:
         const auto rhs_spec = rhs.spec();
         const auto exp_bits = std::max(lhs_spec.exp_bits, rhs_spec.exp_bits);
         ARRAY_TYPE result(
+            APyBufferForOverwrite {},
             binary_broadcast_shape(rhs, name),
-            exp_bits,
-            std::max(lhs_spec.man_bits, rhs_spec.man_bits),
-            calc_bias(exp_bits, lhs_spec, rhs_spec)
+            { exp_bits,
+              std::max(lhs_spec.man_bits, rhs_spec.man_bits),
+              calc_bias(exp_bits, lhs_spec, rhs_spec) }
         );
         const auto qntz = get_float_quantization_mode();
         auto run = [&](const auto& kernel) {
@@ -1213,8 +1226,7 @@ public:
     ARRAY_TYPE reshape(const nb::tuple& shape) const
     {
         std::vector<std::size_t> cpp_shape = try_reshape(shape);
-        ARRAY_TYPE result
-            = static_cast<const ARRAY_TYPE*>(this)->create_array(cpp_shape);
+        ARRAY_TYPE result = create_array_for_overwrite(cpp_shape);
         std::copy_n(_data.begin(), _data.size(), result._data.begin());
 
         return result;
@@ -1279,8 +1291,7 @@ public:
             return *static_cast<const ARRAY_TYPE*>(this);
         case 2: {
             // Optimized code for `_ndim` == 2
-            ARRAY_TYPE result
-                = static_cast<const ARRAY_TYPE*>(this)->create_array(_shape);
+            ARRAY_TYPE result = create_array_for_overwrite(_shape);
             std::reverse(result._shape.begin(), result._shape.end());
             for (std::size_t y = 0; y < _shape[0]; y++) {
                 for (std::size_t x = 0; x < _shape[1]; x++) {
@@ -1300,6 +1311,9 @@ public:
             if (axes.has_value()) {
                 const PyShapeTuple_t& axis_variant = axes.value();
                 new_axis = get_normalized_axes(axis_variant, _ndim);
+                if (new_axis.size() != _ndim) {
+                    throw nb::value_error("Axes don't match array");
+                }
             } else {
                 // reverse the order of axes by default
                 std::iota(new_axis.begin(), new_axis.end(), 0);
@@ -1311,8 +1325,7 @@ public:
                 new_shape[i] = _shape[new_axis[i]];
             }
 
-            ARRAY_TYPE result
-                = static_cast<const ARRAY_TYPE*>(this)->create_array(new_shape);
+            ARRAY_TYPE result = create_array_for_overwrite(new_shape);
             transpose_axes_and_copy_data(
                 _data.begin(), result._data.begin(), _shape, new_axis, _itemsize
             );
@@ -1383,7 +1396,7 @@ public:
         }
 
         // Create resulting array and copy the data
-        ARRAY_TYPE result = static_cast<const ARRAY_TYPE*>(this)->create_array(shape);
+        ARRAY_TYPE result = create_array_for_overwrite(shape);
         std::copy_n(_data.begin(), _data.size(), result._data.begin());
         return result;
     }
@@ -1405,7 +1418,7 @@ public:
             shape[i] = _shape[new_axis[i]];
         }
 
-        ARRAY_TYPE result = static_cast<const ARRAY_TYPE*>(this)->create_array(shape);
+        ARRAY_TYPE result = create_array_for_overwrite(shape);
         transpose_axes_and_copy_data(
             std::begin(_data), std::begin(result._data), _shape, new_axis, _itemsize
         );
@@ -1421,7 +1434,7 @@ public:
     full(const PyShapeParam_t& shape, const scalar_variant_t<ARRAY_TYPE>& fill_value)
     {
         auto cpp_shape = cpp_shape_from_python_shape_like(shape);
-        ARRAY_TYPE result = ARRAY_TYPE::create_array_static(cpp_shape, fill_value);
+        ARRAY_TYPE result(APyBufferForOverwrite {}, cpp_shape, fill_value.spec());
         for (std::size_t i = 0; i < result._nitems; ++i) {
             auto dst_it = std::begin(result._data) + i * result._itemsize;
             fill_value.copy_n_to(dst_it, result._itemsize);
@@ -1548,7 +1561,8 @@ public:
     {
         using SCALAR_TYPE = scalar_variant_t<ARRAY_TYPE>;
 
-        ARRAY_TYPE result = x1.create_array(x1.binary_broadcast_shape(x2, "nextafter"));
+        auto result
+            = x1.create_array_for_overwrite(x1.binary_broadcast_shape(x2, "nextafter"));
         x1.broadcast_scalars(x2, result, real_nextafter<SCALAR_TYPE>);
         return result;
     }

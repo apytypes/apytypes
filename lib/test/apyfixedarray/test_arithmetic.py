@@ -498,6 +498,10 @@ def test_division_reuses_scratch_with_varying_divisor_lengths():
     lhs_array = APyFixedArray([value] * len(divisors), int_bits=133, frac_bits=0)
     assert (lhs_array / rhs).is_identical(expected)
     assert (lhs / rhs).is_identical(expected)
+    for i, divisor in enumerate(rhs):
+        assert (lhs_array / divisor).is_identical(
+            APyFixedArray.full(len(divisors), expected[i])
+        )
     assert rhs.is_identical(APyFixedArray(divisors, int_bits=bits, frac_bits=0))
 
 
@@ -881,6 +885,16 @@ def test_unary_negate(fixed_array: type[APyCFixedArray]):
     )
     assert (-b).is_identical(
         fixed_array.from_float([0, 1, -2, 3, -4], bits=33, int_bits=21)
+    )
+
+
+@pytest.mark.parametrize("bits", [32, 64, 128])
+def test_abs_widens_at_limb_boundary(bits):
+    minimum = -(1 << (bits - 1))
+    values = [minimum, -1, 0, 1, -minimum - 1]
+    a = APyFixedArray(values, int_bits=bits, frac_bits=0)
+    assert abs(a).is_identical(
+        APyFixedArray([abs(x) for x in values], int_bits=bits + 1, frac_bits=0)
     )
 
 

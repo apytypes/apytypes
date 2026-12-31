@@ -151,7 +151,7 @@ inline APyCFixedArray APyCFixedArray::_apycfixedarray_base_add_sub(
     if (_shape != rhs._shape) {
         return broadcast_fixed<Op>(rhs, name, res_bits, res_int_bits);
     }
-    APyCFixedArray result(_shape, res_bits, res_int_bits);
+    APyCFixedArray result(APyBufferForOverwrite {}, _shape, { res_bits, res_int_bits });
 
     // Special case #1: Operands and result fit in single limb
     if (unsigned(res_bits) <= APY_LIMB_SIZE_BITS) {
@@ -272,7 +272,7 @@ APyCFixedArray::_apycfixed_base_add_sub(const APyCFixed& rhs) const
     const int res_bits = res_int_bits + res_frac_bits;
 
     // Resulting vector
-    APyCFixedArray result(_shape, res_bits, res_int_bits);
+    APyCFixedArray result(APyBufferForOverwrite {}, _shape, { res_bits, res_int_bits });
 
     // Special case #1: Operands and result fit in single limb
     if (unsigned(res_bits) <= APY_LIMB_SIZE_BITS) {
@@ -388,7 +388,7 @@ APyCFixedArray APyCFixedArray::rsub(const APyCFixed& lhs) const
     const int res_bits = res_int_bits + res_frac_bits;
 
     // Resulting vector
-    APyCFixedArray result(_shape, res_bits, res_int_bits);
+    APyCFixedArray result(APyBufferForOverwrite {}, _shape, { res_bits, res_int_bits });
 
     // Special case #1: Operands and result fit in single limb
     if (unsigned(res_bits) <= APY_LIMB_SIZE_BITS) {
@@ -480,7 +480,7 @@ APyCFixedArray APyCFixedArray::operator*(const APyCFixedArray& rhs) const
             rhs, "__mul__", res_bits, res_int_bits
         );
     }
-    APyCFixedArray result(_shape, res_bits, res_int_bits);
+    APyCFixedArray result(APyBufferForOverwrite {}, _shape, { res_bits, res_int_bits });
 
     // Single limb specialization
     if (unsigned(res_bits) <= APY_LIMB_SIZE_BITS) {
@@ -561,7 +561,7 @@ APyCFixedArray APyCFixedArray::operator*(const APyFixedArray& rhs) const
             rhs, "__mul__", res_bits, res_int_bits
         );
     }
-    APyCFixedArray result(_shape, res_bits, res_int_bits);
+    APyCFixedArray result(APyBufferForOverwrite {}, _shape, { res_bits, res_int_bits });
 
     // Single limb specialization
     if (unsigned(res_bits) <= APY_LIMB_SIZE_BITS) {
@@ -635,7 +635,7 @@ APyCFixedArray APyCFixedArray::operator*(const APyCFixed& rhs) const
     const int res_bits = res_int_bits + res_frac_bits;
 
     // Resulting `APyCFixedArray` fixed-point tensor
-    APyCFixedArray result(_shape, res_bits, res_int_bits);
+    APyCFixedArray result(APyBufferForOverwrite {}, _shape, { res_bits, res_int_bits });
 
     // Single limb specialization
     if (unsigned(res_bits) <= APY_LIMB_SIZE_BITS) {
@@ -703,7 +703,7 @@ APyCFixedArray APyCFixedArray::operator*(const APyFixed& rhs) const
     const int res_bits = res_int_bits + res_frac_bits;
 
     // Resulting `APyCFixedArray` fixed-point tensor
-    APyCFixedArray result(_shape, res_bits, res_int_bits);
+    APyCFixedArray result(APyBufferForOverwrite {}, _shape, { res_bits, res_int_bits });
 
     // Single limb specialization
     if (unsigned(res_bits) <= APY_LIMB_SIZE_BITS) {
@@ -781,7 +781,7 @@ APyCFixedArray APyCFixedArray::operator/(const APyFixedArray& rhs) const
             rhs, "__truediv__", res_bits, res_int_bits
         );
     }
-    APyCFixedArray result(_shape, res_bits, res_int_bits);
+    APyCFixedArray result(APyBufferForOverwrite {}, _shape, { res_bits, res_int_bits });
 
     // SIMD check for zeros
     if (std::size_t(rhs.bits()) <= APY_LIMB_SIZE_BITS
@@ -878,7 +878,7 @@ APyCFixedArray APyCFixedArray::operator/(const APyFixed& rhs) const
     const int res_int_bits = int_bits() + rhs.frac_bits() + 1;
     const int res_frac_bits = frac_bits() + rhs.int_bits();
     const int res_bits = res_int_bits + res_frac_bits;
-    APyCFixedArray result(_shape, res_bits, res_int_bits);
+    APyCFixedArray result(APyBufferForOverwrite {}, _shape, { res_bits, res_int_bits });
 
     // Single limb specialization
     if (unsigned(res_bits) <= APY_LIMB_SIZE_BITS) {
@@ -955,7 +955,7 @@ APyCFixedArray APyCFixedArray::operator/(const APyCFixedArray& rhs) const
             rhs, "__truediv__", res_bits, res_int_bits
         );
     }
-    APyCFixedArray result(_shape, res_bits, res_int_bits);
+    APyCFixedArray result(APyBufferForOverwrite {}, _shape, { res_bits, res_int_bits });
 
     if (unsigned(rhs.bits()) <= APY_LIMB_SIZE_BITS) {
         // SIMD check for pairwise-zero complex denominators
@@ -1061,7 +1061,7 @@ APyCFixedArray APyCFixedArray::operator/(const APyCFixed& rhs) const
     const int res_int_bits = int_bits() + rhs.frac_bits() + 1;
     const int res_frac_bits = frac_bits() + rhs.int_bits();
     const int res_bits = res_int_bits + res_frac_bits;
-    APyCFixedArray result(_shape, res_bits, res_int_bits);
+    APyCFixedArray result(APyBufferForOverwrite {}, _shape, { res_bits, res_int_bits });
 
     // Single limb specialization
     if (unsigned(div_bits) <= APY_LIMB_SIZE_BITS) {
@@ -1181,7 +1181,7 @@ APyCFixedArray APyCFixedArray::rdiv_real(const APyFixed& lhs) const
     const int res_int_bits = lhs.int_bits() + frac_bits() + 1;
     const int res_frac_bits = lhs.frac_bits() + int_bits();
     const int res_bits = res_int_bits + res_frac_bits;
-    APyCFixedArray result(_shape, res_bits, res_int_bits);
+    APyCFixedArray result(APyBufferForOverwrite {}, _shape, { res_bits, res_int_bits });
 
     // Single limb specialization
     if (unsigned(div_bits) <= APY_LIMB_SIZE_BITS) {
@@ -1288,7 +1288,7 @@ APyCFixedArray APyCFixedArray::rdiv(const APyCFixed& lhs) const
     const int res_int_bits = lhs.int_bits() + frac_bits() + 1;
     const int res_frac_bits = lhs.frac_bits() + int_bits();
     const int res_bits = res_int_bits + res_frac_bits;
-    APyCFixedArray result(_shape, res_bits, res_int_bits);
+    APyCFixedArray result(APyBufferForOverwrite {}, _shape, { res_bits, res_int_bits });
 
     // Single limb specialization
     if (std::size_t(div_bits) <= APY_LIMB_SIZE_BITS) {
@@ -1389,7 +1389,7 @@ APyCFixedArray APyCFixedArray::operator-() const
     const int res_bits = _bits + 1;
 
     // Specialization 1: Single limb
-    APyCFixedArray result(_shape, res_bits, res_int_bits);
+    APyCFixedArray result(APyBufferForOverwrite {}, _shape, { res_bits, res_int_bits });
     if (unsigned(res_bits) <= APY_LIMB_SIZE_BITS) {
         simd::vector_neg(result._data.begin(), _data.begin(), _data.size());
         return result;
@@ -1450,7 +1450,7 @@ APyCFixedArray APyCFixedArray::operator^(const APyCFixedArray& rhs) const
 APyCFixedArray APyCFixedArray::operator~() const
 {
     // Resulting `APyCFixedArray` fixed-point tensor
-    APyCFixedArray result(_shape, _bits, _int_bits);
+    auto result = create_array_for_overwrite(_shape);
     simd::vector_not(result._data.begin(), _data.begin(), _itemsize * _nitems);
     return result;
 }
@@ -1719,9 +1719,8 @@ APyCFixedArray APyCFixedArray::cast(
     );
     const auto n_components = checked_size_mul(_nitems, 2);
     const auto result_size = checked_size_mul(n_components, result_limbs);
-    APyCFixedArray::vector_type result_data(
-        result_size + (working_limbs - result_limbs)
-    );
+    auto result_data
+        = make_vector_for_overwrite(result_size + (working_limbs - result_limbs));
 
     fixed_point_cast_array(
         _data.data(),
@@ -1767,7 +1766,9 @@ void APyCFixedArray::python_unpickle(
 
 APyCFixedArray APyCFixedArray::conj() const
 {
-    APyCFixedArray res(_shape, bits() + 1, int_bits() + 1);
+    APyCFixedArray res(
+        APyBufferForOverwrite {}, _shape, { bits() + 1, int_bits() + 1 }
+    );
 
     if (res._itemsize == 2) {
         // Single limb specialization
@@ -1797,7 +1798,11 @@ APyCFixedArray APyCFixedArray::hermitian_transpose() const
         return conj().transpose();
     }
 
-    APyCFixedArray res({ _shape[1], _shape[0] }, bits() + 1, int_bits() + 1);
+    APyCFixedArray res(
+        APyBufferForOverwrite {},
+        { _shape[1], _shape[0] },
+        { bits() + 1, int_bits() + 1 }
+    );
     if (res._itemsize == 2) {
         transpose_2d_into(res, [](const apy_limb_t* src, apy_limb_t* dst) {
             dst[0] = src[0];
@@ -1938,7 +1943,7 @@ APyCFixedArray APyCFixedArray::cumprod(std::optional<nb::int_> py_axis) const
 //! Return real part
 APyFixedArray APyCFixedArray::get_real() const
 {
-    APyFixedArray result(_shape, _bits, _int_bits);
+    APyFixedArray result(APyBufferForOverwrite {}, _shape, spec());
     VECTORIZE_LOOP
     for (std::size_t i = 0; i < _nitems; i++) {
         std::copy_n(
@@ -1953,7 +1958,7 @@ APyFixedArray APyCFixedArray::get_real() const
 //! Return imaginary part
 APyFixedArray APyCFixedArray::get_imag() const
 {
-    APyFixedArray result(_shape, _bits, _int_bits);
+    APyFixedArray result(APyBufferForOverwrite {}, _shape, spec());
     VECTORIZE_LOOP
     for (std::size_t i = 0; i < _nitems; i++) {
         std::copy_n(
@@ -2366,13 +2371,19 @@ APyCFixedArray::rmatmul(const APyFixedArray& lhs) const
             const std::size_t n_threads
                 = use_threadpool ? thread_pool.get_thread_count() : 1;
 
-            APyCFixedArray res(res_shape, res_bits, res_int_bits);
+            APyCFixedArray res(
+                APyBufferForOverwrite {},
+                res_shape,
+                { int(res_bits), int(res_int_bits) }
+            );
             ComplexRealFixedPointInnerProduct inner_product(
                 spec(), lhs.spec(), res.spec(), mode
             );
             ComplexRealFixedPointInnerProduct* inner_product_ptr = &inner_product;
 
-            vector_type cache_col(res_cols > 1 ? n_threads * N * _itemsize : 0);
+            auto cache_col = make_vector_for_overwrite(
+                res_cols > 1 ? n_threads * N * _itemsize : 0
+            );
 
             auto matmul_task = [&](std::size_t x) {
                 const std::size_t thread_i = ThisThread::get_index().value_or(0);
@@ -2424,11 +2435,16 @@ APyCFixedArray::rmatmul(const APyFixedArray& lhs) const
                 res_int_bits = mode->int_bits;
             }
 
-            APyCFixedArray res({ res_cols }, res_bits, res_int_bits);
+            APyCFixedArray res(
+                APyBufferForOverwrite {},
+                { res_cols },
+                { int(res_bits), int(res_int_bits) }
+            );
             ComplexRealFixedPointInnerProduct inner_product(
                 spec(), lhs.spec(), res.spec(), mode
             );
-            vector_type cache_col(res_cols > 1 ? N * _itemsize : 0);
+            auto cache_col
+                = make_vector_for_overwrite(res_cols > 1 ? N * _itemsize : 0);
 
             for (std::size_t x = 0; x < res_cols; x++) {
                 const auto current_col = matmul_rhs_column(
@@ -2471,7 +2487,11 @@ APyCFixedArray APyCFixedArray::outer_product(const APyCFixedArray& rhs) const
     const int res_int_bits = 1 + int_bits() + rhs.int_bits();
     const int res_frac_bits = frac_bits() + rhs.frac_bits();
     const int res_bits = res_int_bits + res_frac_bits;
-    APyCFixedArray res({ _shape[0], rhs._shape[0] }, res_bits, res_int_bits);
+    APyCFixedArray res(
+        APyBufferForOverwrite {},
+        { _shape[0], rhs._shape[0] },
+        { res_bits, res_int_bits }
+    );
 
     // Special case #1: single-limb product
     if (unsigned(res_bits) <= APY_LIMB_SIZE_BITS) {
@@ -2624,14 +2644,17 @@ APyCFixedArray APyCFixedArray::checked_2d_matmul(
     const std::size_t n_threads = use_threadpool ? thread_pool.get_thread_count() : 1;
 
     // Resulting tensor
-    APyCFixedArray res(res_shape, res_bits, res_int_bits);
+    APyCFixedArray res(
+        APyBufferForOverwrite {}, res_shape, { int(res_bits), int(res_int_bits) }
+    );
 
     // Specialized inner product functor
     ComplexFixedPointInnerProduct inner_product(spec(), rhs.spec(), res.spec(), mode);
     ComplexFixedPointInnerProduct* inner_product_ptr = &inner_product;
 
     // RHS column cache
-    vector_type cache_col(res_cols > 1 ? n_threads * N * rhs._itemsize : 0);
+    auto cache_col
+        = make_vector_for_overwrite(res_cols > 1 ? n_threads * N * rhs._itemsize : 0);
 
     // The matmul task
     auto matmul_task = [&](std::size_t x) {
@@ -2696,14 +2719,17 @@ APyCFixedArray APyCFixedArray::checked_2d_matmul(
     const bool use_threadpool = is_mac_with_threadpool_justified(M * N * res_cols);
     const std::size_t n_threads = use_threadpool ? thread_pool.get_thread_count() : 1;
 
-    APyCFixedArray res(res_shape, res_bits, res_int_bits);
+    APyCFixedArray res(
+        APyBufferForOverwrite {}, res_shape, { int(res_bits), int(res_int_bits) }
+    );
 
     ComplexRealFixedPointInnerProduct inner_product(
         spec(), rhs.spec(), res.spec(), mode
     );
     ComplexRealFixedPointInnerProduct* inner_product_ptr = &inner_product;
 
-    vector_type cache_col(res_cols > 1 ? n_threads * N * rhs._itemsize : 0);
+    auto cache_col
+        = make_vector_for_overwrite(res_cols > 1 ? n_threads * N * rhs._itemsize : 0);
 
     auto matmul_task = [&](std::size_t x) {
         const std::size_t thread_i = ThisThread::get_index().value_or(0);
@@ -2782,7 +2808,7 @@ APyCFixedArray APyCFixedArray::convolve(
         res_int_bits = acc->int_bits;
     }
 
-    APyCFixedArray res({ len }, res_bits, res_int_bits);
+    APyCFixedArray res(APyBufferForOverwrite {}, { len }, { res_bits, res_int_bits });
 
     auto inner_product
         = ComplexFixedPointInnerProduct(a->spec(), b->spec(), res.spec(), acc);

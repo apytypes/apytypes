@@ -801,6 +801,14 @@ template <class RANDOM_ACCESS_ITERATOR>
     return result;
 }
 
+[[maybe_unused, nodiscard]] static APY_INLINE APyFixedSpec fixed_spec_from_optional(
+    std::optional<int> bits, std::optional<int> int_bits, std::optional<int> frac_bits
+)
+{
+    const int width = bits_from_optional(bits, int_bits, frac_bits);
+    return { width, int_bits ? *int_bits : width - *frac_bits };
+}
+
 //! Return a two-tuple of ints (`bits`, `int_bits`) for a set of optional
 //! bit-specifiers used in the casting context. Throws `nanobind::value_error` if
 //! parameters do not add up, or if resulting `bits` is smaller than or equal to zero.

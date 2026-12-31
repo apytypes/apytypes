@@ -833,21 +833,14 @@ void APyCFloatArray::python_unpickle(
 //! Return complex conjugate
 APyCFloatArray APyCFloatArray::conj() const
 {
-    vector_type data;
-    data.reserve(_data.size());
-    // Conjugate each block while its freshly copied cache lines are still hot.
-    constexpr std::size_t block_size = 512; // 256 interleaved complex values
-    while (data.size() < _data.size()) {
-        const auto first = data.size();
-        const auto count = std::min(block_size, _data.size() - first);
-        const auto begin = _data.begin() + first;
-        data.insert(data.end(), begin, begin + count);
-        VECTORIZE_LOOP
-        for (std::size_t i = first + 1; i < first + count; i += 2) {
-            data[i].sign ^= true;
-        }
+    auto res = create_array_for_overwrite(_shape);
+    VECTORIZE_LOOP
+    for (std::size_t i = 0; i < _data.size(); i += 2) {
+        res._data[i] = _data[i];
+        res._data[i + 1] = _data[i + 1];
+        res._data[i + 1].sign = !_data[i + 1].sign;
     }
-    return APyCFloatArray(_shape, spec(), std::move(data));
+    return res;
 }
 
 //! Return hermitian transpose
@@ -857,7 +850,7 @@ APyCFloatArray APyCFloatArray::hermitian_transpose() const
         return conj();
     }
     if (_ndim == 2) {
-        auto res = create_array({ _shape[1], _shape[0] });
+        auto res = create_array_for_overwrite({ _shape[1], _shape[0] });
         transpose_2d_into(res, [](const APyFloatData* src, APyFloatData* dst) {
             dst[0] = src[0];
             dst[1] = src[1];
@@ -877,7 +870,7 @@ APyCFloatArray APyCFloatArray::hermitian_transpose() const
 //! Return real part
 APyFloatArray APyCFloatArray::get_real() const
 {
-    APyFloatArray res(_shape, exp_bits, man_bits, bias);
+    APyFloatArray res(APyBufferForOverwrite {}, _shape, spec());
     VECTORIZE_LOOP
     for (std::size_t i = 0; i < _nitems; i++) {
         res._data[i] = _data[2 * i];
@@ -888,7 +881,7 @@ APyFloatArray APyCFloatArray::get_real() const
 //! Return imaginary part
 APyFloatArray APyCFloatArray::get_imag() const
 {
-    APyFloatArray res(_shape, exp_bits, man_bits, bias);
+    APyFloatArray res(APyBufferForOverwrite {}, _shape, spec());
     VECTORIZE_LOOP
     for (std::size_t i = 0; i < _nitems; i++) {
         res._data[i] = _data[2 * i + 1];
@@ -910,7 +903,9 @@ APyCFloatArray APyCFloatArray::operator+(const APyCFloatArray& rhs) const
     const std::uint8_t res_man_bits = std::max(man_bits, rhs.man_bits);
     const exp_t res_bias = calc_bias(res_exp_bits, spec(), rhs.spec());
     const QuantizationMode& qntz = get_float_quantization_mode();
-    APyCFloatArray res(_shape, res_exp_bits, res_man_bits, res_bias);
+    APyCFloatArray res(
+        APyBufferForOverwrite {}, _shape, { res_exp_bits, res_man_bits, res_bias }
+    );
 
     // Perform addition
     auto add = FloatingPointAdder<>(spec(), rhs.spec(), res.spec(), qntz);
@@ -925,7 +920,9 @@ APyCFloatArray APyCFloatArray::operator+(const APyCFloat& rhs) const
     const std::uint8_t res_man_bits = std::max(man_bits, rhs.man_bits);
     const exp_t res_bias = calc_bias(res_exp_bits, spec(), rhs.spec());
     const QuantizationMode& qntz = get_float_quantization_mode();
-    APyCFloatArray res(_shape, res_exp_bits, res_man_bits, res_bias);
+    APyCFloatArray res(
+        APyBufferForOverwrite {}, _shape, { res_exp_bits, res_man_bits, res_bias }
+    );
 
     // Perform addition
     auto add = ComplexFloatingPointAdder<1, 0, 1>(spec(), rhs.spec(), res.spec(), qntz);
@@ -945,7 +942,9 @@ APyCFloatArray APyCFloatArray::operator-(const APyCFloatArray& rhs) const
     const std::uint8_t res_man_bits = std::max(man_bits, rhs.man_bits);
     const exp_t res_bias = calc_bias(res_exp_bits, spec(), rhs.spec());
     const QuantizationMode& qntz = get_float_quantization_mode();
-    APyCFloatArray res(_shape, res_exp_bits, res_man_bits, res_bias);
+    APyCFloatArray res(
+        APyBufferForOverwrite {}, _shape, { res_exp_bits, res_man_bits, res_bias }
+    );
 
     // Perform subtraction
     auto sub = FloatingPointSubtractor<>(spec(), rhs.spec(), res.spec(), qntz);
@@ -960,7 +959,9 @@ APyCFloatArray APyCFloatArray::operator-(const APyCFloat& rhs) const
     const std::uint8_t res_man_bits = std::max(man_bits, rhs.man_bits);
     const exp_t res_bias = calc_bias(res_exp_bits, spec(), rhs.spec());
     const QuantizationMode& qntz = get_float_quantization_mode();
-    APyCFloatArray res(_shape, res_exp_bits, res_man_bits, res_bias);
+    APyCFloatArray res(
+        APyBufferForOverwrite {}, _shape, { res_exp_bits, res_man_bits, res_bias }
+    );
 
     // Perform subtraction
     ComplexFloatingPointSubtractor<1, 0, 1> sub(spec(), rhs.spec(), res.spec(), qntz);
@@ -970,9 +971,11 @@ APyCFloatArray APyCFloatArray::operator-(const APyCFloat& rhs) const
 
 APyCFloatArray APyCFloatArray::operator-() const
 {
-    APyCFloatArray res(*this);
-    for (auto&& fp : res._data) {
-        fp.sign = !fp.sign;
+    auto res = create_array_for_overwrite(_shape);
+    VECTORIZE_LOOP
+    for (std::size_t i = 0; i < _data.size(); ++i) {
+        res._data[i] = _data[i];
+        res._data[i].sign = !_data[i].sign;
     }
     return res;
 }
@@ -1003,7 +1006,9 @@ APyCFloatArray APyCFloatArray::rsub(const APyCFloat& lhs) const
     const std::uint8_t res_man_bits = std::max(man_bits, lhs.get_man_bits());
     const exp_t res_bias = calc_bias(res_exp_bits, spec(), lhs.spec());
     const QuantizationMode& qntz = get_float_quantization_mode();
-    APyCFloatArray res(_shape, res_exp_bits, res_man_bits, res_bias);
+    APyCFloatArray res(
+        APyBufferForOverwrite {}, _shape, { res_exp_bits, res_man_bits, res_bias }
+    );
 
     // Perform subtraction
     ComplexFloatingPointSubtractor<0, 1, 1> sub(lhs.spec(), spec(), res.spec(), qntz);
@@ -1022,7 +1027,9 @@ APyCFloatArray APyCFloatArray::operator*(const APyCFloatArray& rhs) const
     const std::uint8_t res_man_bits = std::max(man_bits, rhs.man_bits);
     const exp_t res_bias = calc_bias(res_exp_bits, spec(), rhs.spec());
     const QuantizationMode& qntz = get_float_quantization_mode();
-    APyCFloatArray res(_shape, res_exp_bits, res_man_bits, res_bias);
+    APyCFloatArray res(
+        APyBufferForOverwrite {}, _shape, { res_exp_bits, res_man_bits, res_bias }
+    );
 
     // Perform multiplication
     auto mul = ComplexFloatingPointMultiplier<>(spec(), rhs.spec(), res.spec(), qntz);
@@ -1037,7 +1044,9 @@ APyCFloatArray APyCFloatArray::operator*(const APyCFloat& rhs) const
     const std::uint8_t res_man_bits = std::max(man_bits, rhs.man_bits);
     const exp_t res_bias = calc_bias(res_exp_bits, spec(), rhs.spec());
     const QuantizationMode& qntz = get_float_quantization_mode();
-    APyCFloatArray res(_shape, res_exp_bits, res_man_bits, res_bias);
+    APyCFloatArray res(
+        APyBufferForOverwrite {}, _shape, { res_exp_bits, res_man_bits, res_bias }
+    );
 
     // Perform multiplication
     auto mul
@@ -1057,7 +1066,9 @@ APyCFloatArray APyCFloatArray::operator/(const APyCFloatArray& rhs) const
     const std::uint8_t res_man_bits = std::max(man_bits, rhs.man_bits);
     const exp_t res_bias = calc_bias(res_exp_bits, spec(), rhs.spec());
     const QuantizationMode& qntz = get_float_quantization_mode();
-    APyCFloatArray res(_shape, res_exp_bits, res_man_bits, res_bias);
+    APyCFloatArray res(
+        APyBufferForOverwrite {}, _shape, { res_exp_bits, res_man_bits, res_bias }
+    );
 
     // Perform division
     auto div = ComplexFloatingPointDivider<>(spec(), rhs.spec(), res.spec(), qntz);
@@ -1072,7 +1083,9 @@ APyCFloatArray APyCFloatArray::operator/(const APyCFloat& rhs) const
     const std::uint8_t res_man_bits = std::max(man_bits, rhs.man_bits);
     const exp_t res_bias = calc_bias(res_exp_bits, spec(), rhs.spec());
     const QuantizationMode& qntz = get_float_quantization_mode();
-    APyCFloatArray res(_shape, res_exp_bits, res_man_bits, res_bias);
+    APyCFloatArray res(
+        APyBufferForOverwrite {}, _shape, { res_exp_bits, res_man_bits, res_bias }
+    );
 
     ComplexFloatingPointDivider<1, 0, 1> div(spec(), rhs.spec(), res.spec(), qntz);
     div(_data.data(), &rhs._data[0], res._data.data(), res._nitems);
@@ -1085,7 +1098,9 @@ APyCFloatArray APyCFloatArray::rdiv(const APyCFloat& lhs) const
     const std::uint8_t res_man_bits = std::max(man_bits, lhs.get_man_bits());
     const exp_t res_bias = calc_bias(res_exp_bits, spec(), lhs.spec());
     const QuantizationMode& qntz = get_float_quantization_mode();
-    APyCFloatArray res(_shape, res_exp_bits, res_man_bits, res_bias);
+    APyCFloatArray res(
+        APyBufferForOverwrite {}, _shape, { res_exp_bits, res_man_bits, res_bias }
+    );
 
     // Perform division
     ComplexFloatingPointDivider<0, 1, 1> div(lhs.spec(), spec(), res.spec(), qntz);
@@ -1193,7 +1208,9 @@ APyCFloatArray APyCFloatArray::_cast(
         return *this;
     }
 
-    APyCFloatArray result(_shape, new_exp_bits, new_man_bits, new_bias);
+    APyCFloatArray result(
+        APyBufferForOverwrite {}, _shape, { new_exp_bits, new_man_bits, new_bias }
+    );
 
     const exp_t SRC_MAX_EXP = (1ULL << exp_bits) - 1;
     const exp_t DST_MAX_EXP = (1ULL << new_exp_bits) - 1;
@@ -1562,7 +1579,9 @@ APyCFloatArray APyCFloatArray::outer_product(const APyCFloatArray& rhs) const
     const std::uint8_t res_man_bits = std::max(man_bits, rhs.man_bits);
     const exp_t res_bias = calc_bias(res_exp_bits, spec(), rhs.spec());
     APyCFloatArray res(
-        { _shape[0], rhs._shape[0] }, res_exp_bits, res_man_bits, res_bias
+        APyBufferForOverwrite {},
+        { _shape[0], rhs._shape[0] },
+        { res_exp_bits, res_man_bits, res_bias }
     );
 
     constexpr std::size_t SRC1_INCR = 0;
@@ -1665,7 +1684,9 @@ APyCFloatArray APyCFloatArray::checked_2d_matmul(const APyCFloatArray& rhs) cons
     }
 
     // Resulting tensor
-    APyCFloatArray res(res_shape, res_exp_bits, res_man_bits, res_bias);
+    APyCFloatArray res(
+        APyBufferForOverwrite {}, res_shape, { res_exp_bits, res_man_bits, res_bias }
+    );
 
     // Specialized inner product functor
     ComplexFloatingPointInnerProduct inner_prod(
@@ -1690,9 +1711,8 @@ APyCFloatArray APyCFloatArray::checked_2d_matmul(const APyCFloatArray& rhs) cons
     ComplexFloatingPointInnerProduct* inner_prod_ptr = &inner_prod;
 
     // RHS column cache
-    std::vector<APyFloatData> cache_col(
-        res_cols > 1 ? n_threads * N * rhs._itemsize : 0
-    );
+    auto cache_col
+        = make_vector_for_overwrite(res_cols > 1 ? n_threads * N * rhs._itemsize : 0);
 
     // THe matmul task
     auto matmul_task = [&](std::size_t x) {
@@ -1774,7 +1794,9 @@ APyCFloatArray APyCFloatArray::convolve(
         res_man_bits = std::max(man_bits, rhs.man_bits);
         res_bias = calc_bias(res_exp_bits, spec(), rhs.spec());
     }
-    APyCFloatArray result({ len }, res_exp_bits, res_man_bits, res_bias);
+    APyCFloatArray result(
+        APyBufferForOverwrite {}, { len }, { res_exp_bits, res_man_bits, res_bias }
+    );
 
     // Loop working variables
     std::size_t n = b->_shape[0] - n_left;

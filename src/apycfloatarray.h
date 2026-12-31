@@ -59,6 +59,18 @@ public:
 
     explicit APyCFloatArray(const APyFloatArray& rhs);
 
+    APyCFloatArray(
+        APyBufferForOverwrite tag,
+        const std::vector<std::size_t>& shape,
+        APyFloatSpec spec
+    )
+        : APyArray(tag, shape, 2)
+        , exp_bits(spec.exp_bits)
+        , man_bits(spec.man_bits)
+        , bias(spec.bias)
+    {
+    }
+
 private:
     APyCFloatArray(
         const std::vector<std::size_t>& shape, APyFloatSpec spec, vector_type&& data
@@ -301,7 +313,11 @@ public:
         std::optional<exp_t> bias = std::nullopt
     )
     {
-        return zeros(shape, exp_bits, man_bits, bias);
+        return APyCFloatArray(
+            APyBufferForOverwrite {},
+            cpp_shape_from_python_shape_like(shape),
+            { exp_bits, man_bits, bias ? *bias : APyFloat::ieee_bias(exp_bits) }
+        );
     }
 
     //! Create an `APyCFloatArray` initialized with zeros

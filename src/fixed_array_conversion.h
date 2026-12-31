@@ -117,7 +117,11 @@ static void write_fixed_components(
         const int frac_bits = spec.bits - spec.int_bits;
         if constexpr (std::is_integral_v<T>) {
             if (frac_bits >= spec.bits) {
-                return; // All integer bits wrap out of the zero-initialized result.
+                // All integer bits wrap out, so no input reads are needed.
+                for (std::size_t i = 0; i < count; ++i) {
+                    dst[i * COMPONENT_STRIDE] = 0;
+                }
+                return;
             }
             if (frac_bits >= 0) {
                 // Align the binary point and discard overflow in the same unsigned

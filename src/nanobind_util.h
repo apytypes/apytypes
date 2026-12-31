@@ -1,6 +1,8 @@
 #ifndef _NANOBIND_UTIL_H
 #define _NANOBIND_UTIL_H
 
+#include "apybuffer.h"
+
 #include <nanobind/nanobind.h>
 
 #include <functional>
@@ -137,7 +139,7 @@ template <class Array> void bind_array_bitwise(nb::class_<Array>& cls)
     using Scalar = scalar_variant_t<Array>;
     auto bind = [&](const char* name, const char* reflected, auto op, const char* doc) {
         auto with_scalar = [op](const Array& lhs, const Scalar& rhs) {
-            auto value = Array::create_array_static({ 1 }, rhs);
+            Array value(APyBufferForOverwrite {}, { 1 }, rhs.spec());
             rhs.copy_n_to(value._data.begin(), value._itemsize);
             return op(lhs, value);
         };
