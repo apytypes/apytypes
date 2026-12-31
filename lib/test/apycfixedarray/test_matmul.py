@@ -87,6 +87,23 @@ def test_inner_product_quantized_narrow_destination(lhs_bits, rhs_bits):
         assert (r @ x).is_identical(APyCFixed((-3, 3), bits=3, frac_bits=0))
 
 
+@pytest.mark.parametrize("bits", [3, 31, 32, 33, 63, 64, 65, 127, 128, 129])
+def test_wrapped_complex_accumulator(bits):
+    # The real sum overflows positively and the imaginary sum negatively.
+    limit = 1 << (bits - 1)
+    half = limit // 2
+    a = APyCFixedArray([(half, -half), (half, -half - 1)], bits=bits, frac_bits=0)
+    b = APyCFixedArray([(1, 0), (1, 0)], bits=2, frac_bits=0)
+    expected = APyCFixed((-limit, limit - 1), bits=bits, frac_bits=0)
+    with APyFixedAccumulatorContext(bits=bits, frac_bits=0, overflow=OverflowMode.WRAP):
+        row = a.reshape((1, 2))
+        for rhs in (b, b.real):
+            assert (a @ rhs).is_identical(expected)
+            assert (rhs @ a).is_identical(expected)
+            assert (row @ rhs)[0].is_identical(expected)
+            assert (row @ rhs.reshape((2, 1)))[0, 0].is_identical(expected)
+
+
 @pytest.mark.parametrize("bits", [32, 64])
 def test_inner_product_single_limb_guard_bits(bits):
     # Four products of the most negative value carry into the third limb.

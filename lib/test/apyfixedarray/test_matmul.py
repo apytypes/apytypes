@@ -141,6 +141,32 @@ def test_wrapped_accumulator_result_is_canonical_for_matmul(bits):
         )
 
 
+def test_saturating_dot_product():
+    a = fx([1] * 10, bits=3, int_bits=3)
+    with APyFixedAccumulatorContext(bits=3, int_bits=3, overflow=OverflowMode.SAT):
+        result = a @ a
+    assert result.is_identical(APyFixed(3, bits=3, int_bits=3))
+
+
+@pytest.mark.parametrize("bits", [3, 32, 33, 64, 65, 128, 129])
+def test_saturating_accumulator_partial_sums(bits):
+    # After overflowing in either direction, the last term moves the sum back
+    # inside the range. Saturating only the final result would miss this.
+    limit = 1 << (bits - 1)
+    rows = [[limit - 1, 1, -1], [-limit, -1, 1]]
+    lhs = APyFixedArray(rows, bits=bits, frac_bits=0)
+    rhs = APyFixedArray([1, 1, 1], bits=2, frac_bits=0)
+    expected = APyFixedArray([limit - 2, -limit + 1], bits=bits, frac_bits=0)
+    with APyFixedAccumulatorContext(bits=bits, frac_bits=0, overflow=OverflowMode.SAT):
+        assert (lhs @ rhs).is_identical(expected)
+        assert (lhs @ rhs.reshape((3, 1))).is_identical(expected.reshape((2, 1)))
+
+        z = APyCFixedArray(list(zip(*rows)), bits=bits, frac_bits=0)
+        result = APyCFixed((limit - 2, -limit + 1), bits=bits, frac_bits=0)
+        assert (z @ rhs).is_identical(result)
+        assert (z @ APyCFixedArray([1, 1, 1], bits=2, frac_bits=0)).is_identical(result)
+
+
 @pytest.mark.parametrize("bits", [8, 65, 129])
 def test_saturating_accumulator_large_left_shift(bits):
     # The shifted product exceeds both the operand storage and the accumulator.
