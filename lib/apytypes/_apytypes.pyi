@@ -105,7 +105,11 @@ class OverflowMode(enum.Enum):
     """
 
     ERROR = 3
-    """Raise OverflowError if the quantized value does not fit."""
+    """
+    Raise :exc:`OverflowError` if the quantized value does not fit.
+
+    .. versionadded:: 0.6
+    """
 
 class ThirdPartyArrayLibrary(enum.Enum):
     NUMPY = 0
@@ -335,6 +339,11 @@ class APyCFixed:
     :class:`APyCFixed` is :code:`2 * bits`. Only two of three bit specifiers need to be set
     to uniquely determine the complete fixed-point format.
 
+    .. versionadded:: 0.6
+        Specialized multiplication and division with real fixed-point operands.
+        Multiplication by a real operand needs no extra integer bit, unlike
+        multiplication by a complex operand.
+
 
     .. note::
         For complex-valued fixed-point arrays, see :class:`APyCFixedArray`. For real-valued
@@ -512,9 +521,27 @@ class APyCFixed:
     def __rtruediv__(self, arg: complex, /) -> APyCFixed: ...
     @overload
     def __rtruediv__(self, arg: APyFixed, /) -> APyCFixed: ...
-    def __and__(self, arg: APyCFixed, /) -> APyCFixed: ...
-    def __or__(self, arg: APyCFixed, /) -> APyCFixed: ...
-    def __xor__(self, arg: APyCFixed, /) -> APyCFixed: ...
+    def __and__(self, arg: APyCFixed, /) -> APyCFixed:
+        """
+        Return the bitwise AND after extending both operands to a common format.
+
+        .. versionadded:: 0.6
+        """
+
+    def __or__(self, arg: APyCFixed, /) -> APyCFixed:
+        """
+        Return the bitwise OR after extending both operands to a common format.
+
+        .. versionadded:: 0.6
+        """
+
+    def __xor__(self, arg: APyCFixed, /) -> APyCFixed:
+        """
+        Return the bitwise XOR after extending both operands to a common format.
+
+        .. versionadded:: 0.6
+        """
+
     def __invert__(self) -> APyCFixed: ...
     @property
     def real(self) -> APyFixed:
@@ -762,7 +789,13 @@ class APyCFixed:
 
     def __repr__(self) -> str: ...
     def __str__(self, base: int = 10) -> str: ...
-    def __bool__(self) -> bool: ...
+    def __bool__(self) -> bool:
+        """
+        Return whether the value is nonzero.
+
+        .. versionadded:: 0.6
+        """
+
     def __complex__(self) -> complex: ...
     def __lshift__(self, shift_amnt: int) -> APyCFixed: ...
     def __rshift__(self, shift_amnt: int) -> APyCFixed: ...
@@ -861,6 +894,11 @@ class APyCFixedArray:
     Class for configurable complex-valued array fixed-point formats.
 
     .. versionadded:: 0.3
+
+    .. versionadded:: 0.6
+        Specialized multiplication and division with real fixed-point operands,
+        and matrix multiplication with :class:`APyFixedArray` in either order.
+
     .. note::
         For real-valued fixed-point formats, see :class:`APyFixed` and
         :class:`APyFixedArray`.
@@ -2226,7 +2264,14 @@ class APyCFixedArray:
 
     def __matmul__(
         self, rhs: APyCFixedArray | APyFixedArray
-    ) -> APyCFixedArray | APyCFixed: ...
+    ) -> APyCFixedArray | APyCFixed:
+        """
+        Perform matrix multiplication with the right operand.
+
+        .. versionadded:: 0.6
+            Support for :class:`APyFixedArray` as the right operand.
+        """
+
     def __repr__(self) -> str: ...
     def __str__(self, base: int = 10) -> str: ...
     def __getitem__(
@@ -2245,27 +2290,76 @@ class APyCFixedArray:
         | Annotated[NDArray[numpy.bool_], dict(order="C")]
         | tuple[int | slice | types.EllipsisType, ...],
         val: APyCFixedArray | APyCFixed | int | float | complex,
-    ) -> None: ...
+    ) -> None:
+        """
+        Assign a value to the selected elements.
+
+        .. versionadded:: 0.6
+            Direct assignment of Python integers, floats, and complex numbers.
+        """
+
     def __len__(self) -> int: ...
-    def __iter__(self) -> APyCFixedArrayIterator: ...
+    def __iter__(self) -> APyCFixedArrayIterator:
+        """
+        Iterate over the first axis.
+
+        .. versionadded:: 0.6
+        """
+
     def __array__(
         self, dtype: object | None = None, copy: bool | None = None
     ) -> NDArray[numpy.complex128]: ...
     @overload
     def __and__(self, arg: APyCFixedArray, /) -> APyCFixedArray: ...
     @overload
-    def __and__(self, arg: APyCFixed, /) -> APyCFixedArray: ...
-    def __rand__(self, arg: APyCFixed, /) -> APyCFixedArray: ...
+    def __and__(self, arg: APyCFixed, /) -> APyCFixedArray:
+        """
+        Return the bitwise AND after extending both operands to a common format.
+
+        .. versionadded:: 0.6
+        """
+
+    def __rand__(self, arg: APyCFixed, /) -> APyCFixedArray:
+        """
+        Return the bitwise AND after extending both operands to a common format.
+
+        .. versionadded:: 0.6
+        """
+
     @overload
     def __or__(self, arg: APyCFixedArray, /) -> APyCFixedArray: ...
     @overload
-    def __or__(self, arg: APyCFixed, /) -> APyCFixedArray: ...
-    def __ror__(self, arg: APyCFixed, /) -> APyCFixedArray: ...
+    def __or__(self, arg: APyCFixed, /) -> APyCFixedArray:
+        """
+        Return the bitwise OR after extending both operands to a common format.
+
+        .. versionadded:: 0.6
+        """
+
+    def __ror__(self, arg: APyCFixed, /) -> APyCFixedArray:
+        """
+        Return the bitwise OR after extending both operands to a common format.
+
+        .. versionadded:: 0.6
+        """
+
     @overload
     def __xor__(self, arg: APyCFixedArray, /) -> APyCFixedArray: ...
     @overload
-    def __xor__(self, arg: APyCFixed, /) -> APyCFixedArray: ...
-    def __rxor__(self, arg: APyCFixed, /) -> APyCFixedArray: ...
+    def __xor__(self, arg: APyCFixed, /) -> APyCFixedArray:
+        """
+        Return the bitwise XOR after extending both operands to a common format.
+
+        .. versionadded:: 0.6
+        """
+
+    def __rxor__(self, arg: APyCFixed, /) -> APyCFixedArray:
+        """
+        Return the bitwise XOR after extending both operands to a common format.
+
+        .. versionadded:: 0.6
+        """
+
     def all(
         self,
         axis: int | tuple[int, ...] | None = None,
@@ -2278,6 +2372,8 @@ class APyCFixedArray:
         Test whether all selected elements are nonzero. Empty reductions are true.
 
         Reduce over one axis, a tuple of axes, or the whole array by default. Use keepdims to retain reduced axes with size one. NumPy handles the optional output array (out) and broadcast mask (where).
+
+        .. versionadded:: 0.6
         """
 
     def any(
@@ -2292,6 +2388,8 @@ class APyCFixedArray:
         Test whether any selected element is nonzero. Empty reductions are false.
 
         Reduce over one axis, a tuple of axes, or the whole array by default. Use keepdims to retain reduced axes with size one. NumPy handles the optional output array (out) and broadcast mask (where).
+
+        .. versionadded:: 0.6
         """
 
 class APyCFixedArrayIterator:
@@ -2482,10 +2580,34 @@ class APyCFloat:
     def __rtruediv__(self, arg: float, /) -> APyCFloat: ...
     @overload
     def __rtruediv__(self, arg: complex, /) -> APyCFloat: ...
-    def __and__(self, arg: APyCFloat, /) -> APyCFloat: ...
-    def __or__(self, arg: APyCFloat, /) -> APyCFloat: ...
-    def __xor__(self, arg: APyCFloat, /) -> APyCFloat: ...
-    def __invert__(self) -> APyCFloat: ...
+    def __and__(self, arg: APyCFloat, /) -> APyCFloat:
+        """
+        Return the bitwise AND after extending both operands to a common format.
+
+        .. versionadded:: 0.6
+        """
+
+    def __or__(self, arg: APyCFloat, /) -> APyCFloat:
+        """
+        Return the bitwise OR after extending both operands to a common format.
+
+        .. versionadded:: 0.6
+        """
+
+    def __xor__(self, arg: APyCFloat, /) -> APyCFloat:
+        """
+        Return the bitwise XOR after extending both operands to a common format.
+
+        .. versionadded:: 0.6
+        """
+
+    def __invert__(self) -> APyCFloat:
+        """
+        Invert the bits of both the real and imaginary parts.
+
+        .. versionadded:: 0.6
+        """
+
     @property
     def real(self) -> APyFloat:
         """
@@ -2593,7 +2715,13 @@ class APyCFloat:
         .. versionadded:: 0.6
         """
 
-    def __bool__(self) -> bool: ...
+    def __bool__(self) -> bool:
+        """
+        Return whether the value is nonzero.
+
+        .. versionadded:: 0.6
+        """
+
     def __complex__(self) -> complex: ...
     @staticmethod
     def from_bits(
@@ -2801,6 +2929,8 @@ class APyCFloat:
         """
         Cast to IEEE 754 binary64 (double-precision) format.
 
+        .. versionadded:: 0.6
+
         Convenience method corresponding to
 
         .. code-block:: python
@@ -2818,6 +2948,8 @@ class APyCFloat:
         """
         Cast to IEEE 754 binary32 (single-precision) format.
 
+        .. versionadded:: 0.6
+
         Convenience method corresponding to
 
         .. code-block:: python
@@ -2834,6 +2966,8 @@ class APyCFloat:
     def cast_to_half(self, quantization: QuantizationMode | None = None) -> APyCFloat:
         """
         Cast to IEEE 754 binary16 (half-precision) format.
+
+        .. versionadded:: 0.6
 
         Convenience method corresponding to
 
@@ -2853,6 +2987,8 @@ class APyCFloat:
     ) -> APyCFloat:
         """
         Cast to bfloat16 format.
+
+        .. versionadded:: 0.6
 
         Convenience method corresponding to
 
@@ -3079,7 +3215,13 @@ class APyCFloatArray:
     def __rtruediv__(self, arg: float, /) -> APyCFloatArray: ...
     @overload
     def __rtruediv__(self, arg: complex, /) -> APyCFloatArray: ...
-    def __invert__(self) -> APyCFloatArray: ...
+    def __invert__(self) -> APyCFloatArray:
+        """
+        Invert the bits of both the real and imaginary parts.
+
+        .. versionadded:: 0.6
+        """
+
     @property
     def exp_bits(self) -> int:
         """
@@ -3171,6 +3313,8 @@ class APyCFloatArray:
         """
         Real part.
 
+        .. versionadded:: 0.6
+
         Returns
         -------
         :class:`APyFloatArray`
@@ -3180,6 +3324,8 @@ class APyCFloatArray:
     def imag(self) -> APyFloatArray:
         """
         Imaginary part.
+
+        .. versionadded:: 0.6
 
         Returns
         -------
@@ -3938,6 +4084,8 @@ class APyCFloatArray:
         """
         Cast to IEEE 754 binary64 (double-precision) format.
 
+        .. versionadded:: 0.6
+
         Convenience method corresponding to
 
         .. code-block:: python
@@ -3962,6 +4110,8 @@ class APyCFloatArray:
         """
         Cast to IEEE 754 binary32 (single-precision) format.
 
+        .. versionadded:: 0.6
+
         Convenience method corresponding to
 
         .. code-block:: python
@@ -3985,6 +4135,8 @@ class APyCFloatArray:
         """
         Cast to IEEE 754 binary16 (half-precision) format.
 
+        .. versionadded:: 0.6
+
         Convenience method corresponding to
 
         .. code-block:: python
@@ -4007,6 +4159,8 @@ class APyCFloatArray:
     ) -> APyCFloatArray:
         """
         Cast to bfloat16 format.
+
+        .. versionadded:: 0.6
 
         Convenience method corresponding to
 
@@ -4409,27 +4563,76 @@ class APyCFloatArray:
         | Annotated[NDArray[numpy.bool_], dict(order="C")]
         | tuple[int | slice | types.EllipsisType, ...],
         val: APyCFloatArray | APyCFloat | int | float | complex,
-    ) -> None: ...
+    ) -> None:
+        """
+        Assign a value to the selected elements.
+
+        .. versionadded:: 0.6
+            Direct assignment of Python integers, floats, and complex numbers.
+        """
+
     def __len__(self) -> int: ...
-    def __iter__(self) -> APyCFloatArrayIterator: ...
+    def __iter__(self) -> APyCFloatArrayIterator:
+        """
+        Iterate over the first axis.
+
+        .. versionadded:: 0.6
+        """
+
     def __array__(
         self, dtype: object | None = None, copy: bool | None = None
     ) -> NDArray[numpy.complex128]: ...
     @overload
     def __and__(self, arg: APyCFloatArray, /) -> APyCFloatArray: ...
     @overload
-    def __and__(self, arg: APyCFloat, /) -> APyCFloatArray: ...
-    def __rand__(self, arg: APyCFloat, /) -> APyCFloatArray: ...
+    def __and__(self, arg: APyCFloat, /) -> APyCFloatArray:
+        """
+        Return the bitwise AND after extending both operands to a common format.
+
+        .. versionadded:: 0.6
+        """
+
+    def __rand__(self, arg: APyCFloat, /) -> APyCFloatArray:
+        """
+        Return the bitwise AND after extending both operands to a common format.
+
+        .. versionadded:: 0.6
+        """
+
     @overload
     def __or__(self, arg: APyCFloatArray, /) -> APyCFloatArray: ...
     @overload
-    def __or__(self, arg: APyCFloat, /) -> APyCFloatArray: ...
-    def __ror__(self, arg: APyCFloat, /) -> APyCFloatArray: ...
+    def __or__(self, arg: APyCFloat, /) -> APyCFloatArray:
+        """
+        Return the bitwise OR after extending both operands to a common format.
+
+        .. versionadded:: 0.6
+        """
+
+    def __ror__(self, arg: APyCFloat, /) -> APyCFloatArray:
+        """
+        Return the bitwise OR after extending both operands to a common format.
+
+        .. versionadded:: 0.6
+        """
+
     @overload
     def __xor__(self, arg: APyCFloatArray, /) -> APyCFloatArray: ...
     @overload
-    def __xor__(self, arg: APyCFloat, /) -> APyCFloatArray: ...
-    def __rxor__(self, arg: APyCFloat, /) -> APyCFloatArray: ...
+    def __xor__(self, arg: APyCFloat, /) -> APyCFloatArray:
+        """
+        Return the bitwise XOR after extending both operands to a common format.
+
+        .. versionadded:: 0.6
+        """
+
+    def __rxor__(self, arg: APyCFloat, /) -> APyCFloatArray:
+        """
+        Return the bitwise XOR after extending both operands to a common format.
+
+        .. versionadded:: 0.6
+        """
+
     def all(
         self,
         axis: int | tuple[int, ...] | None = None,
@@ -4442,6 +4645,8 @@ class APyCFloatArray:
         Test whether all selected elements are nonzero. Empty reductions are true.
 
         Reduce over one axis, a tuple of axes, or the whole array by default. Use keepdims to retain reduced axes with size one. NumPy handles the optional output array (out) and broadcast mask (where).
+
+        .. versionadded:: 0.6
         """
 
     def any(
@@ -4456,6 +4661,8 @@ class APyCFloatArray:
         Test whether any selected element is nonzero. Empty reductions are false.
 
         Reduce over one axis, a tuple of axes, or the whole array by default. Use keepdims to retain reduced axes with size one. NumPy handles the optional output array (out) and broadcast mask (where).
+
+        .. versionadded:: 0.6
         """
 
 class APyCFloatArrayIterator:
@@ -4473,6 +4680,9 @@ class APyFixed:
     :attr:`frac_bits` bit specifiers. These specifiers determine the location of the binary
     fix-point and the total word length. Only two of three bit specifiers need to be set to
     uniquely determine the complete fixed-point format.
+
+    .. versionadded:: 0.6
+        Arithmetic with Python :class:`complex` numbers returns an :class:`APyCFixed`.
 
     In general, the fixed-point representation is described by
 
@@ -4635,9 +4845,27 @@ class APyFixed:
     def __pos__(self) -> APyFixed: ...
     def __ilshift__(self, arg: int, /) -> APyFixed: ...
     def __irshift__(self, arg: int, /) -> APyFixed: ...
-    def __and__(self, arg: APyFixed, /) -> APyFixed: ...
-    def __or__(self, arg: APyFixed, /) -> APyFixed: ...
-    def __xor__(self, arg: APyFixed, /) -> APyFixed: ...
+    def __and__(self, arg: APyFixed, /) -> APyFixed:
+        """
+        Return the bitwise AND after extending both operands to a common format.
+
+        .. versionadded:: 0.6
+        """
+
+    def __or__(self, arg: APyFixed, /) -> APyFixed:
+        """
+        Return the bitwise OR after extending both operands to a common format.
+
+        .. versionadded:: 0.6
+        """
+
+    def __xor__(self, arg: APyFixed, /) -> APyFixed:
+        """
+        Return the bitwise XOR after extending both operands to a common format.
+
+        .. versionadded:: 0.6
+        """
+
     def __invert__(self) -> APyFixed: ...
     @overload
     def __radd__(self, arg: int, /) -> APyFixed: ...
@@ -4691,6 +4919,8 @@ class APyFixed:
         """
         Get a single raw bit from the fixed-point bit pattern.
 
+        .. versionadded:: 0.6
+
         Index ``0`` corresponds to the least-significant integer bit. Negative
         indices correspond to fractional bits.
 
@@ -4709,6 +4939,8 @@ class APyFixed:
     def __getitem__(self, index: slice) -> int:
         """
         Get an inclusive HDL-style bit range from the raw fixed-point bit pattern.
+
+        .. versionadded:: 0.6
 
         The slice syntax is interpreted as ``msb:lsb`` (inclusive), unlike
         regular Python slicing. Open-ended bounds are allowed:
@@ -5021,7 +5253,13 @@ class APyFixed:
         .. versionadded:: 0.6
         """
 
-    def __bool__(self) -> bool: ...
+    def __bool__(self) -> bool:
+        """
+        Return whether the value is nonzero.
+
+        .. versionadded:: 0.6
+        """
+
     def __float__(self) -> float: ...
     def __repr__(self) -> str: ...
     def __str__(self, base: int = 10) -> str: ...
@@ -5158,6 +5396,13 @@ class APyFixed:
         """
 
 class APyFixedArray:
+    """
+    Multidimensional array with a configurable fixed-point format.
+
+    .. versionadded:: 0.6
+        Arithmetic with Python :class:`complex` numbers returns an :class:`APyCFixedArray`.
+    """
+
     def __init__(
         self,
         bit_pattern_sequence: Iterable[Any],
@@ -6568,7 +6813,14 @@ class APyFixedArray:
     @overload
     def __matmul__(self, rhs: APyFixedArray) -> APyFixedArray | APyFixed: ...
     @overload
-    def __matmul__(self, rhs: APyCFixedArray) -> APyCFixedArray | APyCFixed: ...
+    def __matmul__(self, rhs: APyCFixedArray) -> APyCFixedArray | APyCFixed:
+        """
+        Perform matrix multiplication with the right operand.
+
+        .. versionadded:: 0.6
+            Support for :class:`APyCFixedArray` as the right operand.
+        """
+
     def __repr__(self) -> str: ...
     def __abs__(self) -> APyFixedArray: ...
     def next_up(self) -> APyFixedArray:
@@ -6616,7 +6868,14 @@ class APyFixedArray:
         | Annotated[NDArray[numpy.bool_], dict(order="C")]
         | tuple[int | slice | types.EllipsisType, ...],
         val: APyFixedArray | APyFixed | int | float,
-    ) -> None: ...
+    ) -> None:
+        """
+        Assign a value to the selected elements.
+
+        .. versionadded:: 0.6
+            Direct assignment of Python integers and floats.
+        """
+
     def __len__(self) -> int: ...
     def __iter__(self) -> APyFixedArrayIterator: ...
     def __array__(
@@ -6625,18 +6884,54 @@ class APyFixedArray:
     @overload
     def __and__(self, arg: APyFixedArray, /) -> APyFixedArray: ...
     @overload
-    def __and__(self, arg: APyFixed, /) -> APyFixedArray: ...
-    def __rand__(self, arg: APyFixed, /) -> APyFixedArray: ...
+    def __and__(self, arg: APyFixed, /) -> APyFixedArray:
+        """
+        Return the bitwise AND after extending both operands to a common format.
+
+        .. versionadded:: 0.6
+        """
+
+    def __rand__(self, arg: APyFixed, /) -> APyFixedArray:
+        """
+        Return the bitwise AND after extending both operands to a common format.
+
+        .. versionadded:: 0.6
+        """
+
     @overload
     def __or__(self, arg: APyFixedArray, /) -> APyFixedArray: ...
     @overload
-    def __or__(self, arg: APyFixed, /) -> APyFixedArray: ...
-    def __ror__(self, arg: APyFixed, /) -> APyFixedArray: ...
+    def __or__(self, arg: APyFixed, /) -> APyFixedArray:
+        """
+        Return the bitwise OR after extending both operands to a common format.
+
+        .. versionadded:: 0.6
+        """
+
+    def __ror__(self, arg: APyFixed, /) -> APyFixedArray:
+        """
+        Return the bitwise OR after extending both operands to a common format.
+
+        .. versionadded:: 0.6
+        """
+
     @overload
     def __xor__(self, arg: APyFixedArray, /) -> APyFixedArray: ...
     @overload
-    def __xor__(self, arg: APyFixed, /) -> APyFixedArray: ...
-    def __rxor__(self, arg: APyFixed, /) -> APyFixedArray: ...
+    def __xor__(self, arg: APyFixed, /) -> APyFixedArray:
+        """
+        Return the bitwise XOR after extending both operands to a common format.
+
+        .. versionadded:: 0.6
+        """
+
+    def __rxor__(self, arg: APyFixed, /) -> APyFixedArray:
+        """
+        Return the bitwise XOR after extending both operands to a common format.
+
+        .. versionadded:: 0.6
+        """
+
     def all(
         self,
         axis: int | tuple[int, ...] | None = None,
@@ -6649,6 +6944,8 @@ class APyFixedArray:
         Test whether all selected elements are nonzero. Empty reductions are true.
 
         Reduce over one axis, a tuple of axes, or the whole array by default. Use keepdims to retain reduced axes with size one. NumPy handles the optional output array (out) and broadcast mask (where).
+
+        .. versionadded:: 0.6
         """
 
     def any(
@@ -6663,6 +6960,8 @@ class APyFixedArray:
         Test whether any selected element is nonzero. Empty reductions are false.
 
         Reduce over one axis, a tuple of axes, or the whole array by default. Use keepdims to retain reduced axes with size one. NumPy handles the optional output array (out) and broadcast mask (where).
+
+        .. versionadded:: 0.6
         """
 
 class APyFixedArrayIterator:
@@ -6961,7 +7260,13 @@ class APyFloat:
         .. versionadded:: 0.6
         """
 
-    def __bool__(self) -> bool: ...
+    def __bool__(self) -> bool:
+        """
+        Return whether the value is nonzero.
+
+        .. versionadded:: 0.6
+        """
+
     def __float__(self) -> float: ...
     @staticmethod
     def from_bits(
@@ -7041,6 +7346,8 @@ class APyFloat:
         """
         Get a single raw bit from the floating-point bit pattern.
 
+        .. versionadded:: 0.6
+
         Index ``0`` corresponds to the least-significant exponent bit. Negative
         indices correspond to mantissa bits, where index ``-1`` is the
         most-significant mantissa bit. The sign bit is at index ``exp_bits``.
@@ -7060,6 +7367,8 @@ class APyFloat:
     def __getitem__(self, index: slice) -> int:
         """
         Get an inclusive HDL-style bit range from the floating-point bit pattern.
+
+        .. versionadded:: 0.6
 
         The slice syntax is interpreted as ``msb:lsb`` (inclusive), unlike
         regular Python slicing. Open-ended bounds are allowed:
@@ -7766,8 +8075,28 @@ class APyFloatArray:
     @overload
     def __ge__(self, arg: APyFloat, /) -> NDArray[numpy.bool]: ...
     def __abs__(self) -> APyFloatArray: ...
-    def next_up(self) -> APyFloatArray: ...
-    def next_down(self) -> APyFloatArray: ...
+    def next_up(self) -> APyFloatArray:
+        """
+        Return the next larger representable value for each element.
+
+        .. versionadded:: 0.6
+
+        Returns
+        -------
+        :class:`APyFloatArray`
+        """
+
+    def next_down(self) -> APyFloatArray:
+        """
+        Return the next smaller representable value for each element.
+
+        .. versionadded:: 0.6
+
+        Returns
+        -------
+        :class:`APyFloatArray`
+        """
+
     @overload
     def __radd__(self, arg: int, /) -> APyFloatArray: ...
     @overload
@@ -9039,7 +9368,14 @@ class APyFloatArray:
         | Annotated[NDArray[numpy.bool_], dict(order="C")]
         | tuple[int | slice | types.EllipsisType, ...],
         val: APyFloatArray | APyFloat | int | float,
-    ) -> None: ...
+    ) -> None:
+        """
+        Assign a value to the selected elements.
+
+        .. versionadded:: 0.6
+            Direct assignment of Python integers and floats.
+        """
+
     def __iter__(self) -> APyFloatArrayIterator: ...
     def __array__(
         self, dtype: object | None = None, copy: bool | None = None
@@ -9203,18 +9539,54 @@ class APyFloatArray:
     @overload
     def __and__(self, arg: APyFloatArray, /) -> APyFloatArray: ...
     @overload
-    def __and__(self, arg: APyFloat, /) -> APyFloatArray: ...
-    def __rand__(self, arg: APyFloat, /) -> APyFloatArray: ...
+    def __and__(self, arg: APyFloat, /) -> APyFloatArray:
+        """
+        Return the bitwise AND after extending both operands to a common format.
+
+        .. versionadded:: 0.6
+        """
+
+    def __rand__(self, arg: APyFloat, /) -> APyFloatArray:
+        """
+        Return the bitwise AND after extending both operands to a common format.
+
+        .. versionadded:: 0.6
+        """
+
     @overload
     def __or__(self, arg: APyFloatArray, /) -> APyFloatArray: ...
     @overload
-    def __or__(self, arg: APyFloat, /) -> APyFloatArray: ...
-    def __ror__(self, arg: APyFloat, /) -> APyFloatArray: ...
+    def __or__(self, arg: APyFloat, /) -> APyFloatArray:
+        """
+        Return the bitwise OR after extending both operands to a common format.
+
+        .. versionadded:: 0.6
+        """
+
+    def __ror__(self, arg: APyFloat, /) -> APyFloatArray:
+        """
+        Return the bitwise OR after extending both operands to a common format.
+
+        .. versionadded:: 0.6
+        """
+
     @overload
     def __xor__(self, arg: APyFloatArray, /) -> APyFloatArray: ...
     @overload
-    def __xor__(self, arg: APyFloat, /) -> APyFloatArray: ...
-    def __rxor__(self, arg: APyFloat, /) -> APyFloatArray: ...
+    def __xor__(self, arg: APyFloat, /) -> APyFloatArray:
+        """
+        Return the bitwise XOR after extending both operands to a common format.
+
+        .. versionadded:: 0.6
+        """
+
+    def __rxor__(self, arg: APyFloat, /) -> APyFloatArray:
+        """
+        Return the bitwise XOR after extending both operands to a common format.
+
+        .. versionadded:: 0.6
+        """
+
     def all(
         self,
         axis: int | tuple[int, ...] | None = None,
@@ -9227,6 +9599,8 @@ class APyFloatArray:
         Test whether all selected elements are nonzero. Empty reductions are true.
 
         Reduce over one axis, a tuple of axes, or the whole array by default. Use keepdims to retain reduced axes with size one. NumPy handles the optional output array (out) and broadcast mask (where).
+
+        .. versionadded:: 0.6
         """
 
     def any(
@@ -9241,6 +9615,8 @@ class APyFloatArray:
         Test whether any selected element is nonzero. Empty reductions are false.
 
         Reduce over one axis, a tuple of axes, or the whole array by default. Use keepdims to retain reduced axes with size one. NumPy handles the optional output array (out) and broadcast mask (where).
+
+        .. versionadded:: 0.6
         """
 
 class APyFloatArrayIterator:
@@ -9305,16 +9681,44 @@ class APyFloatQuantizationContext(ContextManager):
     ) -> None: ...
 
 class DotSize(enum.Enum):
+    """
+    Select one fused multiply-add per update (FMA) or fuse the whole dot product (FULL).
+
+    .. versionadded:: 0.6
+    """
+
     FMA = 1
+    """
+    Select one fused multiply-add per update (FMA) or fuse the whole dot product (FULL).
+
+    .. versionadded:: 0.6
+    """
 
     FULL = "full"
+    """
+    Select one fused multiply-add per update (FMA) or fuse the whole dot product (FULL).
+
+    .. versionadded:: 0.6
+    """
 
 class AccumulatorDistribution(enum.StrEnum):
+    """
+    Assign updates to partial sums cyclically (INTERLEAVED) or in contiguous blocks (BLOCKED).
+
+    .. versionadded:: 0.6
+    """
+
     INTERLEAVED = "interleaved"
 
     BLOCKED = "blocked"
 
 class AccumulatorReduction(enum.StrEnum):
+    """
+    Combine partial sums from left to right (SEQUENTIAL) or in pairs (TREE).
+
+    .. versionadded:: 0.6
+    """
+
     SEQUENTIAL = "sequential"
 
     TREE = "tree"
@@ -9344,6 +9748,10 @@ class APyFloatAccumulatorContext(ContextManager):
     resulting format of the operands, but with :class:`APyFloatAccumulatorContext` a custom
     accumulator can be simulated as seen in the example below.
 
+    .. versionadded:: 0.6
+        The optional ``seed`` parameter sets the random seed for stochastic rounding
+        within the context.
+
     For real and complex floating-point arrays the keyword-only settings below
     control each dot product or convolution overlap independently. They are
     read-only properties.
@@ -9362,6 +9770,9 @@ class APyFloatAccumulatorContext(ContextManager):
     * ``reduction``: ``"sequential"`` (default), ``"tree"`` or the corresponding
       ``AccumulatorReduction`` member. Combine sums from left to right or in
       adjacent pairs at each level, respectively.
+
+    .. versionadded:: 0.6
+        The ``dot_size``, ``accumulators``, ``distribution``, and ``reduction`` settings.
 
     Examples
     --------
@@ -9406,13 +9817,37 @@ class APyFloatAccumulatorContext(ContextManager):
         reduction: AccumulatorReduction | Literal["sequential", "tree"] = "sequential",
     ) -> None: ...
     @property
-    def dot_size(self) -> int | Literal["full"] | None: ...
+    def dot_size(self) -> int | Literal["full"] | None:
+        """
+        Number of fused products per update, ``'full'``, or ``None`` for separate operations.
+
+        .. versionadded:: 0.6
+        """
+
     @property
-    def accumulators(self) -> int: ...
+    def accumulators(self) -> int:
+        """
+        Number of independent partial sums.
+
+        .. versionadded:: 0.6
+        """
+
     @property
-    def distribution(self) -> AccumulatorDistribution: ...
+    def distribution(self) -> AccumulatorDistribution:
+        """
+        How updates are assigned to partial sums.
+
+        .. versionadded:: 0.6
+        """
+
     @property
-    def reduction(self) -> AccumulatorReduction: ...
+    def reduction(self) -> AccumulatorReduction:
+        """
+        Order in which partial sums are combined.
+
+        .. versionadded:: 0.6
+        """
+
     def __enter__(self) -> None: ...
     def __exit__(
         self,

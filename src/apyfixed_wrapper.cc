@@ -125,9 +125,9 @@ void bind_fixed(nb::module_& m)
         /*
          * Logic operations
          */
-        .def(nb::self & nb::self)
-        .def(nb::self | nb::self)
-        .def(nb::self ^ nb::self)
+        .def(nb::self & nb::self, bitwise_and_doc)
+        .def(nb::self | nb::self, bitwise_or_doc)
+        .def(nb::self ^ nb::self, bitwise_xor_doc)
         .def(~nb::self)
 
         /*
@@ -265,6 +265,8 @@ void bind_fixed(nb::module_& m)
             R"pbdoc(
             Get a single raw bit from the fixed-point bit pattern.
 
+            .. versionadded:: 0.6
+
             Index ``0`` corresponds to the least-significant integer bit. Negative
             indices correspond to fractional bits.
 
@@ -285,6 +287,8 @@ void bind_fixed(nb::module_& m)
             nb::arg("index"),
             R"pbdoc(
             Get an inclusive HDL-style bit range from the raw fixed-point bit pattern.
+
+            .. versionadded:: 0.6
 
             The slice syntax is interpreted as ``msb:lsb`` (inclusive), unlike
             regular Python slicing. Open-ended bounds are allowed:
@@ -609,7 +613,11 @@ void bind_fixed(nb::module_& m)
             .. versionadded:: 0.6
             )pbdoc"
         )
-        .def("__bool__", [](const APyFixed& self) { return !self.is_zero(); })
+        .def(
+            "__bool__",
+            [](const APyFixed& self) { return !self.is_zero(); },
+            "Return whether the value is nonzero.\n\n.. versionadded:: 0.6"
+        )
         .def("__float__", &APyFixed::operator double)
         .def("__repr__", &APyFixed::repr)
         .def("__str__", &APyFixed::to_string, nb::arg("base") = 10)

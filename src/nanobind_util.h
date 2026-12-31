@@ -86,7 +86,8 @@ template <typename Array> void bind_logical_reductions(nb::class_<Array>& cls)
         "Test whether all selected elements are nonzero. Empty reductions are true.\n\n"
         "Reduce over one axis, a tuple of axes, or the whole array by default. "
         "Use keepdims to retain reduced axes with size one. NumPy handles the "
-        "optional output array (out) and broadcast mask (where).",
+        "optional output array (out) and broadcast mask (where).\n\n"
+        ".. versionadded:: 0.6",
         "def all(self, axis: int | tuple[int, ...] | None = None, "
         "out: NDArray[Any] | None = None, keepdims: bool = False, *, "
         "where: object = True) -> bool | NDArray[Any]"
@@ -97,7 +98,8 @@ template <typename Array> void bind_logical_reductions(nb::class_<Array>& cls)
         "Test whether any selected element is nonzero. Empty reductions are false.\n\n"
         "Reduce over one axis, a tuple of axes, or the whole array by default. "
         "Use keepdims to retain reduced axes with size one. NumPy handles the "
-        "optional output array (out) and broadcast mask (where).",
+        "optional output array (out) and broadcast mask (where).\n\n"
+        ".. versionadded:: 0.6",
         "def any(self, axis: int | tuple[int, ...] | None = None, "
         "out: NDArray[Any] | None = None, keepdims: bool = False, *, "
         "where: object = True) -> bool | NDArray[Any]"
@@ -115,12 +117,25 @@ template <typename Array> void bind_logical_reductions(nb::class_<Array>& cls)
 //! on the operand (`NB_NARG()`).
 #define NB_OP(...) nb::is_operator(), NB_NARG(__VA_ARGS__)
 
+inline constexpr char bitwise_and_doc[]
+    = "Return the bitwise AND after extending both operands to a common format.\n\n"
+      ".. versionadded:: 0.6";
+inline constexpr char bitwise_or_doc[]
+    = "Return the bitwise OR after extending both operands to a common format.\n\n"
+      ".. versionadded:: 0.6";
+inline constexpr char bitwise_xor_doc[]
+    = "Return the bitwise XOR after extending both operands to a common format.\n\n"
+      ".. versionadded:: 0.6";
+inline constexpr char bitwise_not_doc[]
+    = "Invert the bits of both the real and imaginary parts.\n\n"
+      ".. versionadded:: 0.6";
+
 //! Bitwise operations are commutative. Broadcast scalars as one-element arrays
 //! so that their format is preserved until the common format is determined.
 template <class Array> void bind_array_bitwise(nb::class_<Array>& cls)
 {
     using Scalar = scalar_variant_t<Array>;
-    auto bind = [&](const char* name, const char* reflected, auto op) {
+    auto bind = [&](const char* name, const char* reflected, auto op, const char* doc) {
         auto with_scalar = [op](const Array& lhs, const Scalar& rhs) {
             auto value = Array::create_array_static({ 1 }, rhs);
             rhs.copy_n_to(value._data.begin(), value._itemsize);
@@ -129,14 +144,15 @@ template <class Array> void bind_array_bitwise(nb::class_<Array>& cls)
         cls.def(
                name,
                [op](const Array& lhs, const Array& rhs) { return op(lhs, rhs); },
-               NB_OP()
+               NB_OP(),
+               doc
         )
-            .def(name, with_scalar, NB_OP())
-            .def(reflected, with_scalar, NB_OP());
+            .def(name, with_scalar, NB_OP(), doc)
+            .def(reflected, with_scalar, NB_OP(), doc);
     };
-    bind("__and__", "__rand__", std::bit_and<> {});
-    bind("__or__", "__ror__", std::bit_or<> {});
-    bind("__xor__", "__rxor__", std::bit_xor<> {});
+    bind("__and__", "__rand__", std::bit_and<> {}, bitwise_and_doc);
+    bind("__or__", "__ror__", std::bit_or<> {}, bitwise_or_doc);
+    bind("__xor__", "__rxor__", std::bit_xor<> {}, bitwise_xor_doc);
 }
 
 //! Short-hand C++ arithmetic functors with Python dunder-function naming scheme.

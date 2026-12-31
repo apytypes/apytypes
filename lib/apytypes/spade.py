@@ -13,6 +13,11 @@ def generate_rom(
     output_register: bool = False,
     file: TextIO | None = None,
 ) -> None:
+    """
+    Generate Spade for a ROM.
+
+    .. versionadded:: 0.6
+    """
     table = table.squeeze()
     if table.ndim != 1:
         raise TypeError("Can only create ROMs for 1D-tables.")

@@ -277,9 +277,9 @@ void bind_cfixed(nb::module_& m)
         /*
          * Logic operations
          */
-        .def(nb::self & nb::self)
-        .def(nb::self | nb::self)
-        .def(nb::self ^ nb::self)
+        .def(nb::self & nb::self, bitwise_and_doc)
+        .def(nb::self | nb::self, bitwise_or_doc)
+        .def(nb::self ^ nb::self, bitwise_xor_doc)
         .def(~nb::self)
 
         /*
@@ -555,7 +555,11 @@ void bind_cfixed(nb::module_& m)
          */
         .def("__repr__", &APyCFixed::repr)
         .def("__str__", &APyCFixed::to_string, nb::arg("base") = 10)
-        .def("__bool__", [](const APyCFixed& self) { return !self.is_zero(); })
+        .def(
+            "__bool__",
+            [](const APyCFixed& self) { return !self.is_zero(); },
+            "Return whether the value is nonzero.\n\n.. versionadded:: 0.6"
+        )
         .def("__complex__", &APyCFixed::to_complex)
         .def("__lshift__", &APyCFixed::operator<<, NB_OP("shift_amnt"))
         .def("__rshift__", &APyCFixed::operator>>, NB_OP("shift_amnt"))

@@ -287,10 +287,10 @@ void bind_cfloat(nb::module_& m)
         /*
          * Logic operations
          */
-        .def(nb::self & nb::self)
-        .def(nb::self | nb::self)
-        .def(nb::self ^ nb::self)
-        .def(~nb::self)
+        .def(nb::self & nb::self, bitwise_and_doc)
+        .def(nb::self | nb::self, bitwise_or_doc)
+        .def(nb::self ^ nb::self, bitwise_xor_doc)
+        .def(~nb::self, bitwise_not_doc)
 
         /*
          * Get real and imaginary part
@@ -424,7 +424,11 @@ void bind_cfloat(nb::module_& m)
             .. versionadded:: 0.6
             )pbdoc"
         )
-        .def("__bool__", [](const APyCFloat& self) { return !self.is_zero(); })
+        .def(
+            "__bool__",
+            [](const APyCFloat& self) { return !self.is_zero(); },
+            "Return whether the value is nonzero.\n\n.. versionadded:: 0.6"
+        )
         .def("__complex__", &APyCFloat::to_complex)
         .def_static(
             "from_bits",
@@ -660,6 +664,8 @@ void bind_cfloat(nb::module_& m)
             R"pbdoc(
             Cast to IEEE 754 binary64 (double-precision) format.
 
+            .. versionadded:: 0.6
+
             Convenience method corresponding to
 
             .. code-block:: python
@@ -679,6 +685,8 @@ void bind_cfloat(nb::module_& m)
             nb::arg("quantization") = nb::none(),
             R"pbdoc(
             Cast to IEEE 754 binary32 (single-precision) format.
+
+            .. versionadded:: 0.6
 
             Convenience method corresponding to
 
@@ -700,6 +708,8 @@ void bind_cfloat(nb::module_& m)
             R"pbdoc(
             Cast to IEEE 754 binary16 (half-precision) format.
 
+            .. versionadded:: 0.6
+
             Convenience method corresponding to
 
             .. code-block:: python
@@ -719,6 +729,8 @@ void bind_cfloat(nb::module_& m)
             nb::arg("quantization") = nb::none(),
             R"pbdoc(
             Cast to bfloat16 format.
+
+            .. versionadded:: 0.6
 
             Convenience method corresponding to
 

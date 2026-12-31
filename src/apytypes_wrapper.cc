@@ -230,7 +230,11 @@ void bind_common(nb::module_& m)
         .value(
             "ERROR",
             OverflowMode::ERROR,
-            R"pbdoc(Raise OverflowError if the quantized value does not fit.)pbdoc"
+            R"pbdoc(
+            Raise :exc:`OverflowError` if the quantized value does not fit.
+
+            .. versionadded:: 0.6
+            )pbdoc"
         );
 
     nb::enum_<ThirdPartyArrayLibrary>(m, "ThirdPartyArrayLibrary")

@@ -227,18 +227,28 @@ void bind_accumulator_context(nb::module_& m)
                 }
                 return nb::none();
             },
-            nb::sig("def dot_size(self) -> int | typing.Literal['full'] | None")
+            nb::sig("def dot_size(self) -> int | typing.Literal['full'] | None"),
+            "Number of fused products per update, ``'full'``, or "
+            "``None`` for separate operations.\n\n"
+            ".. versionadded:: 0.6"
         )
         .def_prop_ro(
             "accumulators",
-            [](const Context& ctx) { return ctx.options().accumulators; }
+            [](const Context& ctx) { return ctx.options().accumulators; },
+            "Number of independent partial sums.\n\n"
+            ".. versionadded:: 0.6"
         )
         .def_prop_ro(
             "distribution",
-            [](const Context& ctx) { return ctx.options().distribution; }
+            [](const Context& ctx) { return ctx.options().distribution; },
+            "How updates are assigned to partial sums.\n\n"
+            ".. versionadded:: 0.6"
         )
         .def_prop_ro(
-            "reduction", [](const Context& ctx) { return ctx.options().reduction; }
+            "reduction",
+            [](const Context& ctx) { return ctx.options().reduction; },
+            "Order in which partial sums are combined.\n\n"
+            ".. versionadded:: 0.6"
         )
         .def("__enter__", &context_enter_handler)
         .def(

@@ -1713,12 +1713,29 @@ void bind_cfixed_array(nb::module_& m)
                     [&](const auto& rhs_array) { return self.matmul(rhs_array); }, rhs
                 );
             },
-            nb::arg("rhs")
+            nb::arg("rhs"),
+            R"pbdoc(
+            Perform matrix multiplication with the right operand.
+
+            .. versionadded:: 0.6
+                Support for :class:`APyFixedArray` as the right operand.
+            )pbdoc"
         )
         .def("__repr__", &APyCFixedArray::repr)
         .def("__str__", &APyCFixedArray::to_string, nb::arg("base") = 10)
         .def("__getitem__", &APyCFixedArray::get_item, nb::arg("key"))
-        .def("__setitem__", &APyCFixedArray::set_item, nb::arg("key"), nb::arg("val"))
+        .def(
+            "__setitem__",
+            &APyCFixedArray::set_item,
+            nb::arg("key"),
+            nb::arg("val"),
+            R"pbdoc(
+            Assign a value to the selected elements.
+
+            .. versionadded:: 0.6
+                Direct assignment of Python integers, floats, and complex numbers.
+            )pbdoc"
+        )
         .def("__len__", &APyCFixedArray::size)
         .def(
             "__iter__",
@@ -1726,7 +1743,8 @@ void bind_cfixed_array(nb::module_& m)
                 return APyCFixedArrayIterator(
                     nb::cast<const APyCFixedArray&>(array), array
                 );
-            }
+            },
+            "Iterate over the first axis.\n\n.. versionadded:: 0.6"
         )
         .def(
             "__array__",

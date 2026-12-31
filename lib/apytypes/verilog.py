@@ -20,6 +20,8 @@ def generate_rom(
 ) -> None:
     """
     Generate Verilog/SystemVerilog for a ROM.
+
+    .. versionadded:: 0.6
     """
     table = table.squeeze()
     if table.ndim != 1:

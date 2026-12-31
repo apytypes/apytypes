@@ -163,8 +163,24 @@ void bind_float_array(nb::module_& m)
         .def(nb::self <= nb::self, CMP("__le__", "APyFloatArray"))
         .def(nb::self >= nb::self, CMP("__ge__", "APyFloatArray"))
         .def("__abs__", &APyFloatArray::abs)
-        .def("next_up", &APyFloatArray::next_up)
-        .def("next_down", &APyFloatArray::next_down)
+        .def("next_up", &APyFloatArray::next_up, R"pbdoc(
+            Return the next larger representable value for each element.
+
+            .. versionadded:: 0.6
+
+            Returns
+            -------
+            :class:`APyFloatArray`
+            )pbdoc")
+        .def("next_down", &APyFloatArray::next_down, R"pbdoc(
+            Return the next smaller representable value for each element.
+
+            .. versionadded:: 0.6
+
+            Returns
+            -------
+            :class:`APyFloatArray`
+            )pbdoc")
 
         /*
          * Arithmetic operators with integers
@@ -1761,7 +1777,18 @@ void bind_float_array(nb::module_& m)
 
         // Iteration and friends
         .def("__getitem__", &APyFloatArray::get_item, nb::arg("key"))
-        .def("__setitem__", &APyFloatArray::set_item, nb::arg("key"), nb::arg("val"))
+        .def(
+            "__setitem__",
+            &APyFloatArray::set_item,
+            nb::arg("key"),
+            nb::arg("val"),
+            R"pbdoc(
+            Assign a value to the selected elements.
+
+            .. versionadded:: 0.6
+                Direct assignment of Python integers and floats.
+            )pbdoc"
+        )
         .def(
             "__iter__",
             [](nb::iterable array) {

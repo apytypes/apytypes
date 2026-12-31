@@ -254,12 +254,34 @@ The quantization mode is reverted automatically upon exiting the context.
 Nesting the contexts is also possible.
 """
 
+DotSize.__doc__ = """
+Select one fused multiply-add per update (FMA) or fuse the whole dot product (FULL).
+
+.. versionadded:: 0.6
+"""
+
+AccumulatorDistribution.__doc__ = """
+Assign updates to partial sums cyclically (INTERLEAVED) or in contiguous blocks (BLOCKED).
+
+.. versionadded:: 0.6
+"""
+
+AccumulatorReduction.__doc__ = """
+Combine partial sums from left to right (SEQUENTIAL) or in pairs (TREE).
+
+.. versionadded:: 0.6
+"""
+
 APyFloatAccumulatorContext.__doc__ = r"""
 Context for floating-point inner products, matrix multiplication and convolution.
 
 Inner products and matrix multiplications will by default perform the summation in the
 resulting format of the operands, but with :class:`APyFloatAccumulatorContext` a custom
 accumulator can be simulated as seen in the example below.
+
+.. versionadded:: 0.6
+    The optional ``seed`` parameter sets the random seed for stochastic rounding
+    within the context.
 
 For real and complex floating-point arrays the keyword-only settings below
 control each dot product or convolution overlap independently. They are
@@ -279,6 +301,9 @@ read-only properties.
 * ``reduction``: ``"sequential"`` (default), ``"tree"`` or the corresponding
   ``AccumulatorReduction`` member. Combine sums from left to right or in
   adjacent pairs at each level, respectively.
+
+.. versionadded:: 0.6
+    The ``dot_size``, ``accumulators``, ``distribution``, and ``reduction`` settings.
 
 Examples
 --------
@@ -318,6 +343,9 @@ has an associated word length, determined by its :attr:`bits`, :attr:`int_bits`,
 :attr:`frac_bits` bit specifiers. These specifiers determine the location of the binary
 fix-point and the total word length. Only two of three bit specifiers need to be set to
 uniquely determine the complete fixed-point format.
+
+.. versionadded:: 0.6
+    Arithmetic with Python :class:`complex` numbers returns an :class:`APyCFixed`.
 
 In general, the fixed-point representation is described by
 
@@ -378,6 +406,13 @@ table shows word lengths of elementary arithmetic operations.
      - :code:`a.frac_bits`
 """
 
+APyFixedArray.__doc__ = r"""
+Multidimensional array with a configurable fixed-point format.
+
+.. versionadded:: 0.6
+    Arithmetic with Python :class:`complex` numbers returns an :class:`APyCFixedArray`.
+"""
+
 APyCFixed.__doc__ = r"""
 Class for configurable complex-valued scalar fixed-point formats.
 
@@ -392,6 +427,11 @@ determine the location of the binary fix-point and the total word length. Both t
 and imaginary part share bit specifiers, and the total number of bits in an
 :class:`APyCFixed` is :code:`2 * bits`. Only two of three bit specifiers need to be set
 to uniquely determine the complete fixed-point format.
+
+.. versionadded:: 0.6
+    Specialized multiplication and division with real fixed-point operands.
+    Multiplication by a real operand needs no extra integer bit, unlike
+    multiplication by a complex operand.
 
 
 .. note::
@@ -428,6 +468,11 @@ APyCFixedArray.__doc__ = r"""
 Class for configurable complex-valued array fixed-point formats.
 
 .. versionadded:: 0.3
+
+.. versionadded:: 0.6
+    Specialized multiplication and division with real fixed-point operands,
+    and matrix multiplication with :class:`APyFixedArray` in either order.
+
 .. note::
     For real-valued fixed-point formats, see :class:`APyFixed` and
     :class:`APyFixedArray`.

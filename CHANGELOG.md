@@ -24,6 +24,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a common format before combining their bits.
 - Convenience cast functions to `APyCFloat` and `APyCFloatArray`.
 - Parameter for `seed` in `APyFloatAccumulatorContext`.
+- `dot_size` in `APyFloatAccumulatorContext` enables software fused multiply-adds
+  (FMA), fused groups of products, and fully fused dot products for real and
+  complex matrix multiplication and convolution. Products and sums still
+  round separately by default.
+- `accumulators`, `distribution`, and `reduction` in `APyFloatAccumulatorContext`
+  control how updates are split among partial sums and combined. Both separate
+  and fused operations support interleaved or blocked distribution and
+  sequential or tree reduction.
 - Utility function `from_bits`.
 - Iterators for complex arrays.
 - Extract bits for `APyFixed` and `APyFloat` using "HDL-style", inclusive,

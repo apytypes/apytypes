@@ -1879,7 +1879,13 @@ void bind_fixed_array(nb::module_& m)
                const APyCFixedArray& rhs) -> std::variant<APyCFixedArray, APyCFixed> {
                 return rhs.rmatmul(self);
             },
-            nb::arg("rhs")
+            nb::arg("rhs"),
+            R"pbdoc(
+            Perform matrix multiplication with the right operand.
+
+            .. versionadded:: 0.6
+                Support for :class:`APyCFixedArray` as the right operand.
+            )pbdoc"
         )
         .def("__repr__", &APyFixedArray::repr)
         .def("__abs__", &APyFixedArray::abs)
@@ -1919,7 +1925,18 @@ void bind_fixed_array(nb::module_& m)
 
         // Iteration and friends
         .def("__getitem__", &APyFixedArray::get_item, nb::arg("key"))
-        .def("__setitem__", &APyFixedArray::set_item, nb::arg("key"), nb::arg("val"))
+        .def(
+            "__setitem__",
+            &APyFixedArray::set_item,
+            nb::arg("key"),
+            nb::arg("val"),
+            R"pbdoc(
+            Assign a value to the selected elements.
+
+            .. versionadded:: 0.6
+                Direct assignment of Python integers and floats.
+            )pbdoc"
+        )
         .def("__len__", &APyFixedArray::size)
         .def(
             "__iter__",

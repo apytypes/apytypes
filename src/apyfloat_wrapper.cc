@@ -355,7 +355,11 @@ void bind_float(nb::module_& m)
             .. versionadded:: 0.6
             )pbdoc"
         )
-        .def("__bool__", [](const APyFloat& self) { return !self.is_zero(); })
+        .def(
+            "__bool__",
+            [](const APyFloat& self) { return !self.is_zero(); },
+            "Return whether the value is nonzero.\n\n.. versionadded:: 0.6"
+        )
         .def("__float__", &APyFloat::operator double)
         .def_static(
             "from_bits",
@@ -443,6 +447,8 @@ void bind_float(nb::module_& m)
             R"pbdoc(
             Get a single raw bit from the floating-point bit pattern.
 
+            .. versionadded:: 0.6
+
             Index ``0`` corresponds to the least-significant exponent bit. Negative
             indices correspond to mantissa bits, where index ``-1`` is the
             most-significant mantissa bit. The sign bit is at index ``exp_bits``.
@@ -464,6 +470,8 @@ void bind_float(nb::module_& m)
             nb::arg("index"),
             R"pbdoc(
             Get an inclusive HDL-style bit range from the floating-point bit pattern.
+
+            .. versionadded:: 0.6
 
             The slice syntax is interpreted as ``msb:lsb`` (inclusive), unlike
             regular Python slicing. Open-ended bounds are allowed:

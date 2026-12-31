@@ -293,7 +293,7 @@ void bind_cfloat_array(nb::module_& m)
         .def("__mul__", L_OP<STD_MUL<>, nb::ndarray<nb::c_contig>>, NB_OP())
         .def("__truediv__", L_OP<STD_DIV<>, nb::ndarray<nb::c_contig>>, NB_OP())
 
-        .def(~nb::self)
+        .def(~nb::self, bitwise_not_doc)
 
         /*
          * Properties
@@ -378,12 +378,16 @@ void bind_cfloat_array(nb::module_& m)
         .def_prop_ro("real", &APyCFloatArray::get_real, R"pbdoc(
             Real part.
 
+            .. versionadded:: 0.6
+
             Returns
             -------
             :class:`APyFloatArray`
             )pbdoc")
         .def_prop_ro("imag", &APyCFloatArray::get_imag, R"pbdoc(
             Imaginary part.
+
+            .. versionadded:: 0.6
 
             Returns
             -------
@@ -1341,6 +1345,8 @@ void bind_cfloat_array(nb::module_& m)
             R"pbdoc(
             Cast to IEEE 754 binary64 (double-precision) format.
 
+            .. versionadded:: 0.6
+
             Convenience method corresponding to
 
             .. code-block:: python
@@ -1366,6 +1372,8 @@ void bind_cfloat_array(nb::module_& m)
             R"pbdoc(
             Cast to IEEE 754 binary32 (single-precision) format.
 
+            .. versionadded:: 0.6
+
             Convenience method corresponding to
 
             .. code-block:: python
@@ -1390,6 +1398,8 @@ void bind_cfloat_array(nb::module_& m)
             R"pbdoc(
             Cast to IEEE 754 binary16 (half-precision) format.
 
+            .. versionadded:: 0.6
+
             Convenience method corresponding to
 
             .. code-block:: python
@@ -1413,6 +1423,8 @@ void bind_cfloat_array(nb::module_& m)
             nb::arg("quantization") = nb::none(),
             R"pbdoc(
             Cast to bfloat16 format.
+
+            .. versionadded:: 0.6
 
             Convenience method corresponding to
 
@@ -1822,7 +1834,18 @@ void bind_cfloat_array(nb::module_& m)
         .def("__repr__", &APyCFloatArray::repr)
         .def("__str__", &APyCFloatArray::to_string, nb::arg("base") = 10)
         .def("__getitem__", &APyCFloatArray::get_item, nb::arg("key"))
-        .def("__setitem__", &APyCFloatArray::set_item, nb::arg("key"), nb::arg("val"))
+        .def(
+            "__setitem__",
+            &APyCFloatArray::set_item,
+            nb::arg("key"),
+            nb::arg("val"),
+            R"pbdoc(
+            Assign a value to the selected elements.
+
+            .. versionadded:: 0.6
+                Direct assignment of Python integers, floats, and complex numbers.
+            )pbdoc"
+        )
         .def("__len__", &APyCFloatArray::size)
         .def(
             "__iter__",
@@ -1830,7 +1853,8 @@ void bind_cfloat_array(nb::module_& m)
                 return APyCFloatArrayIterator(
                     nb::cast<const APyCFloatArray&>(array), array
                 );
-            }
+            },
+            "Iterate over the first axis.\n\n.. versionadded:: 0.6"
         )
         .def(
             "__array__",
