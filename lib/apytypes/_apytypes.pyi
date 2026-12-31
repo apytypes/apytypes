@@ -9209,17 +9209,21 @@ class APyFloatAccumulatorContext(ContextManager):
     resulting format of the operands, but with :class:`APyFloatAccumulatorContext` a custom
     accumulator can be simulated as seen in the example below.
 
-    The keyword-only scheduling settings are validated and stored as read-only
-    properties. They do not yet change the arithmetic performed by the kernels.
+    For real floating-point arrays the keyword-only settings below control each
+    dot product or convolution overlap independently. They are read-only properties.
 
     * ``dot_size``: ``None`` (separate operations), a positive integer width, or
       ``"full"``. ``"fma"`` and ``DotSize.FMA`` normalize to 1; ``DotSize.FULL``
-      normalizes to ``"full"``.
-    * ``accumulators``: positive number of independent sums (default 1).
+      normalizes to ``"full"``. Each fused group adds its exact products to the
+      incoming sum and rounds once. ``"full"`` fuses the entire overlap.
+    * ``accumulators``: positive number of independent sums (default 1). Only
+      sums assigned at least one update participate in reduction.
     * ``distribution``: ``"interleaved"`` (default), ``"blocked"`` or the corresponding
-      ``AccumulatorDistribution`` member.
+      ``AccumulatorDistribution`` member. Assign whole updates cyclically or
+      split them into balanced contiguous blocks, respectively.
     * ``reduction``: ``"sequential"`` (default), ``"tree"`` or the corresponding
-      ``AccumulatorReduction`` member.
+      ``AccumulatorReduction`` member. Combine sums from left to right or in
+      adjacent pairs at each level, respectively.
 
     Examples
     --------
