@@ -179,12 +179,19 @@ def test_convolve_accumulator_mode(fx_array: type[APyCFixedArray]):
 
 
 @pytest.mark.parametrize("fx_array", [APyFixedArray, APyCFixedArray])
-def test_convolve_saturating_accumulator(fx_array):
+@pytest.mark.parametrize(
+    ("overflow", "expected"),
+    [
+        (OverflowMode.SAT, [2, 3, 3, 3, 2]),
+        (OverflowMode.NUMERIC_STD, [2, 0, 2, 0, 2]),
+    ],
+)
+def test_convolve_accumulator_overflow(fx_array, overflow, expected):
     a = fx_array([2, 2, 2], bits=3, frac_bits=0)
     b = fx_array([1, 1, 1], bits=3, frac_bits=0)
-    with APyFixedAccumulatorContext(bits=3, frac_bits=0, overflow=OverflowMode.SAT):
+    with APyFixedAccumulatorContext(bits=3, frac_bits=0, overflow=overflow):
         result = convolve(a, b)
-    assert result.is_identical(fx_array([2, 3, 3, 3, 2], bits=3, frac_bits=0))
+    assert result.is_identical(fx_array(expected, bits=3, frac_bits=0))
 
 
 def test_convolve_wrapped_complex_accumulator():

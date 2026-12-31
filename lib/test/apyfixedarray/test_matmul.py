@@ -167,6 +167,29 @@ def test_saturating_accumulator_partial_sums(bits):
         assert (z @ APyCFixedArray([1, 1, 1], bits=2, frac_bits=0)).is_identical(result)
 
 
+@pytest.mark.parametrize("bits", [3, 31, 32, 33, 63, 64, 65, 127, 128, 129])
+def test_numeric_std_accumulator_partial_sums(bits):
+    limit = 1 << (bits - 1)
+    rows = [[limit - 1, 2, -2], [-limit, -2, 2]]
+    lhs = APyFixedArray(rows, bits=bits, frac_bits=0)
+    rhs = APyFixedArray([1, 1, 1], bits=2, frac_bits=0)
+    z = APyCFixedArray(list(zip(*rows)), bits=bits, frac_bits=0)
+    with APyFixedAccumulatorContext(
+        bits=bits, frac_bits=0, overflow=OverflowMode.NUMERIC_STD
+    ):
+        # Keep the sign and the low bits: limit + 1 becomes 1, -limit - 2
+        # becomes -2. The last term then changes the sign of each component.
+        assert (lhs[0, :2] @ rhs[:2]).is_identical(APyFixed(1, bits=bits, frac_bits=0))
+        assert (z[:2] @ rhs[:2]).is_identical(
+            APyCFixed((1, -2), bits=bits, frac_bits=0)
+        )
+        expected = APyFixedArray([-1, 0], bits=bits, frac_bits=0)
+        assert (lhs @ rhs).is_identical(expected)
+        assert (lhs @ rhs.reshape((3, 1))).is_identical(expected.reshape((2, 1)))
+        ones = APyCFixedArray([1, 1, 1], bits=2, frac_bits=0)
+        assert (z @ ones).is_identical(APyCFixed((-1, 0), bits=bits, frac_bits=0))
+
+
 @pytest.mark.parametrize("bits", [8, 65, 129])
 def test_saturating_accumulator_large_left_shift(bits):
     # The shifted product exceeds both the operand storage and the accumulator.
