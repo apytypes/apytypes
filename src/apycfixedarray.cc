@@ -1666,7 +1666,7 @@ nb::ndarray<NB_ARRAY_TYPE, INT_TYPE> APyCFixedArray::to_bits_ndarray() const
 }
 
 nb::list APyCFixedArray::to_bits_python_recursive_descent(
-    std::size_t dim, std::vector<apy_limb_t>::const_iterator& it
+    std::size_t dim, vector_const_iterator& it
 ) const
 {
     nb::list result;
@@ -2372,9 +2372,7 @@ APyCFixedArray::rmatmul(const APyFixedArray& lhs) const
             );
             ComplexRealFixedPointInnerProduct* inner_product_ptr = &inner_product;
 
-            std::vector<apy_limb_t> cache_col(
-                res_cols > 1 ? n_threads * N * _itemsize : 0
-            );
+            vector_type cache_col(res_cols > 1 ? n_threads * N * _itemsize : 0);
 
             auto matmul_task = [&](std::size_t x) {
                 const std::size_t thread_i = ThisThread::get_index().value_or(0);
@@ -2430,7 +2428,7 @@ APyCFixedArray::rmatmul(const APyFixedArray& lhs) const
             ComplexRealFixedPointInnerProduct inner_product(
                 spec(), lhs.spec(), res.spec(), mode
             );
-            std::vector<apy_limb_t> cache_col(res_cols > 1 ? N * _itemsize : 0);
+            vector_type cache_col(res_cols > 1 ? N * _itemsize : 0);
 
             for (std::size_t x = 0; x < res_cols; x++) {
                 const auto current_col = matmul_rhs_column(
@@ -2633,7 +2631,7 @@ APyCFixedArray APyCFixedArray::checked_2d_matmul(
     ComplexFixedPointInnerProduct* inner_product_ptr = &inner_product;
 
     // RHS column cache
-    std::vector<apy_limb_t> cache_col(res_cols > 1 ? n_threads * N * rhs._itemsize : 0);
+    vector_type cache_col(res_cols > 1 ? n_threads * N * rhs._itemsize : 0);
 
     // The matmul task
     auto matmul_task = [&](std::size_t x) {
@@ -2705,7 +2703,7 @@ APyCFixedArray APyCFixedArray::checked_2d_matmul(
     );
     ComplexRealFixedPointInnerProduct* inner_product_ptr = &inner_product;
 
-    std::vector<apy_limb_t> cache_col(res_cols > 1 ? n_threads * N * rhs._itemsize : 0);
+    vector_type cache_col(res_cols > 1 ? n_threads * N * rhs._itemsize : 0);
 
     auto matmul_task = [&](std::size_t x) {
         const std::size_t thread_i = ThisThread::get_index().value_or(0);

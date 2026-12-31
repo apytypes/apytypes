@@ -758,6 +758,24 @@ def test_abs():
     assert abs(a).is_identical(b)
 
 
+@pytest.mark.float_array
+def test_unary_sign_bits():
+    # All E4M3 encodings, including signed zeros and every NaN payload.
+    bits = [list(range(128)), list(range(128, 256))]
+    a = APyFloatArray.from_bits(bits, 4, 3, bias=6)
+    magnitudes = APyFloatArray.from_bits([bits[0], bits[0]], 4, 3, bias=6)
+    assert abs(a).is_identical(magnitudes)
+    assert (-a).is_identical(APyFloatArray.from_bits(bits[::-1], 4, 3, bias=6))
+    assert a.to_bits() == bits
+
+
+@pytest.mark.float_array
+def test_unary_sign_empty():
+    a = APyFloatArray.from_float([], 4, 3, bias=6)
+    assert abs(a).is_identical(a)
+    assert (-a).is_identical(a)
+
+
 @pytest.mark.float_mul
 @pytest.mark.parametrize("float_array", [APyFloatArray, APyCFloatArray])
 def test_array_mul_with_one(float_array: type[APyCFloatArray]):

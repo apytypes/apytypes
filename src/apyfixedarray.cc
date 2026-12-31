@@ -2135,7 +2135,7 @@ APyFixedArray APyFixedArray::_checked_2d_matmul(
     FixedPointInnerProduct* inner_product_ptr = &inner_product;
 
     // RHS column cache
-    std::vector<apy_limb_t> cache_col(res_cols > 1 ? n_threads * N * rhs._itemsize : 0);
+    vector_type cache_col(res_cols > 1 ? n_threads * N * rhs._itemsize : 0);
 
     // The matmul task
     auto matmul_task = [&](std::size_t x) {

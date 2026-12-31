@@ -60,6 +60,16 @@ public:
     {
     }
 
+    //! Construct an output array whose elements will all be overwritten.
+    APyArray(
+        APyBufferForOverwrite tag,
+        const std::vector<std::size_t>& shape,
+        std::size_t itemsize = 1
+    )
+        : APyBuffer<T>(tag, shape, itemsize)
+    {
+    }
+
     //! Constructor for stealing data
     APyArray(
         const std::vector<std::size_t>& shape, std::size_t itemsize, vector_type&& v

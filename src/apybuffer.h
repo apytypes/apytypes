@@ -18,74 +18,59 @@
 namespace nb = nanobind;
 
 #include <cstddef>     // std::ptrdiff_t
-#include <cstdlib>     // std::malloc
-#include <limits>      // std::numeric_limits
 #include <memory>      // std::allocator
-#include <new>         // std::bad_alloc
-#include <type_traits> // std::true_type
+#include <new>         // placement new
+#include <type_traits> // std::is_trivially_default_constructible_v
+#include <utility>     // std::move
 #include <vector>      // std::vector
 
-template <typename T> struct NoDefaultConstructAllocator {
+struct APyBufferForOverwrite { };
+
+// std::vector normally value-initializes elements on construction. For a buffer
+// that will be completely overwritten, start their lifetimes without zeroing them.
+template <typename T> struct APyBufferAllocator {
     using value_type = T;
-    using size_type = typename std::allocator<T>::size_type;
-    using difference_type = typename std::allocator<T>::difference_type;
-    using propagate_on_container_move_assignment = std::true_type;
     using is_always_equal = std::true_type;
-    template <typename U> struct rebind {
-        using other = NoDefaultConstructAllocator<U>;
-    };
 
-    NoDefaultConstructAllocator() noexcept = default;
-    ~NoDefaultConstructAllocator() noexcept = default;
-
-    T* allocate(std::size_t n)
+    APyBufferAllocator() noexcept = default;
+    explicit APyBufferAllocator(APyBufferForOverwrite) noexcept
+        : for_overwrite(true)
     {
-        if (n > std::numeric_limits<std::size_t>::max() / sizeof(T)) {
-            throw std::bad_alloc();
-        }
-        T* p = reinterpret_cast<T*>(std::malloc(sizeof(T) * n));
-        if (!p && n != 0) {
-            throw std::bad_alloc();
-        }
-        return p;
     }
-    T* allocate(std::size_t n, const void* hint)
-    {
-        (void)hint;
-        return allocate(n);
-    }
-    void deallocate(T* p, std::size_t n)
-    {
-        (void)n;
-        std::free(p);
-    }
-
     template <typename U>
-    bool operator==(const NoDefaultConstructAllocator<U>&) noexcept
+    APyBufferAllocator(const APyBufferAllocator<U>& other) noexcept
+        : for_overwrite(other.for_overwrite)
+    {
+    }
+
+    T* allocate(std::size_t n) { return std::allocator<T> {}.allocate(n); }
+    void deallocate(T* p, std::size_t n) noexcept
+    {
+        std::allocator<T> {}.deallocate(p, n);
+    }
+
+    void construct(T* p)
+    {
+        if (for_overwrite) {
+            ::new (static_cast<void*>(p)) T;
+        } else {
+            ::new (static_cast<void*>(p)) T();
+        }
+    }
+
+    template <typename U> bool operator==(const APyBufferAllocator<U>&) const noexcept
     {
         return true;
     }
-    template <typename U>
-    bool operator!=(const NoDefaultConstructAllocator<U>&) noexcept
+    template <typename U> bool operator!=(const APyBufferAllocator<U>&) const noexcept
     {
         return false;
     }
+
+    bool for_overwrite = false;
 };
 
-/*
- * (1) APyBuffer that does *not* default allocate its data
- */
-// template <typename T, typename Allocator = NoDefaultConstructAllocator<T>> class
-// APyBuffer {
-
-/*
- * (2) APyBuffer the does default allocate its data
- */
-template <
-    typename T,                            // item in this buffer
-    typename Allocator = std::allocator<T> // allocator
-    >
-class APyBuffer {
+template <typename T, typename Allocator = APyBufferAllocator<T>> class APyBuffer {
 
 public:
     // The underlying vector type
@@ -102,6 +87,27 @@ protected:
         , _ndim { shape.size() }
         , _strides {} // uninitialized on construction (is initialized on demand)
     {
+    }
+
+    //! Allocate live elements without initializing their values. All elements must
+    //! be written before reading the buffer or exposing it to Python.
+    APyBuffer(
+        APyBufferForOverwrite tag,
+        const std::vector<std::size_t>& shape,
+        std::size_t itemsize = 1
+    )
+        : _itemsize { itemsize }
+        , _shape { shape }
+        , _nitems { fold_shape(shape) }
+        // Move into the normal allocator so later resize() still zero-fills.
+        , _data(
+              vector_type(checked_size_mul(itemsize, _nitems), Allocator(tag)),
+              Allocator {}
+          )
+        , _ndim { shape.size() }
+        , _strides {}
+    {
+        static_assert(std::is_trivially_default_constructible_v<T>);
     }
 
     //! Base constructor for creating new `APyBuffer` stealing data from another vector

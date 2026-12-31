@@ -455,9 +455,8 @@ private:
     nb::ndarray<NB_ARRAY_TYPE, INT_TYPE> to_bits_ndarray() const;
 
     //! Create a nested Python list containing bit-patterns as Python integers.
-    nb::list to_bits_python_recursive_descent(
-        std::size_t dim, std::vector<apy_limb_t>::const_iterator& it
-    ) const;
+    nb::list
+    to_bits_python_recursive_descent(std::size_t dim, vector_const_iterator& it) const;
 };
 
 #endif
