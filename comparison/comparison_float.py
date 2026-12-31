@@ -1,6 +1,8 @@
 """Compare scalar and array operations in custom floating-point formats."""
 
+import sys
 import timeit
+from pathlib import Path
 from statistics import median
 
 import arpfloat
@@ -11,8 +13,11 @@ from matplotlib.ticker import EngFormatter, LogLocator, NullFormatter
 
 from apytypes import APyFloat, APyFloatArray
 
+sys.path.append(str(Path(__file__).resolve().parents[1] / "docs" / "_plots"))
+from plot_theme import THEMES
+
 FORMATS = [(4, 5), (13, 56)]
-COLORS = {"APyTypes": "C0", "VeriFloat": "C1", "arpfloat": "C2"}
+LIBRARIES = ("APyTypes", "arpfloat", "VeriFloat")
 
 
 def measure(library, exp_bits, man_bits, operations, namespace, setup="pass"):
@@ -104,7 +109,7 @@ def benchmark_arrays(exp_bits, man_bits):
         "v": b[0],
     }
     # Reserve the same bar positions even for libraries without native arrays.
-    results = {library: dict.fromkeys(operations, np.nan) for library in COLORS}
+    results = {library: dict.fromkeys(operations, np.nan) for library in LIBRARIES}
     results["APyTypes"] = measure("APyTypes", exp_bits, man_bits, operations, namespace)
 
     # arpfloat has no native arrays. VeriFloat stores array elements in 64 bits.
@@ -137,7 +142,8 @@ def benchmark_arrays(exp_bits, man_bits):
     return results
 
 
-def plot(results, *, relative, arrays=False):
+def plot(results, theme, *, relative, arrays=False):
+    colors = {"APyTypes": theme.blue, "arpfloat": theme.red, "VeriFloat": theme.green}
     fig, axes = plt.subplots(
         1,
         len(results),
@@ -158,12 +164,11 @@ def plot(results, *, relative, arrays=False):
             ax.yaxis.set_major_locator(LogLocator(subs=(1, 2, 5)))
         ax.yaxis.set_major_formatter("{x:g}" if relative else EngFormatter(unit="s"))
         ax.yaxis.set_minor_formatter(NullFormatter())
-        ax.set_axisbelow(True)
-        ax.grid(axis="y", alpha=0.35)
+        ax.grid(axis="y")
         bars = sorted(timings, key=str.casefold)
         if relative:
             bars.remove("APyTypes")
-            ax.axhline(1, color=COLORS["APyTypes"], lw=2, label="APyTypes")
+            ax.axhline(1, color=theme.blue, lw=2, label="APyTypes")
         width = 0.8 / len(bars)
         bottom = 1 if relative else 0
         for i, library in enumerate(bars):
@@ -174,24 +179,28 @@ def plot(results, *, relative, arrays=False):
                 values - bottom,
                 width,
                 bottom=bottom,
-                color=COLORS[library],
+                color=colors[library],
                 label=library,
             )
         ax.set_xticks(x, baseline.keys(), rotation=90)
         ax.set_xlim(-0.5, len(x) - 0.5)
         ax.margins(y=0.1)
     fig.legend(
-        *axes[0, 0].get_legend_handles_labels(), loc="outside upper center", ncols=3
+        *axes[0, 0].get_legend_handles_labels(),
+        loc="outside upper center",
+        ncols=3,
+        frameon=False,
     )
     fig.supylabel("Time relative to APyTypes" if relative else "Time per operation")
     kind = "_array" if arrays else ""
     suffix = "_relative" if relative else ""
-    fig.savefig(f"comparison_float{kind}{suffix}.png", dpi=150)
-    plt.close(fig)
+    theme.save(fig, f"comparison_float{kind}{suffix}")
 
 
 if __name__ == "__main__":
     for arrays, benchmark in [(False, benchmark_scalars), (True, benchmark_arrays)]:
         results = {fmt: benchmark(*fmt) for fmt in FORMATS}
-        plot(results, relative=False, arrays=arrays)
-        plot(results, relative=True, arrays=arrays)
+        for theme in THEMES:
+            with theme.style():
+                plot(results, theme, relative=False, arrays=arrays)
+                plot(results, theme, relative=True, arrays=arrays)

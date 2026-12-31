@@ -1,4 +1,4 @@
-"""Shared Matplotlib styling for the quantization and overflow reference."""
+"""Shared Matplotlib styling for the documentation plots."""
 
 from dataclasses import dataclass
 
@@ -21,12 +21,22 @@ class PlotTheme:
     overflow: str
     gold: str = "#ffcb35"
     gold_edge: str = "#866407"
+    extra_colors: tuple[str, ...] = ()
 
     def style(self):
         return plt.rc_context(
             {
                 "figure.facecolor": self.background,
                 "axes.facecolor": self.background,
+                "axes.prop_cycle": plt.cycler(
+                    color=[
+                        self.blue,
+                        self.red,
+                        self.gold,
+                        *self.extra_colors,
+                        self.green,
+                    ]
+                ),
                 "text.color": self.text,
                 "axes.labelcolor": self.text,
                 "axes.edgecolor": self.axis,
@@ -82,6 +92,7 @@ THEMES = (
         band="#eff5fb",
         omitted="#f0f3f6",
         overflow="#ffe7e5",
+        extra_colors=("#7949ac", "#008797", "#d66512", "#ba438a"),
     ),
     PlotTheme(
         suffix="-dark",
@@ -96,5 +107,6 @@ THEMES = (
         band="#182c40",
         omitted="#2b3037",
         overflow="#402329",
+        extra_colors=("#c39bff", "#49dbe2", "#ff9f50", "#ff94ce"),
     ),
 )
