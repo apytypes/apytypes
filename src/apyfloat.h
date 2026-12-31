@@ -279,7 +279,12 @@ public:
     //! Subtract two floating-point scalars
     APyFloat operator-(const APyFloat& rhs) const;
     //! Unary minus
-    APyFloat operator-() const;
+    APY_INLINE APyFloat operator-() const noexcept
+    {
+        auto res = *this;
+        res.sign = !sign;
+        return res;
+    }
     //! Unary plus
     APY_INLINE APyFloat operator+() const { return *this; };
     //! Multiple two floating-point scalars
@@ -304,7 +309,12 @@ public:
 
 public:
     //! Absolute value
-    APyFloat abs() const;
+    APY_INLINE APyFloat abs() const noexcept
+    {
+        auto res = *this;
+        res.sign = false;
+        return res;
+    }
     //! Power function with another floating-point scalar as the exponent
     static APyFloat pow(const APyFloat& x, const APyFloat& y);
     //! Power function with integer exponent

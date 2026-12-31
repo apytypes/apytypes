@@ -776,13 +776,6 @@ APyFloat APyFloat::operator-(const APyFloat& rhs) const
     return res;
 }
 
-APyFloat APyFloat::operator-() const
-{
-    auto res = *this;
-    res.sign = !sign;
-    return res;
-}
-
 APyFloat& APyFloat::operator+=(const APyFloat& rhs)
 {
     QuantizationMode qntz = get_float_quantization_mode();
@@ -831,13 +824,6 @@ APyFloat APyFloat::operator/(const APyFloat& rhs) const
  * * Mathematical functions *
  * ******************************************************************************
  */
-
-APyFloat APyFloat::abs() const
-{
-    auto res = *this;
-    res.sign = false;
-    return res;
-}
 
 APyFloat APyFloat::pow(const APyFloat& x, const APyFloat& y)
 {
