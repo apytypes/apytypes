@@ -360,6 +360,17 @@ public:
      * *                    Static methods for array initialization                 * *
      * ****************************************************************************** */
 
+    //! Return an array with uninitialized elements. Assign each element before use.
+    static APyCFixedArray empty(
+        const PyShapeParam_t& shape,
+        std::optional<int> int_bits = std::nullopt,
+        std::optional<int> frac_bits = std::nullopt,
+        std::optional<int> bits = std::nullopt
+    )
+    {
+        return zeros(shape, int_bits, frac_bits, bits);
+    }
+
     //! Create an `APyCFixedArray` initialized with zeros
     static APyCFixedArray zeros(
         const PyShapeParam_t& shape,

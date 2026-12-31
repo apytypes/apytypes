@@ -14,6 +14,7 @@ from apytypes import (
     APyFloat,
     APyFloatArray,
     arange,
+    empty,
     expand_dims,
     eye,
     full,
@@ -756,6 +757,39 @@ def test_nextafter_type_raises(array_type, direction):
         _ = nextafter(x1, direction)
 
 
+@pytest.mark.parametrize(
+    ("array_type", "kwargs", "force_complex"),
+    [
+        (APyFixedArray, {"bits": 80, "frac_bits": 4}, False),
+        (APyCFixedArray, {"int_bits": 5, "bits": 80}, True),
+        (APyFloatArray, {"exp_bits": 5, "man_bits": 3, "bias": 9}, False),
+        (APyCFloatArray, {"exp_bits": 5, "man_bits": 3, "bias": 9}, True),
+    ],
+)
+def test_empty(array_type, kwargs, force_complex):
+    expected = array_type.ones((2, 3), **kwargs)
+    for a in (
+        array_type.empty((2, 3), **kwargs),
+        array_type.empty((2, 3), spec=expected),
+        empty((2, 3), **kwargs, force_complex=force_complex),
+        empty((2, 3), spec=expected),
+    ):
+        assert isinstance(a, array_type)
+        assert a.shape == (2, 3)
+        a[...] = 1
+        assert a.is_identical(expected)
+
+    assert array_type.empty(4, spec=expected[0, 0]).shape == (4,)
+    assert empty((2, 0, 3), spec=expected).shape == (2, 0, 3)
+
+
+def test_empty_invalid_specifiers():
+    with pytest.raises(ValueError, match="empty: could not determine array type"):
+        empty(3, int_bits=4, frac_bits=0, exp_bits=5)
+    with pytest.raises(ValueError, match="negative integers disallowed"):
+        empty((4, -2), int_bits=2, frac_bits=2)
+
+
 @pytest.mark.parametrize("shape", [(i, j) for i in range(1, 5) for j in range(1, 5)])
 def test_zeros(shape: tuple[int, int]):
     def check_zeros(
@@ -1130,12 +1164,15 @@ def test_creation_functions_spec(scalar_type, array_type, kwargs):
     array_spec = array_type.from_float([0], **kwargs)
 
     for spec in (scalar_spec, array_spec):
+        assert isinstance(empty((2, 2), spec=spec), array_type)
         assert isinstance(zeros((2, 2), spec=spec), array_type)
         assert isinstance(ones((2, 2), spec=spec), array_type)
         assert isinstance(eye(2, spec=spec), array_type)
         assert isinstance(identity(2, spec=spec), array_type)
         assert isinstance(full((2, 2), 1, spec=spec), array_type)
 
+    with pytest.raises(ValueError, match="spec cannot be used with other specifiers"):
+        empty((2, 2), spec=scalar_spec, int_bits=5, frac_bits=2)
     with pytest.raises(ValueError, match="spec cannot be used with other specifiers"):
         zeros((2, 2), spec=scalar_spec, int_bits=5, frac_bits=2)
     with pytest.raises(ValueError, match="spec cannot be used with other specifiers"):

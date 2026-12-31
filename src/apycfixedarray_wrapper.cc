@@ -1398,6 +1398,31 @@ void bind_cfixed_array(nb::module_& m)
             )pbdoc"
         )
         .def_static(
+            "empty",
+            [](const PyShapeParam_t& shape,
+               std::optional<int> int_bits,
+               std::optional<int> frac_bits,
+               std::optional<int> bits,
+               const nb::object& spec) {
+                apply_fixed_spec(spec, int_bits, frac_bits, bits);
+                return APyCFixedArray::empty(shape, int_bits, frac_bits, bits);
+            },
+            nb::arg("shape"),
+            nb::arg("int_bits") = nb::none(),
+            nb::arg("frac_bits") = nb::none(),
+            nb::arg("bits") = nb::none(),
+            nb::kw_only(),
+            nb::arg("spec") = nb::none(),
+            R"pbdoc(
+            Return a new array of the given shape and format with uninitialized elements.
+
+            The arguments are the same as for :meth:`APyCFixedArray.zeros`. Assign each
+            element before reading it. Use :meth:`APyCFixedArray.zeros` if you need zeros.
+
+            .. versionadded:: 0.6
+            )pbdoc"
+        )
+        .def_static(
             "zeros",
             [](const PyShapeParam_t& shape,
                std::optional<int> int_bits,

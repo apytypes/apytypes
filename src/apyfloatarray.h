@@ -275,6 +275,17 @@ public:
      *                     Static methods for array initialization                    *
      * ****************************************************************************** */
 
+    //! Return an array with uninitialized elements. Assign each element before use.
+    static APyFloatArray empty(
+        const PyShapeParam_t& shape,
+        std::uint8_t exp_bits,
+        std::uint8_t man_bits,
+        std::optional<exp_t> bias = std::nullopt
+    )
+    {
+        return zeros(shape, exp_bits, man_bits, bias);
+    }
+
     //! Create an array of given shape and bit specifiers, filled with zeros.
     static APyFloatArray zeros(
         const PyShapeParam_t& shape,

@@ -39,6 +39,7 @@ from apytypes._apytypes import (
 from apytypes._array_functions import (
     arange,
     convolve,
+    empty,
     expand_dims,
     export_csv,
     eye,
@@ -90,6 +91,7 @@ __all__ = [
     "_get_simd_version_str",
     "arange",
     "convolve",
+    "empty",
     "expand_dims",
     "export_csv",
     "eye",

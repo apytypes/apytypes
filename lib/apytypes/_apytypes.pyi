@@ -2003,6 +2003,24 @@ class APyCFixedArray:
         """
 
     @staticmethod
+    def empty(
+        shape: int | tuple[int, ...],
+        int_bits: int | None = None,
+        frac_bits: int | None = None,
+        bits: int | None = None,
+        *,
+        spec: object | None = None,
+    ) -> APyCFixedArray:
+        """
+        Return a new array of the given shape and format with uninitialized elements.
+
+        The arguments are the same as for :meth:`APyCFixedArray.zeros`. Assign each
+        element before reading it. Use :meth:`APyCFixedArray.zeros` if you need zeros.
+
+        .. versionadded:: 0.6
+        """
+
+    @staticmethod
     def zeros(
         shape: int | tuple[int, ...],
         int_bits: int | None = None,
@@ -3607,6 +3625,24 @@ class APyCFloatArray:
         Returns
         -------
         :class:`APyCFloatArray`
+        """
+
+    @staticmethod
+    def empty(
+        shape: int | tuple[int, ...],
+        exp_bits: int | None = None,
+        man_bits: int | None = None,
+        bias: int | None = None,
+        *,
+        spec: object | None = None,
+    ) -> APyCFloatArray:
+        """
+        Return a new array of the given shape and format with uninitialized elements.
+
+        The arguments are the same as for :meth:`APyCFloatArray.zeros`. Assign each
+        element before reading it. Use :meth:`APyCFloatArray.zeros` if you need zeros.
+
+        .. versionadded:: 0.6
         """
 
     @staticmethod
@@ -6322,6 +6358,24 @@ class APyFixedArray:
         """
 
     @staticmethod
+    def empty(
+        shape: int | tuple[int, ...],
+        int_bits: int | None = None,
+        frac_bits: int | None = None,
+        bits: int | None = None,
+        *,
+        spec: object | None = None,
+    ) -> APyFixedArray:
+        """
+        Return a new array of the given shape and format with uninitialized elements.
+
+        The arguments are the same as for :meth:`APyFixedArray.zeros`. Assign each
+        element before reading it. Use :meth:`APyFixedArray.zeros` if you need zeros.
+
+        .. versionadded:: 0.6
+        """
+
+    @staticmethod
     def zeros(
         shape: int | tuple[int, ...],
         int_bits: int | None = None,
@@ -8131,6 +8185,24 @@ class APyFloatArray:
         Returns
         -------
         :class:`APyFloatArray`
+        """
+
+    @staticmethod
+    def empty(
+        shape: int | tuple[int, ...],
+        exp_bits: int | None = None,
+        man_bits: int | None = None,
+        bias: int | None = None,
+        *,
+        spec: object | None = None,
+    ) -> APyFloatArray:
+        """
+        Return a new array of the given shape and format with uninitialized elements.
+
+        The arguments are the same as for :meth:`APyFloatArray.zeros`. Assign each
+        element before reading it. Use :meth:`APyFloatArray.zeros` if you need zeros.
+
+        .. versionadded:: 0.6
         """
 
     @staticmethod
