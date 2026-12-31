@@ -91,7 +91,7 @@ static auto BIN_OP(const L_TYPE& lhs, const R_TYPE& rhs) -> decltype(OP()(lhs, r
 
 void bind_cfloat(nb::module_& m)
 {
-    nb::class_<APyCFloat>(m, "APyCFloat")
+    bind_scalar_class<APyCFloat>(m, "APyCFloat")
         /*
          * Constructor
          */

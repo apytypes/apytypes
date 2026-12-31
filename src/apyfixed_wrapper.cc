@@ -54,7 +54,7 @@ static auto L_OP(const APyFixed& lhs, const R_TYPE& rhs) -> decltype(OP()(lhs, l
 
 void bind_fixed(nb::module_& m)
 {
-    nb::class_<APyFixed>(m, "APyFixed")
+    bind_scalar_class<APyFixed>(m, "APyFixed")
 
         /*
          * Constructor: construct from a Python arbitrary long integer object
