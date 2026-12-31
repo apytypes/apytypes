@@ -715,7 +715,7 @@ nb::ndarray<NB_ARRAY_TYPE, INT_TYPE> APyCFloatArray::to_bits_ndarray() const
 }
 
 nb::list APyCFloatArray::to_bits_python_recursive_descent(
-    std::size_t dim, std::vector<APyFloatData>::const_iterator& it
+    std::size_t dim, vector_const_iterator& it
 ) const
 {
     nb::list result;

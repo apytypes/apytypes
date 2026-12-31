@@ -6,6 +6,7 @@
 #include "apytypes_common.h"
 #include "apytypes_fwd.h"
 #include "array_utils.h"
+#include "simd_hints.h"
 
 // Python object access through Nanobind
 #include <nanobind/nanobind.h>    // nanobind::object
@@ -60,6 +61,18 @@ public:
     );
 
 private:
+    APyFloatArray(
+        APyBufferForOverwrite tag,
+        const std::vector<std::size_t>& shape,
+        APyFloatSpec spec
+    )
+        : APyArray(tag, shape)
+        , exp_bits(spec.exp_bits)
+        , man_bits(spec.man_bits)
+        , bias(spec.bias)
+    {
+    }
+
     APyFloatArray(
         const std::vector<std::size_t>& shape, APyFloatSpec spec, vector_type&& data
     )
@@ -127,6 +140,18 @@ public:
      * *                       Elementary arithmetic operators                      * *
      * ****************************************************************************** */
 
+private:
+    template <bool NEGATE> APY_INLINE APyFloatArray transform_signs() const
+    {
+        APyFloatArray result(APyBufferForOverwrite {}, _shape, spec());
+        VECTORIZE_LOOP
+        for (std::size_t i = 0; i < _nitems; ++i) {
+            result._data[i] = _data[i];
+            result._data[i].sign = NEGATE && !_data[i].sign;
+        }
+        return result;
+    }
+
 public:
     //! Element-wise addition of two floating-point arrays
     APyFloatArray operator+(const APyFloatArray& rhs) const;
@@ -139,7 +164,7 @@ public:
     //! Element-wise subtraction of a floating-point array and a floating-point scalar
     APyFloatArray operator-(const APyFloat& rhs) const;
     //! Unary minus
-    APyFloatArray operator-() const;
+    APY_INLINE APyFloatArray operator-() const { return transform_signs<true>(); }
     //! Element-wise multiplication of two floating-point arrays
     APyFloatArray operator*(const APyFloatArray& rhs) const;
     //! Element-wise multiplication of a floating-point array and a floating-point
@@ -151,7 +176,7 @@ public:
     APyFloatArray operator/(const APyFloat& rhs) const;
 
     //! Absolute value
-    APyFloatArray abs() const;
+    APY_INLINE APyFloatArray abs() const { return transform_signs<false>(); }
 
     //! Elementwise next representable value in the same format.
     APyFloatArray next_up() const;
@@ -448,9 +473,8 @@ public:
     nb::ndarray<NB_ARRAY_TYPE, INT_TYPE> to_bits_ndarray() const;
 
     //! Create a nested Python list containing bit-patterns as Python integers.
-    nb::list to_bits_python_recursive_descent(
-        std::size_t dim, std::vector<APyFloatData>::const_iterator& it
-    ) const;
+    nb::list
+    to_bits_python_recursive_descent(std::size_t dim, vector_const_iterator& it) const;
 
     //! Convert to a NumPy array
     nanobind::ndarray<nanobind::numpy, double> to_numpy(

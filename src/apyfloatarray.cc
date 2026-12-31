@@ -204,26 +204,6 @@ APyFloatArray APyFloatArray::operator-(const APyFloat& rhs) const
     return res;
 }
 
-APyFloatArray APyFloatArray::operator-() const
-{
-    auto res = *this;
-    VECTORIZE_LOOP
-    for (std::size_t i = 0; i < res._data.size(); i++) {
-        res._data[i].sign = !res._data[i].sign;
-    }
-    return res;
-}
-
-APyFloatArray APyFloatArray::abs() const
-{
-    auto res = *this;
-    VECTORIZE_LOOP
-    for (std::size_t i = 0; i < res._data.size(); i++) {
-        res._data[i].sign = false;
-    }
-    return res;
-}
-
 APyFloatArray APyFloatArray::next_up() const
 {
     APyFloatArray result(_shape, exp_bits, man_bits, bias);
@@ -1242,7 +1222,7 @@ nb::ndarray<NB_ARRAY_TYPE, INT_TYPE> APyFloatArray::to_bits_ndarray() const
 }
 
 nb::list APyFloatArray::to_bits_python_recursive_descent(
-    std::size_t dim, std::vector<APyFloatData>::const_iterator& it
+    std::size_t dim, vector_const_iterator& it
 ) const
 {
     nb::list result;
