@@ -104,6 +104,9 @@ class OverflowMode(enum.Enum):
     for signed.
     """
 
+    ERROR = 3
+    """Raise OverflowError if the quantized value does not fit."""
+
 class ThirdPartyArrayLibrary(enum.Enum):
     NUMPY = 0
     """NumPy ndarray."""

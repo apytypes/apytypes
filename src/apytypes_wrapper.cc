@@ -226,6 +226,11 @@ void bind_common(nb::module_& m)
             Remove MSBs, but keep the most significant bit. As ieee.numeric_std resize
             for signed.
             )pbdoc"
+        )
+        .value(
+            "ERROR",
+            OverflowMode::ERROR,
+            R"pbdoc(Raise OverflowError if the quantized value does not fit.)pbdoc"
         );
 
     nb::enum_<ThirdPartyArrayLibrary>(m, "ThirdPartyArrayLibrary")

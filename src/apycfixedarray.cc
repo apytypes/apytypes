@@ -2389,8 +2389,7 @@ APyCFixedArray::rmatmul(const APyFixedArray& lhs) const
                     n_threads, inner_product
                 );
                 inner_product_ptr = cache_inner_prod.data();
-                thread_pool.detach_loop(0, res_cols, matmul_task);
-                thread_pool.wait();
+                run_fixed_matmul_tasks(res_cols, mode, matmul_task);
             } else {
                 for (std::size_t i = 0; i < res_cols; i++) {
                     matmul_task(i);
@@ -2651,8 +2650,7 @@ APyCFixedArray APyCFixedArray::checked_2d_matmul(
             n_threads, inner_product
         );
         inner_product_ptr = cache_inner_prod.data();
-        thread_pool.detach_loop(0, res_cols, matmul_task);
-        thread_pool.wait();
+        run_fixed_matmul_tasks(res_cols, mode, matmul_task);
     } else {
         for (std::size_t i = 0; i < res_cols; i++) {
             matmul_task(i);
@@ -2722,8 +2720,7 @@ APyCFixedArray APyCFixedArray::checked_2d_matmul(
             n_threads, inner_product
         );
         inner_product_ptr = cache_inner_prod.data();
-        thread_pool.detach_loop(0, res_cols, matmul_task);
-        thread_pool.wait();
+        run_fixed_matmul_tasks(res_cols, mode, matmul_task);
     } else {
         for (std::size_t i = 0; i < res_cols; i++) {
             matmul_task(i);

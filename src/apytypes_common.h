@@ -41,6 +41,7 @@ enum class OverflowMode {
     WRAP,        // !< Drop bits left of the MSB (two's complement overflowing)
     SAT,         // !< Saturate on overflow
     NUMERIC_STD, // !< Drop bits left of the MSB, but keep the most significant bit
+    ERROR,       // !< Raise OverflowError if the quantized value does not fit
 };
 
 enum class ConvolutionMode { FULL, SAME, VALID };

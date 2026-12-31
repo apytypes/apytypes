@@ -284,4 +284,17 @@ Overflow modes
    .. image:: ../_static/NUMERIC_STD.png
       :alt: Illustration of numeric_std overflowing
 
+   .. autoattribute:: ERROR
+
+      Raise :exc:`OverflowError` if a fixed-point value does not fit after
+      quantization. Discarding fractional bits alone is not an overflow.
+      For arrays and complex values, any element or component can trigger
+      the exception.
+
+      Use ``overflow=OverflowMode.ERROR`` in a cast or in
+      :class:`~apytypes.APyFixedCastContext` to check casts. In
+      :class:`~apytypes.APyFixedAccumulatorContext`, the check applies to
+      each quantized product and each partial sum, even if later terms
+      would bring the result back into range.
+
 .. autofunction:: apytypes.get_fixed_overflow_mode

@@ -141,6 +141,51 @@ def test_wrapped_accumulator_result_is_canonical_for_matmul(bits):
         )
 
 
+@pytest.mark.parametrize("bits", [3, 32, 33, 64, 65, 128, 129])
+def test_error_accumulator_partial_sums(bits):
+    limit = 1 << (bits - 1)
+    a = APyFixedArray([limit - 1, 1, -1], bits=bits, frac_bits=0)
+    z = APyCFixedArray([(0, -limit), (0, -1), (0, 1)], bits=bits, frac_bits=0)
+    ones = APyCFixedArray([1, 1, 1], bits=2, frac_bits=0)
+    with APyFixedAccumulatorContext(
+        bits=bits, frac_bits=0, overflow=OverflowMode.ERROR
+    ):
+        # All products and the final exact sums fit, but the second additions do not.
+        with pytest.raises(OverflowError):
+            _ = a @ ones.real
+        with pytest.raises(OverflowError):
+            _ = z @ ones
+        with pytest.raises(OverflowError):
+            _ = z @ ones.real
+        assert (a[1:] @ ones.real[1:]).is_identical(APyFixed(0, bits=bits, frac_bits=0))
+
+
+def test_error_accumulator_product():
+    a = APyFixedArray.from_float([1.875], bits=5, frac_bits=3)
+    b = APyFixedArray([2], bits=3, frac_bits=0)
+    with APyFixedAccumulatorContext(
+        bits=3,
+        frac_bits=0,
+        quantization=QuantizationMode.RND,
+        overflow=OverflowMode.ERROR,
+    ):
+        # The product 3.75 rounds to 4, outside the accumulator range.
+        with pytest.raises(OverflowError):
+            _ = a @ b
+
+
+@pytest.mark.parametrize("lhs_type", [APyFixedArray, APyCFixedArray])
+@pytest.mark.parametrize("rhs_type", [APyFixedArray, APyCFixedArray])
+def test_error_matmul_worker_overflow(lhs_type, rhs_type):
+    # Exceed both thread-pool thresholds, with overflow only in the last column.
+    lhs = lhs_type.from_float([[1] * 24] * 24, bits=3, frac_bits=0)
+    rhs = rhs_type.from_float([[0] * 23 + [1]] * 24, bits=3, frac_bits=0)
+    with APyFixedAccumulatorContext(bits=3, frac_bits=0, overflow=OverflowMode.ERROR):
+        with pytest.raises(OverflowError):
+            _ = lhs @ rhs
+        assert not (lhs @ rhs[:, :-1]).any()
+
+
 def test_saturating_dot_product():
     a = fx([1] * 10, bits=3, int_bits=3)
     with APyFixedAccumulatorContext(bits=3, int_bits=3, overflow=OverflowMode.SAT):
