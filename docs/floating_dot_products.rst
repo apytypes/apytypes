@@ -9,7 +9,7 @@ sum**, and **in what order the terms are added**.
 How APyTypes accumulates
 ------------------------
 
-For real floating-point arrays, APyTypes starts each dot product at zero and
+By default, APyTypes starts each real floating-point dot product at zero and
 processes the terms in index order. It rounds each product to the accumulator
 format *before* adding it, then rounds the sum to that same format. If
 :math:`R` denotes rounding to the accumulator format, each step is
@@ -21,8 +21,8 @@ format *before* adding it, then rounds the sum to that same format. If
 For two :class:`apytypes.APyFloatArray` operands with the same format, that
 format is also the default accumulator and result format. Use
 :class:`apytypes.APyFloatAccumulatorContext` to choose a different format
-for the products, sums and result. This does **not** fuse the multiplication
-and addition.
+for the products, sums and result. Changing just the format does **not**
+fuse the multiplication and addition.
 
 Matrix multiplication applies this rule to each row and column pair.
 :func:`apytypes.convolve` uses the same arithmetic for each overlap.
@@ -95,6 +95,51 @@ Fusion can also prevent overflow when the sum is still finite. In binary16,
 ``fma(-32768, 2, 32768)`` gives ``-32768``, whereas rounding the product first
 gives :math:`-\infty`. The FMA still rounds the result of *each step*, not
 just the final dot product.
+
+Choosing an accumulation schedule
+---------------------------------
+
+For real arrays, ``dot_size`` selects how many consecutive products to fuse
+with the incoming sum. The default, ``None``, keeps the two rounding steps.
+With a positive width, APyTypes computes the following update in software
+for each group :math:`G`, rounding only once:
+
+.. math::
+
+    s \leftarrow R\left(s + \sum_{i \in G} a_i b_i\right).
+
+Use ``1`` or ``"fma"`` for a chain of FMAs, and ``"full"`` for one rounding
+per output. For example, the same binary16 inputs as above give three
+different results without changing the accumulator format:
+
+.. code-block:: python
+
+    import apytypes as apy
+
+    h = 2**15
+    a = apy.APyFloatArray.from_float([h, h, -h, 1], 5, 10)
+    b = apy.APyFloatArray.from_float([1, 1, 2, 1], 5, 10)
+    for width in (None, apy.DotSize.FMA, apy.DotSize.FULL):
+        with apy.APyFloatAccumulatorContext(5, 10, dot_size=width):
+            print(float(a @ b))  # nan, inf, 1.0, respectively
+
+Each matrix output or convolution overlap starts a new schedule. A short
+last group uses only the remaining pairs. For example, an overlap of five
+pairs with ``dot_size=2`` produces groups of sizes 2, 2 and 1.
+
+Both separate and fused operations support multiple running sums:
+
+* ``accumulators`` sets the maximum number of sums. With
+  ``distribution="interleaved"`` (default), updates cycle through them.
+  With ``"blocked"``, each sum receives a consecutive block of updates.
+  The first blocks get one extra update if the division is uneven.
+* ``reduction="sequential"`` (default) adds active sums from left to right.
+  With ``"tree"``, each level adds adjacent pairs and carries an unpaired
+  sum forward unchanged. Each addition rounds to the accumulator format.
+
+With one active sum, including ``dot_size="full"``, there is no reduction.
+For stochastic rounding, the new schedules process matrix outputs in
+row-major order and convolution outputs in increasing index order.
 
 Matching NumPy's half-precision calculation
 -------------------------------------------

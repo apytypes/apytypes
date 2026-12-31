@@ -1,6 +1,7 @@
 #include "apyfloatarray.h"
 #include "apyarray.h"
 #include "apyfloat.h"
+#include "apyfloat_fused_dot.h"
 #include "apyfloat_util.h"
 #include "apytypes_common.h"
 #include "apytypes_intrinsics.h"
@@ -763,7 +764,8 @@ APyFloatArray::convolve(const APyFloatArray& rhs, const ConvolutionMode conv_mod
     const APyFloatSpec& lhs_spec = swap ? rhs.spec() : spec();
     const APyFloatSpec& rhs_spec = swap ? spec() : rhs.spec();
     const APyFloatSpec& res_spec = result.spec();
-    auto inner_product = FloatingPointInnerProduct(lhs_spec, rhs_spec, res_spec, qntz);
+    auto inner_product
+        = FloatingPointInnerProduct(lhs_spec, rhs_spec, res_spec, qntz, mode);
 
     // `b` limits length of the inner product length
     for (std::size_t i = 0; i < n_left; i++) {
@@ -1775,6 +1777,15 @@ APyFloatArray APyFloatArray::_cast(
     return result;
 }
 
+APyFloatData FloatingPointInnerProduct::fused_update(
+    const APyFloatData* a, const APyFloatData* b, std::size_t n, const APyFloatData& sum
+) const
+{
+    return floating_point_fused_dot(
+        a, lhs, b, rhs, n, sum, result, result, quantization
+    );
+}
+
 // Evaluate the inner between two vectors. This method assumes that the shape of
 // both `*this` and `rhs` are equally long. Anything else is undefined behaviour.
 APyFloat APyFloatArray::checked_inner_product(const APyFloatArray& rhs) const
@@ -1798,7 +1809,7 @@ APyFloat APyFloatArray::checked_inner_product(const APyFloatArray& rhs) const
     APyFloat result(res_exp_bits, res_man_bits, res_bias);
 
     auto inner_product
-        = FloatingPointInnerProduct(spec(), rhs.spec(), result.spec(), qntz);
+        = FloatingPointInnerProduct(spec(), rhs.spec(), result.spec(), qntz, mode);
 
     // dst = A x b
     APyFloatData sum {};
@@ -1843,15 +1854,32 @@ APyFloatArray APyFloatArray::checked_2d_matmul(const APyFloatArray& rhs) const
         res_bias = calc_bias(res_exp_bits, spec(), rhs.spec());
     }
 
-    // Determine if threadpool should be used or not.
-    const bool use_threadpool = is_mac_with_threadpool_justified(M * N * res_cols);
-    const std::size_t n_threads = use_threadpool ? thread_pool.get_thread_count() : 1;
-
     // Resulting tensor
     APyFloatArray res(res_shape, res_exp_bits, res_man_bits, res_bias);
 
     // Specialized inner product functor
-    FloatingPointInnerProduct inner_prod(spec(), rhs.spec(), res.spec(), qntz);
+    FloatingPointInnerProduct inner_prod(spec(), rhs.spec(), res.spec(), qntz, mode);
+    if (inner_prod.requires_row_major_order()) {
+        // Consume the caller's RNG in output order, independent of the worker count.
+        std::vector<APyFloatData> column(res_cols > 1 ? N : 0);
+        for (std::size_t row = 0; row < M; ++row) {
+            for (std::size_t col = 0; col < res_cols; ++col) {
+                const auto b = matmul_rhs_column(
+                    rhs._data.data(), column.data(), col, N, res_cols, rhs._itemsize, 0
+                );
+                inner_prod(
+                    _data.data() + row * N,
+                    b,
+                    res._data.data() + row * res_cols + col,
+                    N
+                );
+            }
+        }
+        return res;
+    }
+
+    const bool use_threadpool = is_mac_with_threadpool_justified(M * N * res_cols);
+    const std::size_t n_threads = use_threadpool ? thread_pool.get_thread_count() : 1;
     FloatingPointInnerProduct* inner_prod_ptr = &inner_prod;
 
     // RHS column cache
