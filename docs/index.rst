@@ -55,6 +55,7 @@ Jupyter Notebooks or Spyder, will provide a nicer output of the numbers.
    cpp_api/index
    examples/index
    playground
+   floating_dot_products
    performance
    comparison
    development
