@@ -14,6 +14,18 @@ from apytypes import (
 
 
 @pytest.mark.float_array
+@pytest.mark.parametrize("cls", [APyFloatArray, APyCFloatArray])
+def test_subnormal_one_with_zero_bias(cls):
+    # At bias zero, 1 is subnormal (exp=0, man=4), not zero.
+    x = cls.from_float([1, 2], 4, 3, bias=0)
+    assert cls.ones((1,), 4, 3, bias=0).is_identical(x[:1])
+    assert x.prod().is_identical(x[1])
+    assert x.nanprod().is_identical(x[1])
+    assert x.cumprod().is_identical(x)
+    assert x.nancumprod().is_identical(x)
+
+
+@pytest.mark.float_array
 @pytest.mark.parametrize("float_array", [APyFloatArray, APyCFloatArray])
 def test_is_identical(float_array: type[APyCFloatArray]):
     a = float_array([1], [2], [3], 4, 5)

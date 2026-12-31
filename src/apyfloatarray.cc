@@ -358,70 +358,35 @@ APyFloatArray APyFloatArray::rsub(const APyFloat& lhs) const
 template <typename T>
 ThirdPartyArray<bool> APyFloatArray::operator==(const T& rhs) const
 {
-    auto is_zero = [](auto begin, auto) { return ::is_zero(*begin); };
-    return make_third_party_ndarray(
-        (*this - rhs).template to_ndarray<bool>(is_zero, "__eq__"), get_array_library()
-    );
+    return floating_point_array_compare<FloatComparison::EQ, 1>(*this, rhs, "__eq__");
 }
 
 template <typename T>
 ThirdPartyArray<bool> APyFloatArray::operator!=(const T& rhs) const
 {
-    auto is_non_zero = [](auto begin, auto) { return !::is_zero(*begin); };
-    return make_third_party_ndarray(
-        (*this - rhs).template to_ndarray<bool>(is_non_zero, "__ne__"),
-        get_array_library()
-    );
+    return floating_point_array_compare<FloatComparison::NE, 1>(*this, rhs, "__ne__");
 }
 
 template <typename T> ThirdPartyArray<bool> APyFloatArray::operator<(const T& rhs) const
 {
-    const APyFloatArray diff = *this - rhs;
-    auto is_negative = [spec = diff.spec()](auto begin, auto) -> bool {
-        return floating_point_less_than(*begin, spec, { 0, 0, 0 }, spec);
-    };
-    return make_third_party_ndarray(
-        diff.template to_ndarray<bool>(is_negative, "__lt__"), get_array_library()
-    );
+    return floating_point_array_compare<FloatComparison::LT, 1>(*this, rhs, "__lt__");
 }
 
 template <typename T>
 ThirdPartyArray<bool> APyFloatArray::operator<=(const T& rhs) const
 {
-    const APyFloatArray diff = *this - rhs;
-    auto is_negative_or_zero = [spec = diff.spec()](auto begin, auto) {
-        return floating_point_less_than(*begin, spec, { 0, 0, 0 }, spec)
-            || is_zero(*begin);
-    };
-    return make_third_party_ndarray(
-        diff.template to_ndarray<bool>(is_negative_or_zero, "__le__"),
-        get_array_library()
-    );
+    return floating_point_array_compare<FloatComparison::LE, 1>(*this, rhs, "__le__");
 }
 
 template <typename T> ThirdPartyArray<bool> APyFloatArray::operator>(const T& rhs) const
 {
-    const APyFloatArray diff = *this - rhs;
-    auto is_strict_positive = [spec = diff.spec()](auto begin, auto) {
-        return !floating_point_less_than(*begin, spec, { 0, 0, 0 }, spec)
-            && !::is_zero(*begin);
-    };
-    return make_third_party_ndarray(
-        (*this - rhs).template to_ndarray<bool>(is_strict_positive, "__gt__"),
-        get_array_library()
-    );
+    return floating_point_array_compare<FloatComparison::GT, 1>(*this, rhs, "__gt__");
 }
 
 template <typename T>
 ThirdPartyArray<bool> APyFloatArray::operator>=(const T& rhs) const
 {
-    const APyFloatArray diff = *this - rhs;
-    auto is_non_negative = [spec = diff.spec()](auto begin, auto) {
-        return !floating_point_less_than(*begin, spec, { 0, 0, 0 }, spec);
-    };
-    return make_third_party_ndarray(
-        diff.template to_ndarray<bool>(is_non_negative, "__ge__"), get_array_library()
-    );
+    return floating_point_array_compare<FloatComparison::GE, 1>(*this, rhs, "__ge__");
 }
 
 using ComparissonArray = ThirdPartyArray<bool>;

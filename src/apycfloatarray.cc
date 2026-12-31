@@ -1112,23 +1112,13 @@ APyCFloatArray APyCFloatArray::rdiv(const APyCFloat& lhs) const
 template <typename T>
 ThirdPartyArray<bool> APyCFloatArray::operator==(const T& rhs) const
 {
-    auto is_zero
-        = [](auto begin, auto) { return ::is_zero(*begin) && ::is_zero(*(begin + 1)); };
-    return make_third_party_ndarray(
-        (*this - rhs).template to_ndarray<bool>(is_zero, "__eq__"), get_array_library()
-    );
+    return floating_point_array_compare<FloatComparison::EQ, 2>(*this, rhs, "__eq__");
 }
 
 template <typename T>
 ThirdPartyArray<bool> APyCFloatArray::operator!=(const T& rhs) const
 {
-    auto is_non_zero = [](auto begin, auto) {
-        return !(::is_zero(*begin) && ::is_zero(*(begin + 1)));
-    };
-    return make_third_party_ndarray(
-        (*this - rhs).template to_ndarray<bool>(is_non_zero, "__ne__"),
-        get_array_library()
-    );
+    return floating_point_array_compare<FloatComparison::NE, 2>(*this, rhs, "__ne__");
 }
 
 using ComparissonArray = ThirdPartyArray<bool>;

@@ -74,11 +74,10 @@ def test_add_sub_mixed_bias_cancellation(
 def test_add_mixed_bias_overflow_jam(man_bits: int):
     lhs = APyFloat(0, 21, 0, 5, man_bits, bias=5)
     rhs = APyFloat(0, 0, 1, 5, man_bits, bias=27)
-    infinity = APyFloat(0, 31, 0, 5, man_bits, bias=16)
+    # JAM saturates to the largest finite value, as for a cast or multiply.
+    largest = APyFloat(0, 30, (1 << man_bits) - 1, 5, man_bits, bias=16)
     with APyFloatQuantizationContext(QuantizationMode.JAM):
-        res = lhs + rhs
-        print(res)
-        assert res.is_identical(infinity)
+        assert (lhs + rhs).is_identical(largest)
 
 
 @pytest.mark.float_add
@@ -116,15 +115,27 @@ def test_add_negative_tentative_exponent(quantization: QuantizationMode, sign: i
     for apyfloat in (APyFloat, APyCFloat):
         for man_bits in (17, 61):
             rhs = apyfloat(0, 0, 0, 5, man_bits, bias=14)
-            lsb = 1 if quantization == QuantizationMode.JAM else 0
-            expected = apyfloat(sign, 0, lsb, 5, man_bits, bias=16)
-            if apyfloat is APyCFloat:
-                expected = apyfloat((sign, 0), (0, 0), (lsb, lsb), 5, man_bits, bias=16)
+            # The destination subnormal step is four times the input step.
+            # Test a tie, a value above half, an exact unit, and another tie.
+            if quantization == QuantizationMode.RND_CONV:
+                rounded = (0, 1, 1, 2)
+            elif quantization in (QuantizationMode.JAM, QuantizationMode.JAM_UNBIASED):
+                rounded = (1, 1, 1, 1)
+            elif quantization == (
+                QuantizationMode.TRN_INF if sign else QuantizationMode.TRN
+            ):
+                rounded = (0, 0, 1, 1)
+            else:
+                rounded = (1, 1, 1, 2)
 
             with APyFloatQuantizationContext(quantization):
-                for mantissa in (2, 3, 4, 6):
+                for mantissa, man in zip((2, 3, 4, 6), rounded, strict=True):
                     lhs = apyfloat(sign, 0, mantissa, 5, man_bits, bias=18)
-                    print(lhs + rhs)
+                    expected = apyfloat(sign, 0, man, 5, man_bits, bias=16)
+                    if apyfloat is APyCFloat and quantization == QuantizationMode.JAM:
+                        expected = apyfloat(
+                            (sign, 0), (0, 0), (man, 1), 5, man_bits, bias=16
+                        )
                     assert (lhs + rhs).is_identical(expected)
                     assert (rhs + lhs).is_identical(expected)
 

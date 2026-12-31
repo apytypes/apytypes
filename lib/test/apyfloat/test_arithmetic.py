@@ -1,5 +1,6 @@
 import math
 import operator
+from fractions import Fraction
 from itertools import permutations as perm
 
 import pytest
@@ -441,6 +442,64 @@ def test_sub_mixed_bias_subnormal_residual(
 
     expected = apyfloat(reverse_operands, 0, 1, 5, 61, bias=15)
     assert (lhs - rhs).is_identical(expected)
+
+
+@pytest.mark.float_add
+@pytest.mark.float_sub
+@pytest.mark.parametrize("op", [operator.add, operator.sub])
+@pytest.mark.parametrize("m", [3, 60, 61])
+def test_rebias_to_exact_subnormal(op, m: int):
+    x = APyFloat(0, 1, 0, 4, m, bias=9)  # 2**-8
+    zero = APyFloat(0, 0, 0, 4, 2, bias=5)
+    expected = APyFloat(0, 0, 1 << (m - 2), 4, m, bias=7)
+    assert op(x, zero).is_identical(expected)
+    xs = APyFloatArray.from_bits([x.to_bits()], 4, m, bias=9)
+    assert op(xs, zero)[0].is_identical(expected)
+
+
+@pytest.mark.float_add
+@pytest.mark.float_sub
+@pytest.mark.parametrize("op", [operator.add, operator.sub])
+@pytest.mark.parametrize("m", [3, 61])
+@pytest.mark.parametrize("sign", [0, 1])
+def test_directed_mixed_bias_overflow(op, m: int, sign: int):
+    x = APyFloat(sign, 6, 0, 3, m, bias=1)  # +/-32
+    zero = APyFloat(0, 0, 0, 3, 2, bias=5)
+    largest = APyFloat(sign, 6, (1 << m) - 1, 3, m, bias=3)
+    toward_zero = QuantizationMode.TO_POS if sign else QuantizationMode.TO_NEG
+    for mode in (QuantizationMode.TO_ZERO, toward_zero):
+        with APyFloatQuantizationContext(mode):
+            assert op(x, zero).is_identical(largest)
+
+
+@pytest.mark.float_add
+@pytest.mark.parametrize("m", [3, 60, 61])
+def test_normalize_before_rebias_overflow(m: int):
+    # A subnormal 1/4 at bias 0 becomes a normal value at bias 7. Its
+    # unnormalized exponent would already be beyond the destination range.
+    x = APyFloat(0, 0, 1 << (m - 3), 3, m, bias=0)
+    zero = APyFloat(0, 0, 0, 3, m, bias=14)
+    assert (x + zero).is_identical(APyFloat(0, 5, 0, 3, m, bias=7))
+
+
+@pytest.mark.float_add
+@pytest.mark.float_sub
+@pytest.mark.parametrize("m", [6, 61])
+def test_add_nonzero_rebiased_subnormals(m: int):
+    # Both terms are exactly representable after aligning to the result bias.
+    x = APyFloat(0, 1, 0, 4, 3, bias=9)  # 2**-8
+    y = APyFloat(0, 0, 1 << (m - 6), 4, m, bias=5)  # 2**-10
+    assert (x + y).is_identical(APyFloat(0, 0, 5 << (m - 4), 4, m, bias=7))
+    assert (y - x).is_identical(APyFloat(1, 0, 3 << (m - 4), 4, m, bias=7))
+
+
+@pytest.mark.float_add
+def test_bias_intermediate_overflow():
+    x = APyFloat.from_bits(0, 2, 2, bias=15)
+    y = APyFloat.from_bits(0, 30, 2, bias=(1 << 29) - 1)
+    assert (x + y).bias == ((16 << 28) + (1 << 29)) // 2 - 1
+    with pytest.raises(OverflowError, match="exponent bias overflow"):
+        _ = APyFloat.from_bits(0, 2, 2, bias=31) + y
 
 
 @pytest.mark.float_add
@@ -943,6 +1002,16 @@ def test_long_mul_with_one(apyfloat: type[APyCFloat]):
 
 
 @pytest.mark.float_mul
+def test_mul_subnormal_sticky_bit():
+    x = APyFloat(0, 1, (1 << 31) + 1, 8, 40)
+    y = APyFloat(0, 95, 0, 8, 5)
+    # Exact product in subnormal units: 256 + 1/2 + 2**-32.
+    assert (x * y).to_bits() == 257
+    xs = APyFloatArray.from_bits([x.to_bits()], 8, 40)
+    assert (xs * y).to_bits() == [257]
+
+
+@pytest.mark.float_mul
 @pytest.mark.parametrize("apyfloat", [APyFloat, APyCFloat])
 def test_mul_mixed_bias(apyfloat: type[APyCFloat]):
     # Test that the implementation doesn't do "x.cast() * y.cast()"
@@ -1310,12 +1379,23 @@ def test_div_wide_numerator_shift(numerator_bits: int):
 
 
 @pytest.mark.float_div
+def test_div_mixed_width_sticky_bit():
+    x = APyFloat.from_float(1, 4, 2)
+    y = APyFloat.from_float(101 / 64, 4, 61)
+    # 64/101 has unbiased exponent -1.
+    expected = round(Fraction(64, 101) * (1 << 62)) - (1 << 61)
+    assert (x / y).is_identical(APyFloat(0, 6, expected, 4, 61))
+    ys = APyFloatArray.from_bits([y.to_bits()] * 2, 4, 61)
+    assert (x / ys).to_bits() == [(6 << 61) + expected] * 2
+
+
+@pytest.mark.float_div
 def test_div_wide_denominator_rounding():
-    # 1 / (1 + 2**-61) has a tail beyond the intermediate quotient's precision.
+    # In result units this is 2**62 - 2 + 2/(2**61 + 1). The tail rounds up.
     x = APyFloat(0, 7, 0, 4, 2)
     y = APyFloat(0, 7, 1, 4, 61)
     with APyFloatQuantizationContext(QuantizationMode.TO_POS):
-        assert (x / y).is_identical(APyFloat(0, 6, (1 << 61) - 2, 4, 61))
+        assert (x / y).is_identical(APyFloat(0, 6, (1 << 61) - 1, 4, 61))
 
 
 @pytest.mark.float_div

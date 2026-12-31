@@ -14,6 +14,7 @@
 #include "apytypes_mp.h"
 #include "apytypes_scratch_vector.h"
 #include "apytypes_util.h"
+#include "broadcast.h"
 #include "ieee754.h"
 #include "python_util.h"
 
@@ -288,9 +289,13 @@ normalize(const APyFloatData& src, const APyFloatSpec& spec)
 [[maybe_unused]] static APY_INLINE exp_t
 calc_bias(int new_exp_bits, int exp_bits1, exp_t bias1, int exp_bits2, exp_t bias2)
 {
-    const auto s1 = (bias1 + 1) << (new_exp_bits - exp_bits1);
-    const auto s2 = (bias2 + 1) << (new_exp_bits - exp_bits2);
-    return ((s1 + s2) >> 1) - 1;
+    const auto s1 = (std::uint64_t(bias1) + 1) << (new_exp_bits - exp_bits1);
+    const auto s2 = (std::uint64_t(bias2) + 1) << (new_exp_bits - exp_bits2);
+    const auto bias = ((s1 + s2) >> 1) - 1;
+    if (bias > std::numeric_limits<exp_t>::max()) {
+        throw std::overflow_error("calc_bias(): exponent bias overflow");
+    }
+    return exp_t(bias);
 }
 
 //! Calculate new bias. Assumes new_exp_bits is larger than exp_bits1 and exp_bits2.
@@ -346,6 +351,22 @@ floating_point_logic_xor(APyFloatData lhs, APyFloatData rhs)
     default:
         return true;
     }
+}
+
+static APY_INLINE APyFloatData
+float_overflow(bool sign, exp_t max_exp, man_t one, QuantizationMode mode)
+{
+    return do_infinity(mode, sign) ? APyFloatData { sign, max_exp, 0 }
+                                   : APyFloatData { sign, max_exp - 1, one - 1 };
+}
+
+// Preserve a nonzero discarded tail even for shifts wider than the word.
+static APY_INLINE man_t shift_right_sticky(man_t value, std::int64_t shift)
+{
+    if (shift >= std::int64_t(_MAN_T_SIZE_BITS)) {
+        return value != 0;
+    }
+    return (value >> shift) | ((value & ((man_t(1) << shift) - 1)) != 0);
 }
 
 //! Specialized floating-point mantissa quantization functions.
@@ -1298,6 +1319,113 @@ template <typename QNTZ_FUNC_SIGNATURE>
     }
 }
 
+// Rebiasing to any common storage format can lose subnormals or overflow.
+// Instead compare the leading bit positions and left-aligned significands.
+static APY_INLINE bool floating_point_equal(
+    const APyFloatData& x,
+    const APyFloatSpec& a,
+    const APyFloatData& y,
+    const APyFloatSpec& b
+)
+{
+    if (is_zero(x) || is_zero(y)) {
+        return is_zero(x) && is_zero(y);
+    }
+    if (x.sign != y.sign || is_nan(x, a) || is_nan(y, b)) {
+        return false;
+    }
+    if (a == b) {
+        return x.exp == y.exp && x.man == y.man;
+    }
+    if (is_inf(x, a) || is_inf(y, b)) {
+        return is_inf(x, a) && is_inf(y, b);
+    }
+    const auto [ex, bx] = pure_exp(x, a);
+    const auto [ey, by] = pure_exp(y, b);
+    return ex == ey
+        && (true_man(x, a) << (_MAN_T_SIZE_BITS - bx))
+        == (true_man(y, b) << (_MAN_T_SIZE_BITS - by));
+}
+
+enum class FloatComparison { EQ, NE, LT, LE, GT, GE };
+
+// Compare directly into the boolean output. Subtracting first could round a
+// nonzero difference to zero and makes comparisons depend on the rounding mode.
+template <FloatComparison Op, std::size_t Components, class Array, class RHS>
+static ThirdPartyArray<bool>
+floating_point_array_compare(const Array& lhs, const RHS& rhs, std::string_view name)
+{
+    namespace nb = nanobind;
+    const auto a = lhs.spec();
+    const auto b = rhs.spec();
+    auto compare = [&](const APyFloatData* x, const APyFloatData* y) {
+        if constexpr (Op == FloatComparison::EQ || Op == FloatComparison::NE) {
+            for (std::size_t c = 0; c < Components; ++c) {
+                if (!floating_point_equal(x[c], a, y[c], b)) {
+                    return Op == FloatComparison::NE;
+                }
+            }
+            return Op == FloatComparison::EQ;
+        } else {
+            static_assert(Components == 1);
+            if constexpr (Op == FloatComparison::LE || Op == FloatComparison::GE) {
+                if (floating_point_equal(*x, a, *y, b)) {
+                    return true;
+                }
+            }
+            if constexpr (Op == FloatComparison::LT || Op == FloatComparison::LE) {
+                return floating_point_less_than(*x, a, *y, b);
+            } else {
+                return floating_point_less_than(*y, b, *x, a);
+            }
+        }
+    };
+
+    if constexpr (!std::is_same_v<Array, RHS>) {
+        APyFloatData scalar[Components];
+        if constexpr (Components == 1) {
+            scalar[0] = rhs.get_data();
+        } else {
+            scalar[0] = rhs.real();
+            scalar[1] = rhs.imag();
+        }
+        auto convert = [&](auto it, auto) { return compare(&*it, scalar); };
+        return make_third_party_ndarray(
+            lhs.template to_ndarray<bool>(convert, name), get_array_library()
+        );
+    } else {
+        if (lhs._shape == rhs._shape) {
+            // No broadcast strides needed, including for empty arrays.
+            auto convert = [&](auto it, auto) {
+                return compare(&*it, rhs.data() + (it - lhs._data.cbegin()));
+            };
+            return make_third_party_ndarray(
+                lhs.template to_ndarray<bool>(convert, name), get_array_library()
+            );
+        }
+        const auto shape = lhs.binary_broadcast_shape(rhs, name);
+        const auto size = fold_shape(shape);
+        auto* data = new bool[size];
+        nb::capsule owner(data, [](void* p) noexcept {
+            delete[] static_cast<bool*>(p);
+        });
+        const BroadcastStrides xs(lhs._shape, shape.size());
+        const BroadcastStrides ys(rhs._shape, shape.size());
+        const auto cols = shape.back();
+        for (std::size_t row = 0; row < size / cols; ++row) {
+            const auto* x = lhs.data() + xs.row_offset(row, shape) * Components;
+            const auto* y = rhs.data() + ys.row_offset(row, shape) * Components;
+            for (std::size_t i = 0; i < cols; ++i) {
+                data[row * cols + i] = compare(
+                    x + i * xs.inner() * Components, y + i * ys.inner() * Components
+                );
+            }
+        }
+        nb::ndarray<bool> result(data, shape.size(), shape.data(), owner);
+        return make_third_party_ndarray(result, get_array_library());
+    }
+}
+
 //! Iterator-based less-than function, comparing `abs(src1) < abs(src2)`
 [[maybe_unused]] static APY_INLINE bool floating_point_less_than_abs(
     const APyFloatData& src1,
@@ -1547,12 +1675,8 @@ template <
     std::int64_t exp_delta = x_true_exp - true_exp(y_wide, y_spec);
     man_t mx = (x_wide.exp == 0 ? 0 : FINAL_RES_LO) | x_wide.man;
     normalize_addend(mx, new_exp, exp_delta, dst_spec.man_bits);
-    if (new_exp < 0) {
-        man_t res_man = (qntz == QuantizationMode::JAM) ? 1 : 0;
-        z = { x_sign, 0, res_man };
-        return;
-    } else if (new_exp > RES_MAX_EXP) {
-        z = { x_sign, RES_MAX_EXP, 0 };
+    if (new_exp > RES_MAX_EXP) {
+        z = float_overflow(x_sign, RES_MAX_EXP, FINAL_RES_LO, qntz);
         return;
     }
 
@@ -1577,6 +1701,12 @@ template <
 
     // Perform addition / subtraction
     man_t new_man = same_sign ? mx + my_aligned : mx - my_aligned;
+
+    // Round at the destination subnormal scale only after summing the operands.
+    if (new_exp < 0) {
+        new_man = shift_right_sticky(new_man, -new_exp);
+        new_exp = 0;
+    }
 
     // Check for carry and cancellation
     if (new_man & CARRY_RES_LO) {
@@ -1621,8 +1751,6 @@ static APY_INLINE APyFloatData add_wide_significands(
 )
 {
     const man_t one = man_t(1) << bits;
-    normalize_addend(mx, exp, delta, bits);
-
     mx <<= 2;
     my <<= 2;
     bool sticky = false;
@@ -1641,13 +1769,14 @@ static APY_INLINE APyFloatData add_wide_significands(
     // remaining positive tail is then represented by the same sticky flag.
     man_t sum = same_sign ? mx + my : mx - my - sticky;
     const bool carry = (same_sign && sum < mx) || ((sum >> 2) >= 2 * one);
-    if (carry || exp == 0) {
+    if (carry) {
         sticky |= (sum & 1) != 0;
-        sum >>= 1;
-        if (carry) {
-            sum |= one << 2;
-            ++exp;
-        }
+        sum = (sum >> 1) | (one << 2);
+        ++exp;
+    }
+    if (exp <= 0) {
+        sum = shift_right_sticky(sum, 1 - exp);
+        exp = 0;
     } else if (sum < (one << 2)) {
         const unsigned shift = bits + 3 - bit_width(sum);
         sum <<= std::min<std::int64_t>(shift, exp - 1);
@@ -1739,20 +1868,18 @@ template <
 
     const std::int64_t x_true_exp = true_exp(x_wide, x_spec.bias);
     const std::int64_t y_true_exp = true_exp(y_wide, y_spec.bias);
-    const std::int64_t exp_delta = is_zero(y) ? 0 : x_true_exp - y_true_exp;
+    std::int64_t exp_delta = is_zero(y) ? 0 : x_true_exp - y_true_exp;
 
     std::int64_t new_exp = x_true_exp + dst_spec.bias;
-    if (new_exp < 0) {
-        man_t res_man = (qntz == QuantizationMode::JAM) ? 1 : 0;
-        z = { x_sign, 0, res_man };
-        return;
-    } else if (new_exp > RES_MAX_EXP) {
-        z = { x_sign, RES_MAX_EXP, 0 };
-        return;
-    }
-
     man_t mx = true_man(x_wide, dst_spec);
     man_t my = true_man(y_wide, dst_spec);
+    // A subnormal's unnormalized exponent can exceed the destination maximum
+    // even when its leading bit is well within range.
+    normalize_addend(mx, new_exp, exp_delta, dst_spec.man_bits);
+    if (new_exp > RES_MAX_EXP) {
+        z = float_overflow(x_sign, RES_MAX_EXP, man_t(1) << dst_spec.man_bits, qntz);
+        return;
+    }
 
     if (round) {
         z = add_wide_significands(
@@ -1776,10 +1903,11 @@ template <
     // Perform addition/subtraction
     auto apy_res = same_sign ? apy_mx + apy_my : apy_mx - apy_my;
 
-    if (apy_res.positive_greater_than_equal_pow2(1)) {
+    if (new_exp <= 0) {
+        apy_res >>= unsigned(1 - new_exp);
+        new_exp = 0;
+    } else if (apy_res.positive_greater_than_equal_pow2(1)) {
         new_exp++;
-        apy_res >>= 1;
-    } else if (new_exp == 0) {
         apy_res >>= 1;
     } else {
         // Check for cancellation by counting the number of left shifts needed
@@ -1927,9 +2055,22 @@ template <
             z = { res_sign, 0, quantize_close_to_zero(res_sign, qntz) };
             return; // early exit
         }
-        new_man = (new_man >> (-tmp_exp + 1))
-            | ((new_man & ((1 << (-tmp_exp + 1)) - 1)) != 0);
+        // A wide accumulator can retain bits below the product's binary
+        // point. Combine both shifts so sticky never becomes a retained bit.
+        if (MAN_DELTA < 2) {
+            const int discard = MAN_DELTA + int(1 - tmp_exp);
+            exp_t exp = 0;
+            const man_t sticky = discard > 0 ? (man_t(1) << (discard - 1)) - 1 : 0;
+            qntz_func(new_man, exp, RES_MAX_EXP, discard, res_sign, TWO_RES, sticky);
+            z = { res_sign, exp, new_man };
+            return;
+        }
+        new_man = shift_right_sticky(new_man, 1 - tmp_exp);
         tmp_exp = 0;
+    } else if (tmp_exp >= RES_MAX_EXP && MAN_DELTA <= 0) {
+        // Exact widening skips the rounding function's overflow check.
+        z = float_overflow(res_sign, RES_MAX_EXP, TWO_RES, qntz);
+        return;
     }
 
     exp_t res_exp = exp_t(tmp_exp);
@@ -2162,13 +2303,6 @@ struct FixedMantissaDivision {
     }
 };
 
-#if COMPILER_LIMB_SIZE == 64                                                           \
-    && (defined(__SIZEOF_INT128__) || defined(APYTYPES_HAS_MSVC_UDIV128))
-static constexpr bool has_wide_mantissa_division = true;
-#else
-static constexpr bool has_wide_mantissa_division = false;
-#endif
-
 // Deterministic rounding only needs a guard bit and a sticky bit. Stochastic
 // rounding uses more of the fractional quotient and stays on the fixed-point path.
 template <bool Wide, bool SameFormatTiesEven = false> struct WordMantissaDivision {
@@ -2176,7 +2310,6 @@ template <bool Wide, bool SameFormatTiesEven = false> struct WordMantissaDivisio
 
     int numerator_shift;
     decltype(get_qntz_func(QuantizationMode::RND_CONV)) round;
-    int bits_below_guard = 0; // Precision of the fixed-point quotient (wide path only).
 
     static man_t mantissa(man_t m, int) { return m; }
 
@@ -2198,7 +2331,18 @@ template <bool Wide, bool SameFormatTiesEven = false> struct WordMantissaDivisio
             const man_t quotient = _udiv128(hi, lo, my, &remainder);
             return { quotient, remainder };
 #else
-            static_assert(!Wide, "Wide mantissa division is unavailable");
+            // Portable wide division. The normalized divisor has at most 62
+            // bits, so a doubled remainder always fits in one word.
+            man_t quotient = mx / my;
+            man_t remainder = mx % my;
+            for (int i = 0; i < shift; ++i) {
+                remainder <<= 1;
+                quotient = (quotient << 1) | (remainder >= my);
+                if (remainder >= my) {
+                    remainder -= my;
+                }
+            }
+            return { quotient, remainder };
 #endif
         }
     }
@@ -2270,16 +2414,9 @@ template <bool Wide, bool SameFormatTiesEven = false> struct WordMantissaDivisio
 
         const man_t twice_remainder = remainder << 1;
         const bool guard = twice_remainder >= my;
-        bool sticky = remainder != 0 && twice_remainder != my;
-        if constexpr (Wide) {
-            // Match the fixed-point path's truncation before final rounding. A
-            // nonzero residual r below the guard survives if r * 2^bits >= my.
-            const man_t residual = twice_remainder - (guard ? my : 0);
-            const int bits = std::min(
-                bits_below_guard - int(normalize), int(_MAN_T_SIZE_BITS - 1)
-            );
-            sticky = residual > ((my - 1) >> bits);
-        }
+        // Use the exact remainder, even when the numerator is much shorter
+        // than the divisor. Truncating the tail can manufacture a tie.
+        const bool sticky = remainder != 0 && twice_remainder != my;
         man_t man = (quotient << 2) | (man_t(guard) << 1) | sticky;
         if (exp <= 0) {
             const auto shift = std::min<std::int64_t>(1 - exp, _MAN_T_SIZE_BITS - 1);
@@ -3727,30 +3864,22 @@ public:
             );
             // Select once per array. The existing loops still handle special
             // operands and hoist normalization of a broadcast scalar.
-            auto divide_words = [&](auto wide, int bits_below_guard = 0) {
+            auto divide_words = [&](auto wide) {
                 constexpr bool Wide = decltype(wide)::value;
                 if (nitems > 1 && qntz == QuantizationMode::RND_CONV
                     && src1_spec == dst_spec && src2_spec == dst_spec) {
-                    using SameFormat = WordMantissaDivision<Wide, true>;
-                    divide_array(SameFormat { shift, round, bits_below_guard });
+                    divide_array(WordMantissaDivision<Wide, true> { shift, round });
                 } else {
-                    divide_array(
-                        WordMantissaDivision<Wide> { shift, round, bits_below_guard }
-                    );
+                    divide_array(WordMantissaDivision<Wide> { shift, round });
                 }
             };
+            static_assert(2 + 2 * _MAN_LIMIT_BITS <= 128);
             if (unsigned(dst_spec.man_bits + src2_spec.man_bits) < _MAN_T_SIZE_BITS) {
                 divide_words(std::false_type {});
-                return;
+            } else {
+                divide_words(std::true_type {});
             }
-            if constexpr (has_wide_mantissa_division) {
-                static_assert(2 + 2 * _MAN_LIMIT_BITS <= 128);
-                const int bits_below_guard
-                    = FixedMantissaDivision::width(src1_spec.man_bits)
-                    - dst_spec.man_bits - 1;
-                divide_words(std::true_type {}, bits_below_guard);
-                return;
-            }
+            return;
         }
         divide_array(FixedMantissaDivision {});
     }
