@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `OverflowMode.ERROR` raises `OverflowError` on overflow in real and complex
+  fixed-point casts and accumulators.
 - Specializations for complex-real fixed-point multiplication and division.
 - Complex-real fixed-point matrix multiplication.
 - Operator overloading for real APy* and Python complex.

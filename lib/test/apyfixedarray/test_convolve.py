@@ -194,6 +194,15 @@ def test_convolve_accumulator_overflow(fx_array, overflow, expected):
     assert result.is_identical(fx_array(expected, bits=3, frac_bits=0))
 
 
+@pytest.mark.parametrize("fx_array", [APyFixedArray, APyCFixedArray])
+def test_convolve_error_accumulator(fx_array):
+    a = fx_array([2, 2, 2], bits=3, frac_bits=0)
+    b = fx_array([1, 1, 1], bits=3, frac_bits=0)
+    with APyFixedAccumulatorContext(bits=3, frac_bits=0, overflow=OverflowMode.ERROR):
+        with pytest.raises(OverflowError):
+            convolve(a, b)
+
+
 def test_convolve_wrapped_complex_accumulator():
     a = APyCFixedArray([(2, -2), (2, -3)], bits=3, frac_bits=0)
     b = APyCFixedArray([(1, 0), (1, 0)], bits=2, frac_bits=0)

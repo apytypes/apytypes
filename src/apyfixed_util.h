@@ -23,6 +23,7 @@
 #include <functional> // std::bind, std::function, std::placeholders
 #include <iterator>   // std::begin
 #include <optional>   // std::optional
+#include <stdexcept>  // std::overflow_error
 #include <type_traits>
 
 /* ********************************************************************************** *
@@ -238,6 +239,21 @@ static APY_INLINE void with_fixed_overflow(int bits, OverflowMode mode, Apply ap
             begin[ms] = (begin[ms] & mask) | (fixed_sign_extension(end) & ~mask);
         });
     }
+    // Complement negative values so both signs use the same bound. All
+    // limbs above the destination must be copies of the original sign.
+    const auto exceeds_range = [=](auto begin, auto end, std::size_t top) {
+        const auto sign = fixed_sign_extension(end);
+        const auto matches_sign = [=](apy_limb_t v) { return v == sign; };
+        return (begin[top] ^ sign) > mask
+            || !std::all_of(begin + top + 1, end, matches_sign);
+    };
+    if (mode == OverflowMode::ERROR) {
+        return apply([=](auto begin, auto end) {
+            if (exceeds_range(begin, end, ms)) {
+                throw std::overflow_error("Fixed-point overflow during cast");
+            }
+        });
+    }
     if (mode != OverflowMode::SAT) {
         throw NotImplementedException("Unknown fixed-point overflow mode");
     }
@@ -248,13 +264,9 @@ static APY_INLINE void with_fixed_overflow(int bits, OverflowMode mode, Apply ap
             *begin = std::clamp(apy_limb_signed_t(*begin), ~limit, limit);
         });
     } else {
-        // Complement negative values so both signs use the same bound. All
-        // limbs above the destination must be copies of the original sign.
         const auto saturate = [=](auto begin, auto end, std::size_t top) {
-            const auto sign = fixed_sign_extension(end);
-            const auto matches_sign = [=](apy_limb_t v) { return v == sign; };
-            if ((begin[top] ^ sign) > mask
-                || !std::all_of(begin + top + 1, end, matches_sign)) {
+            if (exceeds_range(begin, end, top)) {
+                const auto sign = fixed_sign_extension(end);
                 std::fill_n(begin, top, ~sign);
                 begin[top] = mask ^ sign;
             }
@@ -830,6 +842,9 @@ static APY_INLINE void accumulate_fixed_product(
     // width. This also works when there is no spare bit in the top limb.
     const auto sign_bit = apy_limb_t(1) << ((mode.bits - 1) % APY_LIMB_SIZE_BITS);
     if ((previous ^ acc[top]) & (term[top] ^ acc[top]) & sign_bit) {
+        if (mode.overflow == OverflowMode::ERROR) {
+            throw std::overflow_error("Fixed-point overflow during accumulation");
+        }
         const auto sign = fixed_sign_extension(term + limbs);
         const auto mask = sign_bit - 1;
         if (mode.overflow == OverflowMode::NUMERIC_STD) {
@@ -840,6 +855,26 @@ static APY_INLINE void accumulate_fixed_product(
             acc[top] = mask ^ sign;
         }
     }
+}
+
+template <typename Task>
+static inline void run_fixed_matmul_tasks(
+    std::size_t columns,
+    const std::optional<APyFixedAccumulatorOption>& mode,
+    Task& task
+)
+{
+#ifndef __EMSCRIPTEN__
+    if (mode && mode->overflow == OverflowMode::ERROR) {
+        // Detached tasks discard exceptions. Wait for all users of the column
+        // caches before rethrowing a worker's exception on the calling thread.
+        auto tasks = thread_pool.submit_loop(0, columns, task);
+        tasks.wait();
+        return tasks.get();
+    }
+#endif
+    thread_pool.detach_loop(0, columns, task);
+    thread_pool.wait();
 }
 
 struct FixedPointInnerProduct {

@@ -5,9 +5,56 @@ from apytypes import (
     APyCFixedArray,
     APyFixed,
     APyFixedArray,
+    APyFixedCastContext,
     OverflowMode,
     QuantizationMode,
+    get_fixed_overflow_mode,
 )
+
+
+@pytest.mark.parametrize("bits", [1, 3, 31, 32, 33, 63, 64, 65, 127, 128, 129])
+@pytest.mark.parametrize("extra", [1, 130])
+def test_error_cast_boundaries(bits, extra):
+    limit = 1 << (bits - 1)
+    target = {"bits": bits, "frac_bits": 0, "overflow": OverflowMode.ERROR}
+    valid = APyFixedArray([-limit, limit - 1], bits=bits + extra, frac_bits=0)
+    assert valid.cast(**target).is_identical(
+        APyFixedArray([-limit, limit - 1], bits=bits, frac_bits=0)
+    )
+    for value in (-limit - 1, limit):
+        x = APyFixed(value, bits=bits + extra, frac_bits=0)
+        z = APyCFixed((0, value), bits=bits + extra, frac_bits=0)
+        a = APyFixedArray([0, value], bits=bits + extra, frac_bits=0)
+        c = APyCFixedArray([(0, 0), (0, value)], bits=bits + extra, frac_bits=0)
+        for obj in (x, z, a, c):
+            with pytest.raises(OverflowError):
+                obj.cast(**target)
+
+
+def test_error_cast_context_after_quantization():
+    x = APyFixed.from_float(3.75, bits=5, frac_bits=2)
+    previous = get_fixed_overflow_mode()
+    with APyFixedCastContext(overflow=OverflowMode.ERROR):
+        assert get_fixed_overflow_mode() is OverflowMode.ERROR
+        assert x.cast(bits=3, frac_bits=0, quantization=QuantizationMode.TRN) == 3
+        with APyFixedCastContext(quantization=QuantizationMode.RND_CONV):
+            assert x.cast(bits=3, frac_bits=0, overflow=OverflowMode.WRAP) == -4
+            with pytest.raises(OverflowError):
+                x.cast(bits=3, frac_bits=0)
+    assert get_fixed_overflow_mode() is previous
+
+
+@pytest.mark.parametrize("bits", [8, 32, 64, 65, 128, 129])
+def test_error_cast_rescaling(bits):
+    a = APyFixedArray([0, 1], bits=bits, frac_bits=0)
+    with APyFixedCastContext(overflow=OverflowMode.ERROR):
+        assert a[0].cast(bits=bits, frac_bits=256) == 0
+        with pytest.raises(OverflowError):
+            a.cast(bits=bits, frac_bits=256)
+        # Rounding up carries into the destination sign bit.
+        x = APyFixed((1 << bits) - 1, bits=bits + 1, frac_bits=1)
+        with pytest.raises(OverflowError):
+            x.cast(bits=bits, frac_bits=0, quantization=QuantizationMode.RND)
 
 
 @pytest.mark.parametrize("bits", [32, 64, 128])
