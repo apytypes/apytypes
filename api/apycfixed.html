@@ -328,6 +328,11 @@ determine the location of the binary fix-point and the total word length. Both t
 and imaginary part share bit specifiers, and the total number of bits in an
 <a class="reference internal" href="#apytypes.APyCFixed" title="apytypes.APyCFixed"><code class="xref py py-class docutils literal notranslate"><span class="pre">APyCFixed</span></code></a> is <code class="code docutils literal notranslate"><span class="pre">2</span> <span class="pre">*</span> <span class="pre">bits</span></code>. Only two of three bit specifiers need to be set
 to uniquely determine the complete fixed-point format.</p>
+<div class="versionadded">
+<p><span class="versionmodified added">Added in version 0.6: </span>Specialized multiplication and division with real fixed-point operands.
+Multiplication by a real operand needs no extra integer bit, unlike
+multiplication by a complex operand.</p>
+</div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>For complex-valued fixed-point arrays, see <a class="reference internal" href="apycfixedarray.html#apytypes.APyCFixedArray" title="apytypes.APyCFixedArray"><code class="xref py py-class docutils literal notranslate"><span class="pre">APyCFixedArray</span></code></a>. For real-valued

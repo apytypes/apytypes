@@ -335,6 +335,14 @@ bitwise NOT for <code class="docutils literal notranslate"><span class="pre">APy
 a common format before combining their bits.</p></li>
 <li><p>Convenience cast functions to <code class="docutils literal notranslate"><span class="pre">APyCFloat</span></code> and <code class="docutils literal notranslate"><span class="pre">APyCFloatArray</span></code>.</p></li>
 <li><p>Parameter for <code class="docutils literal notranslate"><span class="pre">seed</span></code> in <code class="docutils literal notranslate"><span class="pre">APyFloatAccumulatorContext</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">dot_size</span></code> in <code class="docutils literal notranslate"><span class="pre">APyFloatAccumulatorContext</span></code> enables software fused multiply-adds
+(FMA), fused groups of products, and fully fused dot products for real and
+complex matrix multiplication and convolution. Products and sums still
+round separately by default.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">accumulators</span></code>, <code class="docutils literal notranslate"><span class="pre">distribution</span></code>, and <code class="docutils literal notranslate"><span class="pre">reduction</span></code> in <code class="docutils literal notranslate"><span class="pre">APyFloatAccumulatorContext</span></code>
+control how updates are split among partial sums and combined. Both separate
+and fused operations support interleaved or blocked distribution and
+sequential or tree reduction.</p></li>
 <li><p>Utility function <code class="docutils literal notranslate"><span class="pre">from_bits</span></code>.</p></li>
 <li><p>Iterators for complex arrays.</p></li>
 <li><p>Extract bits for <code class="docutils literal notranslate"><span class="pre">APyFixed</span></code> and <code class="docutils literal notranslate"><span class="pre">APyFloat</span></code> using “HDL-style”, inclusive,

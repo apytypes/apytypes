@@ -385,6 +385,10 @@ Nesting the contexts is also possible.</p>
 <p>Inner products and matrix multiplications will by default perform the summation in the
 resulting format of the operands, but with <a class="reference internal" href="#apytypes.APyFloatAccumulatorContext" title="apytypes.APyFloatAccumulatorContext"><code class="xref py py-class docutils literal notranslate"><span class="pre">APyFloatAccumulatorContext</span></code></a> a custom
 accumulator can be simulated as seen in the example below.</p>
+<div class="versionadded">
+<p><span class="versionmodified added">Added in version 0.6: </span>The optional <code class="docutils literal notranslate"><span class="pre">seed</span></code> parameter sets the random seed for stochastic rounding
+within the context.</p>
+</div>
 <p>For real and complex floating-point arrays the keyword-only settings below
 control each dot product or convolution overlap independently. They are
 read-only properties.</p>
@@ -404,16 +408,19 @@ split them into balanced contiguous blocks, respectively.</p></li>
 <code class="docutils literal notranslate"><span class="pre">AccumulatorReduction</span></code> member. Combine sums from left to right or in
 adjacent pairs at each level, respectively.</p></li>
 </ul>
+<div class="versionadded">
+<p><span class="versionmodified added">Added in version 0.6: </span>The <code class="docutils literal notranslate"><span class="pre">dot_size</span></code>, <code class="docutils literal notranslate"><span class="pre">accumulators</span></code>, <code class="docutils literal notranslate"><span class="pre">distribution</span></code>, and <code class="docutils literal notranslate"><span class="pre">reduction</span></code> settings.</p>
+</div>
 <dl class="field-list simple">
 <dt class="field-odd">Attributes<span class="colon">:</span></dt>
 <dd class="field-odd"><dl class="simple">
-<dt><code class="xref py py-obj docutils literal notranslate"><span class="pre">accumulators</span></code></dt><dd><p>(self) -&gt; int</p>
+<dt><code class="xref py py-obj docutils literal notranslate"><span class="pre">accumulators</span></code></dt><dd><p>Number of independent partial sums.</p>
 </dd>
-<dt><code class="xref py py-obj docutils literal notranslate"><span class="pre">distribution</span></code></dt><dd><p>(self) -&gt; AccumulatorDistribution</p>
+<dt><code class="xref py py-obj docutils literal notranslate"><span class="pre">distribution</span></code></dt><dd><p>How updates are assigned to partial sums.</p>
 </dd>
-<dt><code class="xref py py-obj docutils literal notranslate"><span class="pre">dot_size</span></code></dt><dd><p>dot_size(self) -&gt; int | typing.Literal[‘full’] | None</p>
+<dt><code class="xref py py-obj docutils literal notranslate"><span class="pre">dot_size</span></code></dt><dd><p>Number of fused products per update, <code class="docutils literal notranslate"><span class="pre">'full'</span></code>, or <code class="docutils literal notranslate"><span class="pre">None</span></code> for separate operations.</p>
 </dd>
-<dt><code class="xref py py-obj docutils literal notranslate"><span class="pre">reduction</span></code></dt><dd><p>(self) -&gt; AccumulatorReduction</p>
+<dt><code class="xref py py-obj docutils literal notranslate"><span class="pre">reduction</span></code></dt><dd><p>Order in which partial sums are combined.</p>
 </dd>
 </dl>
 </dd>
