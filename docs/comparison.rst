@@ -121,95 +121,104 @@ Comparison matrix
 
     * - Library
       - APyTypes
+      - `arpfloat <https://github.com/nadavrot/arpfloat>`_
       - `bigfloat <https://github.com/mdickinson/bigfloat>`_ [#bigfloatfootnote]_
+      - `gfloat <https://github.com/graphcore-research/gfloat>`_
       - `gmpy2 <https://github.com/aleaxit/gmpy>`_ [#gmpy2footnote]_
       - `mpmath <https://github.com/mpmath/mpmath>`_
       - `PyChop <https://github.com/inEXASCALE/pychop>`_
       - `PyMPF <https://github.com/florianschanda/PyMPF>`_
-      - `gfloat <https://github.com/graphcore-research/gfloat>`_
       - `VeriFloat <https://github.com/yeoshuyi/VeriFloat>`_
     * - Custom fixed-point formats
       - Yes
       - No
       - No
       - No
-      - Yes [#pychopfootnotefp]_
       - No
+      - No
+      - Yes [#pychopfootnotefp]_
       - No
       - Yes
     * - Custom floating-point formats
       - Yes
       - Yes
       - Yes
+      - Yes [#gfloatfootnote]_
+      - Yes
       - Yes
       - Yes [#pychopfootnotefp]_
       - Yes
-      - Yes [#gfloatfootnote]_
       - Yes
     * - Binary representation of number [#binaryfootnote]_
       - Yes
-      - No
-      - No
-      - No
+      - Yes [#arpfloatfootnote]_
       - No
       - Yes
+      - No
+      - No
+      - No
       - Yes
       - Yes
     * - Maximum wordlength
-      - 32 bits for exponent, 64 bits for mantissa [#apytypesfootnote]_
+      - 30 bits for exponent, 61 bits for mantissa
+      - 64-bit signed internal exponent, arbitrary-precision mantissa
       - None
+      - Yes [#gfloatfootnote]_
       - None
       - None
       - Yes [#pychopfootnotefp]_
       - 18 bits for exponent, none for mantissa
-      - Yes [#gfloatfootnote]_
       - 60 bits for exponent, :math:`2^{24}` for mantissa
     * - Stochastic rounding
       - Yes
       - No
       - No
+      - Yes [#gfloatfootnote]_
+      - No
       - No
       - Yes
       - No
-      - Yes [#gfloatfootnote]_
       - Yes
     * - Arrays
       - Yes
       - No
       - No
+      - Yes [#gfloatfootnote]_
+      - No
       - Yes
       - Yes [#pychopfootnotefp]_
       - No
-      - Yes [#gfloatfootnote]_
-      - Yes
+      - Yes, up to 64 bits per element
     * - Matrix multiplication (``@``)
       - Yes
       - N/A
       - N/A
+      - Yes [#gfloatfootnote]_
+      - N/A
       - Yes
       - Yes [#pychopfootnotefp]_
       - N/A
-      - Yes [#gfloatfootnote]_
-      - Yes
+      - Via ``verifloat.matmul``
     * - Written in
       - C++/Python
+      - Rust/Python
       - C/Python
+      - Python [#gfloatfootnote]_
       - C/Python
       - Python [#mpmathfootnote]_
       - Python [#pychopfootnotefp]_
       - Python
-      - Python [#gfloatfootnote]_
       - C++/Python
 
 .. rubric:: Footnotes
 
+.. [#arpfloatfootnote] ``arpfloat`` exposes the sign, unbiased exponent and significand separately. The Python method ``get_mantissa()`` returns only the low 64 bits of the significand, which includes the implicit leading bit for normal numbers.
 .. [#bigfloatfootnote] ``bigfloat`` is a Python wrapper around the `GNU MPFR <https://www.mpfr.org/>`_ library.
-.. [#gmpy2footnote] ``gmpy2`` is a Python wrapper around the `GNU MPFR <https://www.mpfr.org/>`_ and `GNU MPC <https://www.multiprecision.org/>`_ libraries.
-.. [#pychopfootnotefp] ``pychop`` is essentially a package to simply quantize floating-point NumPy, PyTorch, and JAX-arrays to a given fixed-point or floating-point representation. Computation still happens at the precision of the underlying array.
 .. [#gfloatfootnote] ``gfloat`` is a package for encoding/decoding floating-point numbers. Floating-point NumPy, PyTorch, and JAX-arrays are quantized to a given floating-point representation, and computation still happens at the precision of the underlying array.
-.. [#binaryfootnote] This means that it is possible to get a binary representation for comparison with, e.g., a hardware implementation.
-.. [#apytypesfootnote] This is a design choice since ``apytypes``  is aimed at simulating shorter custom formats. However, there is unlimited word length support for fixed-point values which can, if deemed suitable at a later time, be used for floating-point as well.
+.. [#gmpy2footnote] ``gmpy2`` is a Python wrapper around the `GNU MPFR <https://www.mpfr.org/>`_ and `GNU MPC <https://www.multiprecision.org/>`_ libraries.
 .. [#mpmathfootnote] ``mpmath`` can use ``gmpy`` as a backend to do faster arithmetic, but uses Python integers by default.
+.. [#pychopfootnotefp] ``pychop`` is essentially a package to simply quantize floating-point NumPy, PyTorch, and JAX-arrays to a given fixed-point or floating-point representation. Computation still happens at the precision of the underlying array.
+.. [#binaryfootnote] This means that it is possible to get a binary representation for comparison with, e.g., a hardware implementation.
 
 The issue with using double for storing fixed-point numbers
 -----------------------------------------------------------
@@ -284,14 +293,67 @@ with PyChop using binary32 storage and accumulation.
 Performance comparison
 ----------------------
 
-This benchmark compares relevant fixed-point libraries from the list above.
-It is updated every documentation build and may vary over time as the code is further optimized.
+The benchmarks run on every documentation build. Timings can vary between runs.
+Relative times divide each library's time by the APyTypes time for the same
+operation and format. Values below 1 indicate faster execution.
+
+Fixed-point performance
+~~~~~~~~~~~~~~~~~~~~~~~
 
 .. image:: _static/comparison.png
     :alt: Benchmark numbers for different fixed-point libraries.
 
 .. image:: _static/comparison_relative.png
     :alt: Benchmark relative to APyTypes for different fixed-point libraries.
+
+Floating-point performance
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The benchmarks use two floating-point formats.
+Both have one sign bit. The **10-bit** format (E4M5) has 4 exponent bits and
+5 stored mantissa bits. The **70-bit** format (E13M56) has 13 exponent bits
+and 56 stored mantissa bits. All three libraries round to nearest, ties to even.
+
+The charts show the median time per operation over three timed runs after
+``timeit`` selects the loop count. The time axis is logarithmic. In the
+relative charts, the horizontal line marks the APyTypes baseline.
+Unsupported operations are recorded as ``NaN`` and leave an empty bar position.
+
+.. rubric:: Scalars
+
+The scalar benchmarks compare APyTypes, arpfloat and VeriFloat.
+The inputs are the Python floats ``0.37`` and ``-1.54``. Arithmetic uses
+operands already rounded to the target format. Conversion to and from Python
+``float`` is timed separately, excluding format setup. For arpfloat, converting
+from a Python float includes creating a binary64 value and casting it to the
+target format.
+
+.. image:: _static/comparison_float.png
+    :alt: Time per floating-point scalar operation for E4M5 and E13M56.
+
+.. image:: _static/comparison_float_relative.png
+    :alt: Floating-point scalar operation times relative to APyTypes for E4M5 and E13M56.
+
+.. rubric:: Arrays
+
+The array benchmarks use the same randomly generated inputs for each library
+and format. They time whole operations on 200 × 200 matrices or 200-element
+vectors, not individual elements. Matrix–scalar operations use ``-0.375``.
+Only the conversion benchmarks include conversion to or from NumPy.
+
+For dot products and matrix multiplication, APyTypes uses ``@`` and VeriFloat
+uses ``verifloat.matmul`` with a sequential accumulator. Both round each
+product and each running sum to the input format in index order.
+
+Only APyTypes supports both array formats. VeriFloat arrays are limited to
+64 bits per element, and arpfloat has no native array type. The E13M56
+panel of the relative chart therefore shows only the APyTypes baseline.
+
+.. image:: _static/comparison_float_array.png
+    :alt: Array operation times for APyTypes and VeriFloat in E4M5 and APyTypes alone in E13M56.
+
+.. image:: _static/comparison_float_array_relative.png
+    :alt: Array operation times relative to APyTypes for E4M5 and E13M56, with unsupported results left blank.
 
 Feature comparison
 ------------------

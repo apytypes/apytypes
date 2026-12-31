@@ -53,6 +53,9 @@ test_hdl = ["numpy>=2", "pytest>=8.2", "cocotb>=2", "vunit-hdl", "packaging"]
 dev = ["nanobind>=3"]
 benchmark = ["numpy>=2", "pytest>=8.2,<9.2", "pytest-benchmark"]
 comparison = [
+    "arpfloat>=0.1.12; sys_platform == 'linux' and platform_machine == 'x86_64'",
+    # 0.1.13 has no Windows wheel and its source archive lacks Cargo.toml.
+    "arpfloat==0.1.12; sys_platform == 'win32' and python_version == '3.12' and platform_machine == 'AMD64'",
     "fpbinary",
     "fixedpoint",
     "fxpmath>=0.4.9",
@@ -60,7 +63,7 @@ comparison = [
     "numfi>=0.5",
     "numpy>=2",
     "matplotlib>=3.7",
-    "verifloat",
+    "verifloat>=0.2.0",
 ]
 
 [build-system]
