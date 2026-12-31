@@ -782,6 +782,13 @@ def test_empty(array_type, kwargs, force_complex):
     assert array_type.empty(4, spec=expected[0, 0]).shape == (4,)
     assert empty((2, 0, 3), spec=expected).shape == (2, 0, 3)
 
+    # Initialize disjoint slices without reading the remaining storage.
+    a = empty((2, 3), spec=expected)
+    a[0] = expected[0]
+    a[1] = 0
+    expected[1] = 0
+    assert a.is_identical(expected)
+
 
 def test_empty_invalid_specifiers():
     with pytest.raises(ValueError, match="empty: could not determine array type"):
@@ -1663,6 +1670,9 @@ def test_arange():
 
 
 def test_fullrange():
+    for endpoint in (-1, 0, 1):
+        assert fullrange(endpoint, endpoint, exp_bits=5, man_bits=2).shape == (0,)
+
     # Test raises
     with pytest.raises(ValueError, match="Cannot convert"):
         _ = fullrange(0, float("inf"), bits=10, int_bits=5)

@@ -60,7 +60,6 @@ public:
         std::optional<exp_t> bias = std::nullopt
     );
 
-private:
     APyFloatArray(
         APyBufferForOverwrite tag,
         const std::vector<std::size_t>& shape,
@@ -73,6 +72,7 @@ private:
     {
     }
 
+private:
     APyFloatArray(
         const std::vector<std::size_t>& shape, APyFloatSpec spec, vector_type&& data
     )
@@ -311,7 +311,11 @@ public:
         std::optional<exp_t> bias = std::nullopt
     )
     {
-        return zeros(shape, exp_bits, man_bits, bias);
+        return APyFloatArray(
+            APyBufferForOverwrite {},
+            cpp_shape_from_python_shape_like(shape),
+            { exp_bits, man_bits, bias ? *bias : APyFloat::ieee_bias(exp_bits) }
+        );
     }
 
     //! Create an array of given shape and bit specifiers, filled with zeros.

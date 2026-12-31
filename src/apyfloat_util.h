@@ -5,6 +5,7 @@
 #ifndef _APYFLOAT_UTIL_H
 #define _APYFLOAT_UTIL_H
 
+#include "apybuffer.h"
 #include "apyfixed.h"
 #include "apyfixed_util.h"
 #include "apytypes_common.h"
@@ -835,8 +836,9 @@ static Array
 floating_point_array_logic(const Array& lhs, const Array& rhs, std::string_view name)
 {
     const FloatingPointLogic<Op> op(lhs.spec(), rhs.spec());
-    const auto [exp_bits, man_bits, bias] = op.result;
-    Array result(lhs.binary_broadcast_shape(rhs, name), exp_bits, man_bits, bias);
+    Array result(
+        APyBufferForOverwrite {}, lhs.binary_broadcast_shape(rhs, name), op.result
+    );
     const auto components = result._itemsize;
     lhs.broadcast_rows(
         rhs,
@@ -857,15 +859,14 @@ floating_point_array_logic(const Array& lhs, const Array& rhs, std::string_view 
 
 template <class Array> static Array floating_point_array_not(const Array& src)
 {
-    auto result = src;
+    auto result = src.create_array_for_overwrite(src._shape);
     const auto exp_mask = (1ULL << src.spec().exp_bits) - 1;
     const auto man_mask = (1ULL << src.spec().man_bits) - 1;
     VECTORIZE_LOOP
     for (std::size_t i = 0; i < result._data.size(); ++i) {
-        auto& value = result._data[i];
-        value.sign = !value.sign;
-        value.exp = ~value.exp & exp_mask;
-        value.man = ~value.man & man_mask;
+        const auto& value = src._data[i];
+        result._data[i]
+            = { !value.sign, exp_t(~value.exp & exp_mask), ~value.man & man_mask };
     }
     return result;
 }

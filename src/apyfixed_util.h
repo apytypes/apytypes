@@ -671,6 +671,28 @@ static APY_INLINE void fixed_divide_wide_by_scalar(
 }
 #endif
 
+//! Write a full-width fixed-point quotient from unsigned magnitudes.
+template <typename Out, typename NumIt, typename DenIt>
+static APY_INLINE void write_fixed_quotient(
+    Out dst,
+    std::size_t limbs,
+    NumIt numerator,
+    DenIt denominator,
+    std::size_t den_limbs,
+    const APyDivInverse& inv,
+    bool negative
+)
+{
+    apy_unsigned_division_preinverted(
+        dst, numerator, numerator + limbs, denominator, denominator + den_limbs, &inv
+    );
+    // Unsigned division writes only limbs - den_limbs + 1 low limbs.
+    std::fill(dst + (limbs - den_limbs + 1), dst + limbs, apy_limb_t(0));
+    if (negative) {
+        limb_vector_negate_inplace(dst, dst + limbs);
+    }
+}
+
 //! Iterator-based multi-limb two's complement fixed-point division using a
 //! divisor prepared by APyDivInverse::prepare_inplace. The first `quotient_limbs`
 //! limbs of scratch hold the shifted absolute numerator, disjoint from the divisor.
@@ -705,20 +727,15 @@ static APY_INLINE void fixed_point_division_precomputed_denominator(
     // Left-shift numerator by denominator bits
     limb_vector_lsl(abs_num_begin, abs_num_end, denominator_bits);
 
-    // Perform unsigned division using the precomputed absolute denominator
-    apy_unsigned_division_preinverted(
+    write_fixed_quotient(
         quotient,
+        quotient_limbs,
         abs_num_begin,
-        abs_num_end,
         abs_den_begin,
-        abs_den_begin + den_significant_limbs,
-        &inv
+        den_significant_limbs,
+        inv,
+        sign_num != denominator_negative
     );
-
-    // Negate result if signs differ
-    if (sign_num ^ denominator_negative) {
-        limb_vector_negate_inplace(quotient, quotient + quotient_limbs);
-    }
 }
 
 //! Iterator-based multi-limb two's complement fixed-point division. Computes the

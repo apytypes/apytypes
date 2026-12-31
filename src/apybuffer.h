@@ -89,25 +89,29 @@ protected:
     {
     }
 
-    //! Allocate live elements without initializing their values. All elements must
-    //! be written before reading the buffer or exposing it to Python.
+    //! Start element lifetimes without zeroing. Write each element before reading
+    //! it, including in Python when the caller explicitly requests empty().
+    static vector_type make_vector_for_overwrite(std::size_t count)
+    {
+        static_assert(std::is_trivially_default_constructible_v<T>);
+        // Move into the normal allocator so later resize() still zero-fills.
+        return vector_type(
+            vector_type(count, Allocator(APyBufferForOverwrite {})), Allocator {}
+        );
+    }
+
     APyBuffer(
-        APyBufferForOverwrite tag,
+        APyBufferForOverwrite,
         const std::vector<std::size_t>& shape,
         std::size_t itemsize = 1
     )
         : _itemsize { itemsize }
         , _shape { shape }
         , _nitems { fold_shape(shape) }
-        // Move into the normal allocator so later resize() still zero-fills.
-        , _data(
-              vector_type(checked_size_mul(itemsize, _nitems), Allocator(tag)),
-              Allocator {}
-          )
+        , _data(make_vector_for_overwrite(checked_size_mul(itemsize, _nitems)))
         , _ndim { shape.size() }
         , _strides {}
     {
-        static_assert(std::is_trivially_default_constructible_v<T>);
     }
 
     //! Base constructor for creating new `APyBuffer` stealing data from another vector
