@@ -297,4 +297,12 @@ Overflow modes
       each quantized product and each partial sum, even if later terms
       would bring the result back into range.
 
+      The plot shows individual casts to one integer bit and three fractional
+      bits. The representable range is :math:`-1` through :math:`0.875`.
+      Shading starts one LSB (:math:`0.125`) beyond each endpoint, at the
+      first inputs that raise :exc:`OverflowError`: :math:`-1.125` and :math:`1`.
+
+   .. image:: ../_static/ERROR.png
+      :alt: On this grid, inputs at or below -1.125 or at or above 1 raise OverflowError.
+
 .. autofunction:: apytypes.get_fixed_overflow_mode
