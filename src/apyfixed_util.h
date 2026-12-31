@@ -822,7 +822,7 @@ static APY_INLINE void accumulate_fixed_product(
     const auto top = limbs - 1;
     const auto previous = acc[top];
     apy_inplace_addition_same_length(acc, term, limbs);
-    if (mode.overflow != OverflowMode::SAT) {
+    if (mode.overflow == OverflowMode::WRAP) {
         return;
     }
 
@@ -831,8 +831,14 @@ static APY_INLINE void accumulate_fixed_product(
     const auto sign_bit = apy_limb_t(1) << ((mode.bits - 1) % APY_LIMB_SIZE_BITS);
     if ((previous ^ acc[top]) & (term[top] ^ acc[top]) & sign_bit) {
         const auto sign = fixed_sign_extension(term + limbs);
-        std::fill_n(acc, top, ~sign);
-        acc[top] = (sign_bit - 1) ^ sign;
+        const auto mask = sign_bit - 1;
+        if (mode.overflow == OverflowMode::NUMERIC_STD) {
+            // Restore the exact sum's sign without changing its low bits.
+            acc[top] = (acc[top] & mask) | (sign & ~mask);
+        } else {
+            std::fill_n(acc, top, ~sign);
+            acc[top] = mask ^ sign;
+        }
     }
 }
 

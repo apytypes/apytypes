@@ -36,8 +36,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- `APyFixedAccumulatorContext` with `OverflowMode.SAT` now saturates each
-  addition in dot products, matrix multiplication, and convolution.
+- `APyFixedAccumulatorContext` now applies `OverflowMode.SAT` and
+  `OverflowMode.NUMERIC_STD` after each addition in dot products, matrix
+  multiplication, and convolution.
 - Real and complex fixed-point accumulator results now wrap and sign-extend
   consistently for dot products, matrix multiplication, and convolution.
 - Creation of floating-point scalars and arrays from large negative Python integers.
