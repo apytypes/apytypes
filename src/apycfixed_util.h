@@ -361,7 +361,21 @@ private:
         for (std::size_t j = 0; j < 2; ++j) {
             auto* component = term + j * term_width;
             cast(component, component + term_width);
-            apy_inplace_addition_same_length(acc + j * acc_width, component, acc_width);
+            accumulate_fixed_product(
+                acc + j * acc_width, component, acc_width, *acc_mode
+            );
+        }
+    }
+
+    // Wrapping can wait until the sum is complete. Sign-extend each component
+    // at the accumulator width, which may be narrower than the product.
+    APY_INLINE void wrap_accumulator(It acc) const
+    {
+        if (acc_mode->overflow == OverflowMode::WRAP) {
+            with_fixed_wrap(acc_mode->bits, [&](auto wrap) {
+                wrap(acc, acc + dst_limbs);
+                wrap(acc + dst_limbs, acc + 2 * dst_limbs);
+            });
         }
     }
 
@@ -384,6 +398,7 @@ private:
                         }
                         accumulate_quantized(acc, term, 1, 1, cast);
                     }
+                    wrap_accumulator(acc);
                     std::copy_n(acc, 2, dst + m * 2 * DST_STEP);
                 }
             }
@@ -407,12 +422,10 @@ private:
                             &src2[rhs_components * rhs_width * i]
                         )
                             .store(term);
-                        accumulate_quantized(acc, term, 2, 2, cast);
+                        accumulate_quantized(acc, term, 2, dst_limbs, cast);
                     }
-                    // A narrow destination needs only the low limb of each sum.
-                    auto* out = dst + m * 2 * dst_limbs * DST_STEP;
-                    std::copy_n(acc, dst_limbs, out);
-                    std::copy_n(acc + 2, dst_limbs, out + dst_limbs);
+                    wrap_accumulator(acc);
+                    std::copy_n(acc, 2 * dst_limbs, dst + m * 2 * dst_limbs * DST_STEP);
                 }
             }
         );
@@ -454,6 +467,7 @@ private:
                             acc, product.data(), product_limbs, dst_limbs, cast
                         );
                     }
+                    wrap_accumulator(acc);
                 }
             }
         );

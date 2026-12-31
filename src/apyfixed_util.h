@@ -811,6 +811,31 @@ static APY_INLINE void signed_component_product(
     }
 }
 
+//! Add an already cast product to the accumulator, without rounding it again.
+static APY_INLINE void accumulate_fixed_product(
+    apy_limb_t* acc,
+    const apy_limb_t* term,
+    std::size_t limbs,
+    const APyFixedAccumulatorOption& mode
+)
+{
+    const auto top = limbs - 1;
+    const auto previous = acc[top];
+    apy_inplace_addition_same_length(acc, term, limbs);
+    if (mode.overflow != OverflowMode::SAT) {
+        return;
+    }
+
+    // Equal-sign operands overflow when the sum changes sign at the configured
+    // width. This also works when there is no spare bit in the top limb.
+    const auto sign_bit = apy_limb_t(1) << ((mode.bits - 1) % APY_LIMB_SIZE_BITS);
+    if ((previous ^ acc[top]) & (term[top] ^ acc[top]) & sign_bit) {
+        const auto sign = fixed_sign_extension(term + limbs);
+        std::fill_n(acc, top, ~sign);
+        acc[top] = (sign_bit - 1) ^ sign;
+    }
+}
+
 struct FixedPointInnerProduct {
     explicit FixedPointInnerProduct(
         const APyFixedSpec& src1_spec,
@@ -998,7 +1023,7 @@ private:
                     for (std::size_t i = 0; i < N; ++i) {
                         apy_limb_t term = row[i] * src2[i];
                         cast(&term, &term + 1);
-                        acc += term;
+                        accumulate_fixed_product(&acc, &term, 1, *acc_mode);
                     }
                     if (acc_mode->overflow == OverflowMode::WRAP) {
                         with_fixed_wrap<LimbWidth::SINGLE_LIMB>(
@@ -1034,9 +1059,8 @@ private:
                         );
 
                         cast(product.data(), product.data() + limbs);
-                        // Accumulate the data
-                        apy_inplace_iterator_addition_same_length(
-                            acc, acc + dst_limbs, std::begin(product)
+                        accumulate_fixed_product(
+                            &*acc, product.data(), dst_limbs, *acc_mode
                         );
                     }
                     if (acc_mode->overflow == OverflowMode::WRAP) {

@@ -178,6 +178,24 @@ def test_convolve_accumulator_mode(fx_array: type[APyCFixedArray]):
             )
 
 
+@pytest.mark.parametrize("fx_array", [APyFixedArray, APyCFixedArray])
+def test_convolve_saturating_accumulator(fx_array):
+    a = fx_array([2, 2, 2], bits=3, frac_bits=0)
+    b = fx_array([1, 1, 1], bits=3, frac_bits=0)
+    with APyFixedAccumulatorContext(bits=3, frac_bits=0, overflow=OverflowMode.SAT):
+        result = convolve(a, b)
+    assert result.is_identical(fx_array([2, 3, 3, 3, 2], bits=3, frac_bits=0))
+
+
+def test_convolve_wrapped_complex_accumulator():
+    a = APyCFixedArray([(2, -2), (2, -3)], bits=3, frac_bits=0)
+    b = APyCFixedArray([(1, 0), (1, 0)], bits=2, frac_bits=0)
+    with APyFixedAccumulatorContext(bits=3, frac_bits=0, overflow=OverflowMode.WRAP):
+        result = convolve(a, b)
+    expected = APyCFixedArray([(2, -2), (-4, 3), (2, -3)], bits=3, frac_bits=0)
+    assert result.is_identical(expected)
+
+
 @pytest.mark.parametrize("bits", [2, 8, 16, 31, 32, 33, 63, 64, 65, 127, 128, 129])
 def test_convolve_wrapped_accumulator_result_is_canonical(bits: int):
     value = 1 << (bits - 2)
