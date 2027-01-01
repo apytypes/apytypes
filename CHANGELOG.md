@@ -54,6 +54,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Floating-point array factories and unpickling now reject mantissa widths
+  outside the supported range of 0 to 61 bits.
 - Python could hang on exit after importing APyTypes on Windows with MinGW.
 - `APyFixedAccumulatorContext` now applies `OverflowMode.SAT` and
   `OverflowMode.NUMERIC_STD` after each addition in dot products, matrix

@@ -770,6 +770,7 @@ void APyCFloat::python_unpickle(
     auto&& [spec, data] = state;
     auto&& [exp_bits, man_bits, bias] = spec;
     check_exponent_format(exp_bits, "APyCFloat.__setstate__");
+    check_mantissa_format(man_bits, "APyCFloat.__setstate__");
     auto&& re = APyFloatData::from_tuple(data[0]);
     auto&& im = APyFloatData::from_tuple(data[1]);
     new (apycfloat_ptr) APyCFloat(re, im, exp_bits, man_bits, bias);
