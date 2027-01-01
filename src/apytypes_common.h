@@ -47,6 +47,11 @@ enum class OverflowMode {
 
 enum class ConvolutionMode { FULL, SAME, VALID };
 
+enum class ComplexDivisionMode { SMITH, MSVC, GCC, LLVM, DIRECT, EXACT };
+
+ComplexDivisionMode get_complex_division_mode();
+void set_complex_division_mode(ComplexDivisionMode mode);
+
 /* ********************************************************************************** *
  * *           Random number engines for APyTypes stochastic quantization           * *
  * ********************************************************************************** */

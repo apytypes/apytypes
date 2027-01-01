@@ -2,6 +2,7 @@
  * Arithmetic and utility functions for APyTypes complex-valued floating-point types
  */
 
+#include "apycfloat_exact_division.h"
 #include "apyfloat_util.h"
 #include "apytypes_fwd.h"
 
@@ -210,7 +211,7 @@ struct ComplexFloatingPointDivider {
      * read ``Annex G, IEC 60559-compatible complex arithmetic'' of the C99 standard:
      * https://open-std.org/JTC1/SC22/WG14/www/docs/n1256.pdf
      *
-     * The used complex-valued division formula (algorithm) can be found here:
+     * The default complex-valued division formula (Smith) can be found here:
      * https://dl.acm.org/doi/pdf/10.1145/368637.368661
      *
      * Normalization is especially important to achieve equivalence between real-valued
@@ -276,6 +277,7 @@ private:
     // result format. Keep the requested precision but restrict the exponent
     // range only on the final two divisions.
     const APyFloatSpec work_spec;
+    const ComplexDivisionMode mode = get_complex_division_mode();
     const QuantizationMode qntz;
 
     // Pointer to quantization function
@@ -317,7 +319,9 @@ private:
 
     void compute_ratio(Divisor& rhs) const
     {
-        rhs.real_dominant = !floating_point_less_than_abs_same_wl(rhs.c, rhs.d);
+        rhs.real_dominant = mode == ComplexDivisionMode::MSVC
+            ? floating_point_less_than_abs_same_wl(rhs.d, rhs.c)
+            : !floating_point_less_than_abs_same_wl(rhs.c, rhs.d);
         if (rhs.real_dominant) {
             ratio_div(rhs.d, rhs.c, rhs.ratio);
         } else {
@@ -337,6 +341,151 @@ private:
         }
     }
 
+    // Scale by a power of two without first representing that power in the
+    // working format. Only an overflow or a subnormal can require rounding.
+    APyFloatData
+    scale_by(const APyFloatData& x, std::int64_t shift, const APyFloatSpec& out) const
+    {
+        const auto max_exp = exp_t((1ULL << out.exp_bits) - 1);
+        if (!is_finite(x, work_spec)) {
+            return { x.sign, max_exp, x.man };
+        }
+        if (is_zero(x)) {
+            return x;
+        }
+        const auto [e, width] = pure_exp(x, work_spec);
+        const auto exp = e + shift + out.bias;
+        const auto one = man_t(1) << out.man_bits;
+        if (exp >= max_exp) {
+            return float_overflow(x.sign, max_exp, one, qntz);
+        }
+        const auto man = true_man(x, work_spec) << (out.man_bits + 1 - width);
+        if (exp <= 0) {
+            return round_subnormal(
+                x.sign, man, 1 - exp, max_exp, out.man_bits, qntz, qntz_f
+            );
+        }
+        return { x.sign, exp_t(exp), man - one };
+    }
+
+    void conjugate_divide(
+        const APyFloatData& a,
+        const APyFloatData& b,
+        APyFloatData c,
+        APyFloatData d,
+        APyFloatData* dst
+    ) const
+    {
+        std::int64_t shift = 0;
+        if (mode == ComplexDivisionMode::LLVM) {
+            const auto& dominant = floating_point_less_than_abs_same_wl(c, d) ? d : c;
+            shift = -std::get<0>(pure_exp(dominant, work_spec));
+            c = scale_by(c, shift, work_spec);
+            d = scale_by(d, shift, work_spec);
+        }
+        APyFloatData cc, dd, den, ac, bd, bc, ad, real, imag;
+        mul(c, c, cc);
+        mul(d, d, dd);
+        add(cc, dd, den);
+        mul(a, c, ac);
+        mul(b, d, bd);
+        add(ac, bd, real);
+        mul(b, c, bc);
+        mul(a, d, ad);
+        sub(bc, ad, imag);
+        if (mode == ComplexDivisionMode::DIRECT) {
+            div(real, den, dst[0]);
+            div(imag, den, dst[1]);
+        } else {
+            // LLVM scales back after the two rounded real divisions. Undo
+            // any independent operand scaling used for mixed biases as well.
+            shift += std::int64_t(src2_spec.bias) - src1_spec.bias;
+            APyFloatData result;
+            ratio_div(real, den, result);
+            dst[0] = scale_by(result, shift, dst_spec);
+            ratio_div(imag, den, result);
+            dst[1] = scale_by(result, shift, dst_spec);
+        }
+    }
+
+    // Adapt libgcc's scaled ratio method to the working exponent range and
+    // precision. Work with exponents so epsilon need not be representable.
+    void
+    gcc_divide(APyFloatData a, APyFloatData b, Divisor rhs, APyFloatData* dst) const
+    {
+        const auto& large
+            = floating_point_less_than_abs_same_wl(rhs.c, rhs.d) ? rhs.d : rhs.c;
+        const auto p = int(work_spec.man_bits);
+        const auto max_exp
+            = (std::int64_t(1) << work_spec.exp_bits) - 2 - work_spec.bias;
+        const auto below = [&](const APyFloatData& x, std::int64_t e) {
+            return is_zero(x) || std::get<0>(pure_exp(x, work_spec)) < e;
+        };
+        const auto below_half_max = [&](const APyFloatData& x, int shift) {
+            if (is_zero(x)) {
+                return true;
+            }
+            const auto [e, width] = pure_exp(x, work_spec);
+            const auto limit = max_exp - 1 - shift;
+            return e < limit
+                || (e == limit
+                    && (width <= std::size_t(p) || x.man != (man_t(1) << p) - 1));
+        };
+        const auto rescale = [&](int shift) {
+            a = scale_by(a, shift, work_spec);
+            b = scale_by(b, shift, work_spec);
+            rhs.c = scale_by(rhs.c, shift, work_spec);
+            rhs.d = scale_by(rhs.d, shift, work_spec);
+        };
+        if (!below_half_max(large, 0)) {
+            rescale(-1);
+        }
+        if (below(large, -p)
+            || (below_half_max(large, p)
+                && ((!a.exp && below_half_max(b, p))
+                    || (!b.exp && below_half_max(a, p))))) {
+            rescale(p);
+        }
+        compute_ratio(rhs);
+        compute_denominator(rhs);
+        APyFloatData ar, br;
+        if (rhs.ratio.exp == 0 || (rhs.ratio.exp == 1 && !rhs.ratio.man)) {
+            // Avoid losing a tiny ratio before multiplying it by the numerator.
+            const auto& small = rhs.real_dominant ? rhs.d : rhs.c;
+            const auto& big = rhs.real_dominant ? rhs.c : rhs.d;
+            APyFloatData tmp;
+            ratio_div(a, big, tmp);
+            mul(small, tmp, ar);
+            ratio_div(b, big, tmp);
+            mul(small, tmp, br);
+        } else {
+            mul(a, rhs.ratio, ar);
+            mul(b, rhs.ratio, br);
+        }
+        finish_ratio(a, b, ar, br, rhs, dst);
+    }
+
+    void finish_ratio(
+        const APyFloatData& a,
+        const APyFloatData& b,
+        const APyFloatData& ar,
+        const APyFloatData& br,
+        const Divisor& rhs,
+        APyFloatData* dst
+    ) const
+    {
+        APyFloatData real, imag;
+        if (rhs.real_dominant) {
+            add(a, br, real);
+            sub(b, ar, imag);
+        } else {
+            add(ar, b, real);
+            sub(br, a, imag);
+        }
+        div(real, rhs.denominator, dst[0]);
+        div(imag, rhs.denominator, dst[1]);
+    }
+
     template <bool PROMOTE>
     void complex_div(
         const APyFloatData* src1,
@@ -347,6 +496,34 @@ private:
     {
 
         Divisor rhs;
+        if (mode != ComplexDivisionMode::SMITH && mode != ComplexDivisionMode::MSVC) {
+            for (std::size_t i = 0; i < nitems; ++i) {
+                const auto* x = src1 + 2 * i * SRC1_INC;
+                const auto* y = src2 + 2 * i * SRC2_INC;
+                auto* out = dst + 2 * i * DST_INC;
+                if (!is_finite(x[0], src1_spec) || !is_finite(x[1], src1_spec)
+                    || !is_finite(y[0], src2_spec) || !is_finite(y[1], src2_spec)
+                    || (is_zero(y[0]) && is_zero(y[1]))) {
+                    // Keep the existing special-value and signed-zero recovery.
+                    divide_loop<PROMOTE, false>(x, y, out, 1, rhs);
+                } else if (mode == ComplexDivisionMode::EXACT) {
+                    apycfloat_division_detail::exact_divide(
+                        x, src1_spec, y, src2_spec, out, dst_spec, qntz
+                    );
+                } else {
+                    const auto a = operand<PROMOTE>(x[0], src1_spec);
+                    const auto b = operand<PROMOTE>(x[1], src1_spec);
+                    const auto c = operand<PROMOTE>(y[0], src2_spec);
+                    const auto d = operand<PROMOTE>(y[1], src2_spec);
+                    if (mode == ComplexDivisionMode::GCC) {
+                        gcc_divide(a, b, Divisor { c, d, {}, {}, false }, out);
+                    } else {
+                        conjugate_divide(a, b, c, d, out);
+                    }
+                }
+            }
+            return;
+        }
         if constexpr (SRC2_INC == 0) {
             // Stochastic modes must round every intermediate in its original order.
             if (nitems > 1 && qntz != QuantizationMode::STOCH_EQUAL
@@ -416,21 +593,13 @@ private:
             if constexpr (!PREPARED) {
                 compute_ratio(rhs);
             }
-            APyFloatData ar, br, num_real, num_imag;
+            APyFloatData ar, br;
             mul(a, rhs.ratio, ar);
             mul(b, rhs.ratio, br);
             if constexpr (!PREPARED) {
                 compute_denominator(rhs);
             }
-            if (rhs.real_dominant) {
-                add(a, br, num_real);
-                sub(b, ar, num_imag);
-            } else {
-                add(ar, b, num_real);
-                sub(br, a, num_imag);
-            }
-            div(num_real, rhs.denominator, dst_real);
-            div(num_imag, rhs.denominator, dst_imag);
+            finish_ratio(a, b, ar, br, rhs, &dst_real);
 
 #if PY_VERSION_HEX >= 0x030E0000
             /*

@@ -30,6 +30,21 @@ void context_exit_handler(
 
 void bind_quantization_context(nb::module_& m)
 {
+    nb::class_<APyCFloatDivisionContext, ContextManager>(
+        m,
+        "APyCFloatDivisionContext",
+        "Temporarily select the complex floating-point division algorithm."
+    )
+        .def(nb::init<ComplexDivisionMode>(), nb::arg("mode"))
+        .def("__enter__", &context_enter_handler)
+        .def(
+            "__exit__",
+            &context_exit_handler,
+            nb::arg("exc_type") = nb::none(),
+            nb::arg("exc_value") = nb::none(),
+            nb::arg("traceback") = nb::none()
+        );
+
     nb::class_<APyFloatQuantizationContext, ContextManager>(
         m, "APyFloatQuantizationContext"
     )
