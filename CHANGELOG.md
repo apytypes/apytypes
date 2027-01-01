@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Python `complex` values, and between `APyFloatArray` and `APyCFloat`.
 - NumPy arrays are promoted to APyTypes arrays for `+`, `-`, `*`, and `/` with
   APyTypes scalars or arrays in either order. Complex inputs give complex results.
+- `APyFloatArray` and `APyCFloatArray` can now be created from NumPy arrays
+  with dtype `numpy.float16` (binary16) or `ml_dtypes.bfloat16`.
 - ROM generators for (System)Verilog, Spade, Chisel, Amaranth, and Spinal HDL.
 - Getters for real and imaginary part of `APyCFloatArray`.
 - Support for logic NOT, AND, OR, and XOR in `APyCFloat`.

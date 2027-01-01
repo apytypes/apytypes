@@ -3550,6 +3550,9 @@ class APyCFloatArray:
         """
         Create an :class:`APyCFloatArray` from an ndarray.
 
+        NumPy inputs include :class:`numpy.float16` and arrays with the
+        :code:`ml_dtypes.bfloat16` dtype.
+
         Parameters
         ----------
         ndarray : ndarray
@@ -8639,6 +8642,9 @@ class APyFloatArray:
     ) -> APyFloatArray:
         """
         Create an :class:`APyFloatArray` from an ndarray.
+
+        NumPy inputs include :class:`numpy.float16` and arrays with the
+        :code:`ml_dtypes.bfloat16` dtype.
 
         Parameters
         ----------

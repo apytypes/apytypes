@@ -196,9 +196,8 @@ APyCFloatArray APyCFloatArray::from_numbers(
     check_exponent_format(exp_bits, "APyCFloatArray.from_complex");
     check_mantissa_format(man_bits, "APyCFloatArray.from_complex");
 
-    if (nb::isinstance<nb::ndarray<>>(number_seq)) {
-        // Sequence is NDArray. Initialize using `from_array`
-        auto ndarray = nb::cast<nb::ndarray<nb::c_contig>>(number_seq);
+    nb::ndarray<nb::c_contig> ndarray;
+    if (try_float_ndarray(number_seq, ndarray)) {
         return from_array(ndarray, exp_bits, man_bits, bias);
     }
 
@@ -296,6 +295,7 @@ void APyCFloatArray::_set_values_from_ndarray(const nb::ndarray<nb::c_contig>& n
         return;
     }
     if (convert_real(double {}) || convert_real(float {})
+        || try_write_float16<2>(ndarray, _data.data(), _nitems, dst)
         || convert_real(std::int64_t {}) || convert_real(std::int32_t {})
         || convert_real(std::int16_t {}) || convert_real(std::int8_t {})
         || convert_real(std::uint64_t {}) || convert_real(std::uint32_t {})

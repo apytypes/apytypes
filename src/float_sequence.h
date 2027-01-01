@@ -10,6 +10,92 @@
 #include <limits>
 #include <type_traits>
 
+// Prefer DLPack or the buffer protocol. Only materialize a NumPy copy if
+// the original 16-bit array cannot be imported directly.
+inline bool try_float_ndarray(nb::handle value, nb::ndarray<nb::c_contig>& array)
+{
+    if (nb::try_cast(value, array)) {
+        return true;
+    }
+    if (PyObject_CheckBuffer(value.ptr())) {
+        const auto dtype = nb::getattr(value, "dtype", nb::none());
+        const auto name = nb::getattr(dtype, "name", nb::none());
+        if (name.equal(nb::str("float16"))) {
+            // Read-only or non-native byte order: request native binary16.
+            return nb::try_cast(value.attr("astype")("float16", "C"), array);
+        }
+        if (name.equal(nb::str("bfloat16"))) {
+            // Older ml_dtypes cannot export bfloat16. Float32 is exact here.
+            return nb::try_cast(value.attr("astype")("float32", "C"), array);
+        }
+    }
+    return false;
+}
+
+template <std::size_t STRIDE, int MAN_BITS>
+static void write_float16_components(
+    const void* src, APyFloatData* dst, std::size_t count, const APyFloatSpec& format
+)
+{
+    constexpr int exp_bits = 15 - MAN_BITS;
+    constexpr exp_t max_exp = (1u << exp_bits) - 1;
+    constexpr exp_t bias = max_exp >> 1;
+    constexpr man_t mask = (1u << MAN_BITS) - 1;
+    const bool same = format == APyFloatSpec { exp_bits, MAN_BITS, bias };
+    const auto* bytes = static_cast<const unsigned char*>(src);
+    for (std::size_t i = 0; i < count; ++i) {
+        std::uint16_t bits;
+        std::memcpy(&bits, bytes + i * sizeof(bits), sizeof(bits));
+        const bool sign = bits >> 15;
+        exp_t exp = (bits >> MAN_BITS) & max_exp;
+        man_t man = bits & mask;
+        auto& out = dst[STRIDE * i];
+        if (same) {
+            // A widened NaN payload never fits back into the source format.
+            out = { sign, exp, exp == max_exp && man ? 1 : man };
+            continue;
+        }
+
+        // Widen exactly to binary64 fields, then round once to the destination.
+        if (exp == max_exp) {
+            exp = 2047;
+            // ml_dtypes widens bfloat16 through float32, quieting signaling NaNs.
+            if (MAN_BITS == 7 && man) {
+                man |= 1u << (MAN_BITS - 1);
+            }
+        } else if (exp != 0) {
+            exp += 1023 - bias;
+        } else if (man != 0) {
+            const exp_t shift = MAN_BITS - exp_t(count_trailing_bits(man));
+            exp = 1024 - bias - shift;
+            man = (man << shift) & mask;
+        }
+        floating_point_from_double_fields(
+            sign, exp, man << (52 - MAN_BITS), format, out
+        );
+    }
+}
+
+template <std::size_t STRIDE>
+static bool try_write_float16(
+    const nb::ndarray<nb::c_contig>& array,
+    APyFloatData* dst,
+    std::size_t count,
+    const APyFloatSpec& format
+)
+{
+    using Code = nb::dlpack::dtype_code;
+    const auto dtype = array.dtype();
+    if (dtype == nb::dlpack::dtype { std::uint8_t(Code::Float), 16, 1 }) {
+        write_float16_components<STRIDE, 10>(array.data(), dst, count, format);
+    } else if (dtype == nb::dlpack::dtype { std::uint8_t(Code::Bfloat), 16, 1 }) {
+        write_float16_components<STRIDE, 7>(array.data(), dst, count, format);
+    } else {
+        return false;
+    }
+    return true;
+}
+
 // Stride 2 skips the zero-initialized imaginary parts for real-to-complex input.
 template <std::size_t STRIDE, typename T>
 static void write_float_components(
