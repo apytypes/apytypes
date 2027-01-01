@@ -1,3 +1,7 @@
+"""Compare fixed-point scalar and array operations at two word lengths."""
+
+import importlib
+import math
 import sys
 import timeit
 from pathlib import Path
@@ -8,12 +12,13 @@ from matplotlib.colors import ListedColormap
 from matplotlib.patches import Patch
 
 sys.path.append(str(Path(__file__).resolve().parents[1] / "docs" / "_plots"))
+from comparison_plot import plot_timings
 from plot_theme import THEMES
 
 root = Path(__file__).resolve().parents[1]
 sys.path.append(str(root / "en_cl_fix" / "bittrue" / "models" / "python"))
 
-libraries = {
+LIBRARIES = {
     "APyTypes": "compare_apytypes",
     "en_cl_fix": "compare_en_cl_fix",
     "fixedpoint": "compare_fixedpoint",
@@ -21,127 +26,135 @@ libraries = {
     "fxpmath": "compare_fxpmath",
     "numfi": "compare_numfi",
     "spfpm": "compare_spfpm",
-    "verifloat": "compare_verifloat",
+    "VeriFloat": "compare_verifloat",
 }
 
-CREATE_TWO_SCALARS = (
-    "a = lib.create_scalar(0.37, 32, 16); b = lib.create_scalar(-1.54, 32, 16)"
-)
-CREATE_TWO_LONG_SCALARS = (
-    "a = lib.create_scalar(0.37, 320, 160); b = lib.create_scalar(-1.54, 320, 160)"
-)
-CREATE_TWO_ARRAYS = "import numpy as np; a = lib.create_array(np.random.rand(200, 200) - 0.5, 32, 16); b = lib.create_array(np.random.rand(200, 200), 32, 16)"
-CREATE_SCALAR_AND_ARRAY = "import numpy as np; a = lib.create_array(np.random.rand(200, 200) - 0.5, 32, 16); b = lib.create_scalar(-0.37854, 32, 16)"
-CREATE_SHORT_VECTOR = "import math;import numpy as np; a = lib.create_array(np.random.rand(20) - 0.5, 32, 16)"
-CREATE_VECTOR = (
-    "import numpy as np; a = lib.create_array(np.random.rand(200) - 0.5, 32, 16)"
-)
-benchmarks = {
-    "Scalar creation, 32-bit": ("lib.create_scalar(0.37, 32, 16)", "pass"),
-    "Scalar addition, 32-bit": ("c = a + b", CREATE_TWO_SCALARS),
-    "Scalar multiplication, 32-bit": ("c = a * b", CREATE_TWO_SCALARS),
-    "Scalar division, 32-bit": ("c = a / b", CREATE_TWO_SCALARS),
-    "Scalar abs, 32-bit": ("c = abs(a)", CREATE_TWO_SCALARS),
-    "Scalar negation, 32-bit": ("c = -a", CREATE_TWO_SCALARS),
-    "Scalar right-shift, 32-bit": ("c = a >> 5", CREATE_TWO_SCALARS),
-    "Scalar to float, 32-bit": ("c = float(a)", CREATE_TWO_SCALARS),
-    "Scalar creation, 320-bit": ("lib.create_scalar(0.37, 160, 160)", "pass"),
-    "Scalar addition, 320-bit": ("c = a + b", CREATE_TWO_LONG_SCALARS),
-    "Scalar multiplication, 320-bit": ("c = a * b", CREATE_TWO_LONG_SCALARS),
-    "Scalar division, 320-bit": ("c = a / b", CREATE_TWO_LONG_SCALARS),
-    "Scalar abs, 320-bit": ("c = abs(a)", CREATE_TWO_LONG_SCALARS),
-    "Scalar negation, 320-bit": ("c = -a", CREATE_TWO_LONG_SCALARS),
-    "Scalar right-shift, 320-bit": ("c = a >> 50", CREATE_TWO_LONG_SCALARS),
-    "Scalar to float, 320-bit": ("c = float(a)", CREATE_TWO_LONG_SCALARS),
-    "Matrix-scalar addition": ("c = a + b", CREATE_SCALAR_AND_ARRAY),
-    "Matrix-scalar multiplication": ("c = a * b", CREATE_SCALAR_AND_ARRAY),
-    "Matrix-scalar division": ("c = a / b", CREATE_SCALAR_AND_ARRAY),
-    "20-element vector summation": ("sum(a)", CREATE_SHORT_VECTOR),
-    "200-element vector summation": ("sum(a)", CREATE_VECTOR),
-    "20-element vector product": ("math.prod(a)", CREATE_SHORT_VECTOR),
-    "Matrix creation": (
-        "lib.create_array(a, 16, 16)",
-        "import numpy as np; a = np.random.rand(200, 200)",
-    ),
-    "Matrix addition": ("c = a + b", CREATE_TWO_ARRAYS),
-    "Matrix abs": ("c = abs(a)", CREATE_TWO_ARRAYS),
-    "Matrix negation": ("c = -a", CREATE_TWO_ARRAYS),
-    "Elementwise matrix multiplication": ("c = a * b", CREATE_TWO_ARRAYS),
-    "Matrix multiplication": ("c = a @ b", CREATE_TWO_ARRAYS),
+WORD_LENGTHS = (32, 320)
+
+SCALARS = "a = lib.create_scalar(0.37, i, f); b = lib.create_scalar(-1.54, i, f)"
+SCALAR_OPS = {
+    "From float": ("lib.create_scalar(0.37, i, f)", "pass"),
+    "Addition": ("a + b", SCALARS),
+    "Multiplication": ("a * b", SCALARS),
+    "Division": ("a / b", SCALARS),
+    "Absolute value": ("abs(a)", SCALARS),
+    "Negation": ("-a", SCALARS),
+    "Right shift": ("a >> shift", SCALARS),
+    "To float": ("float(a)", SCALARS),
+}
+
+MATRIX = "a = lib.create_array(x, i, f)"
+MATRICES = MATRIX + "; b = lib.create_array(y, i, f)"
+MATRIX_SCALAR = MATRIX + "; s = lib.create_scalar(-0.37854, i, f)"
+SHORT_VECTOR = "a = lib.create_array(u, i, f)"
+ARRAY_OPS = {
+    "From NumPy": ("lib.create_array(x, i, f)", "pass"),
+    "Scalar addition": ("a + s", MATRIX_SCALAR),
+    "Scalar multiplication": ("a * s", MATRIX_SCALAR),
+    "Scalar division": ("a / s", MATRIX_SCALAR),
+    "Vector sum (20)": ("sum(a)", SHORT_VECTOR),
+    "Vector sum (200)": ("sum(a)", "a = lib.create_array(v, i, f)"),
+    "Vector product (20)": ("math.prod(a)", SHORT_VECTOR),
+    "Addition": ("a + b", MATRICES),
+    "Absolute value": ("abs(a)", MATRIX),
+    "Negation": ("-a", MATRIX),
+    "Elementwise multiplication": ("a * b", MATRICES),
+    "Matrix multiplication": ("a @ b", MATRICES),
 }
 
 
-def benchmark():
+def benchmark(bits, operations):
+    # The adapters take integer and fractional widths, not total word length.
+    rng = np.random.default_rng(42)
+    namespace = {
+        "i": bits // 2,
+        "f": bits // 2,
+        "shift": 5 if bits == 32 else 50,
+        "math": math,
+        "x": rng.random((200, 200)) - 0.5,
+        "y": rng.random((200, 200)),
+        "u": rng.random(20) - 0.5,
+        "v": rng.random(200) - 0.5,
+    }
     results = {}
-    for lib_name, file in libraries.items():
-        results[lib_name] = []
-        for name, (func, setup) in benchmarks.items():
-            setup_tmp = (
-                f"import importlib; lib = importlib.import_module('{file}');" + setup
-            )
+    for library, module in LIBRARIES.items():
+        timings = dict.fromkeys(operations, np.nan)
+        results[library] = timings
+        # numfi can silently cast wider inputs to invalid int64 values.
+        if library == "numfi" and bits > 64:
+            continue
+        try:
+            namespace["lib"] = importlib.import_module(module)
+        except ImportError as exc:
+            print(f"{library}: {exc}")
+            continue
+        for name, (stmt, setup) in operations.items():
             try:
-                num, timing = timeit.Timer(stmt=func, setup=setup_tmp).autorange()
-                results[lib_name].append(timing / num)
-                print(f"{lib_name} {name} (average of {num}): {timing / num}")
-            except Exception as e:
-                results[lib_name].append(float("NaN"))
-                print(f"{lib_name} {name}: Error ({e})")
+                timer = timeit.Timer(stmt, setup, globals=namespace)
+                count, elapsed = timer.autorange()
+            except Exception as exc:
+                print(f"{library} {bits}-bit {name}: Error ({exc})")
+                continue
+            timings[name] = elapsed / count
+            print(f"{library} {bits}-bit {name}: {timings[name]:.3g} s")
     return results
 
 
-def plot_timings(results, theme, *, relative):
-    fig, ax = plt.subplots(layout="constrained", figsize=(8, 10))
-    x = np.arange(len(benchmarks))
-    width = 1 / (len(results) + 2)
-    if relative:
-        ax.axhline(1, lw=2, color=theme.blue)
-    for i, (library, measurement) in enumerate(results.items()):
-        offset = (i - (len(results) - 1) / 2) * width
-        if relative:
-            values = np.array(measurement) / np.array(results["APyTypes"])
-            ax.bar(x + offset, values - 1, width, label=library, bottom=1)
-        else:
-            ax.bar(x + offset, measurement, width, label=library)
-
-    ax.set_yscale("log")
-    ax.set_ylabel("Relative time" if relative else "Time, s")
-    ax.set_xticks(x, benchmarks.keys(), rotation=90)
-    ax.set_xlim(-0.5, len(benchmarks) - 0.5)
-    ax.grid(axis="y")
-    fig.legend(loc="outside upper center", ncols=4, frameon=False)
-    theme.save(fig, "comparison_relative" if relative else "comparison")
-
-
-def plot_matrix(results, theme):
-    fig, ax = plt.subplots(layout="constrained", figsize=(8, 5))
-    working = np.array(list(results.values())) > 0
-    ax.pcolormesh(
-        working,
-        cmap=ListedColormap([theme.red, theme.green]),
-        vmin=0,
-        vmax=1,
-        edgecolors=theme.background,
-        linewidth=0.5,
+def plot_matrix(results, theme, name):
+    fig, axes = plt.subplots(
+        1, len(results), sharey=True, figsize=(10, 4.5), layout="constrained"
     )
-    ax.invert_yaxis()
-    ax.set_xticks(np.arange(len(benchmarks)) + 0.5, benchmarks.keys(), rotation=90)
-    ax.set_yticks(np.arange(len(results)) + 0.5, results.keys())
+    for ax, (title, timings) in zip(axes, results.items(), strict=True):
+        operations = timings["APyTypes"]
+        working = [
+            [np.isfinite(row[op]) for op in operations] for row in timings.values()
+        ]
+        ax.set_title(title)
+        ax.pcolormesh(
+            working,
+            cmap=ListedColormap([theme.red, theme.green]),
+            vmin=0,
+            vmax=1,
+            edgecolors=theme.background,
+            linewidth=0.5,
+        )
+        ax.set_xticks(np.arange(len(operations)) + 0.5, operations.keys(), rotation=90)
+        ax.set_yticks(np.arange(len(timings)) + 0.5, timings.keys())
+    axes[0].invert_yaxis()
     fig.legend(
         handles=[
-            Patch(color=theme.green, label="Supported"),
-            Patch(color=theme.red, label="Unsupported"),
+            Patch(color=theme.green, label="Completed"),
+            Patch(color=theme.red, label="No result"),
         ],
         loc="outside upper center",
         ncols=2,
         frameon=False,
     )
-    theme.save(fig, "comparison_matrix")
+    theme.save(fig, f"{name}_matrix")
+
+
+def plot(results, theme, name):
+    plot_matrix(results, theme, name)
+    # Keep colors consistent, but don't reserve bars for entirely missing series.
+    palette = plt.rcParams["axes.prop_cycle"].by_key()["color"]
+    colors = {
+        library: color
+        for library, color in zip(LIBRARIES, palette, strict=True)
+        if any(
+            np.isfinite(list(panel[library].values())).any()
+            for panel in results.values()
+        )
+    }
+    for relative in (False, True):
+        plot_timings(results, theme, colors, name, relative=relative)
 
 
 if __name__ == "__main__":
-    results = benchmark()
-    for theme in THEMES:
-        with theme.style():
-            plot_timings(results, theme, relative=False)
-            plot_timings(results, theme, relative=True)
-            plot_matrix(results, theme)
+    for name, operations in [
+        ("comparison", SCALAR_OPS),
+        ("comparison_array", ARRAY_OPS),
+    ]:
+        results = {f"{bits}-bit": benchmark(bits, operations) for bits in WORD_LENGTHS}
+        for theme in THEMES:
+            with theme.style():
+                plot(results, theme, name)

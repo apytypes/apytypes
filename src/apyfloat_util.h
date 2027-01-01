@@ -2246,15 +2246,10 @@ struct FixedMantissaDivision {
             new_exp--;
         }
 
-        // Check limits
+        // Only weighted stochastic rounding uses fixed-point division.
         if (new_exp >= RES_MAX_EXP) {
-            if (do_infinity(qntz, sign)) {
-                z = { sign, RES_MAX_EXP, 0 }; // Inf
-                return;
-            } else {
-                z = { sign, RES_MAX_EXP - 1, (1ULL << z_spec.man_bits) - 1 };
-                return;
-            }
+            z = { sign, RES_MAX_EXP, 0 }; // Inf
+            return;
         }
 
         // Handle subnormal case
@@ -3679,13 +3674,10 @@ public:
                     return;
                 }
             }
-            if (_mul_short.needs_widening_support()) {
-                f = &F::mul_fallback<&F::_mul_short>;
-            } else if (
-                qntz == QuantizationMode::RND_CONV && dst_spec.man_bits > 0
+            APY_ASSERT(!_mul_short.needs_widening_support());
+            if (qntz == QuantizationMode::RND_CONV && dst_spec.man_bits > 0
                 && dst_spec.man_bits <= 15 && src1_spec == dst_spec
-                && src2_spec == dst_spec
-            ) {
+                && src2_spec == dst_spec) {
                 f = &F::mul_short<QuantizationMode::RND_CONV, true>;
             } else {
                 dispatch_quantization_mode(qntz, [&](auto mode) {
@@ -3695,7 +3687,7 @@ public:
         } else {
             _mul_general
                 = _FloatingPointMultiplierGeneral(src1_spec, src2_spec, dst_spec, qntz);
-            f = &F::mul_fallback<&F::_mul_general>;
+            f = &F::mul_general;
         }
     }
 
@@ -3766,8 +3758,7 @@ private:
         }
     }
 
-    template <auto Multiplier>
-    void mul_fallback(
+    void mul_general(
         const APyFloatData* src1,
         const APyFloatData* src2,
         APyFloatData* dst,
@@ -3775,9 +3766,7 @@ private:
     ) const
     {
         for (std::size_t i = 0; i < nitems; i++) {
-            (this->*Multiplier)(
-                src1 + SRC1_INC * i, src2 + SRC2_INC * i, dst + DST_INC * i
-            );
+            _mul_general(src1 + SRC1_INC * i, src2 + SRC2_INC * i, dst + DST_INC * i);
         }
     }
 };
@@ -3833,7 +3822,8 @@ public:
 
         // The scaled numerator has at most 1 + src2.man_bits + dst.man_bits bits.
         const int shift = dst_spec.man_bits + src2_spec.man_bits - src1_spec.man_bits;
-        if (shift >= 0 && qntz != QuantizationMode::STOCH_WEIGHTED) {
+        APY_ASSERT(shift >= 0);
+        if (qntz != QuantizationMode::STOCH_WEIGHTED) {
             const auto round = get_qntz_func(qntz);
             // Select once per array. The existing loops still handle special
             // operands and hoist normalization of a broadcast scalar.

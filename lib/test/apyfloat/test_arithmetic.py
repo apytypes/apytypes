@@ -12,7 +12,6 @@ from apytypes import (
     APyFloatQuantizationContext,
     QuantizationMode,
 )
-from apytypes._apytypes import _mul
 
 
 @pytest.mark.parametrize(
@@ -1012,17 +1011,6 @@ def test_long_mul_with_one(apyfloat: type[APyCFloat]):
             assert res.is_identical(b)
             res = b * a
             assert res.is_identical(b)
-
-
-@pytest.mark.float_mul
-@pytest.mark.parametrize("man_bits", [6, 8])
-def test_short_product_widening(man_bits: int) -> None:
-    # Two 2-bit fractions plus two guard bits: exact fit at 6, widening at 8.
-    # Rounding to the input format first would lose the low bits of the product.
-    x = APyFloat.from_float(1.25, 4, 2)
-    y = APyFloat.from_float(-1.75, 4, 2)
-    dst = APyFloat.zero(5, man_bits)
-    assert _mul(x, y, dst).is_identical(APyFloat.from_float(-2.1875, 5, man_bits))
 
 
 @pytest.mark.float_mul

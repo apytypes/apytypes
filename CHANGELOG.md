@@ -89,6 +89,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Overflow handling for floating-point addition with Jamming.
 - Subnormal values are preserved when widening the mantissa of `APyFloat`
   and `APyFloatArray` without changing the bias.
+- Different issues related to rounding with 0 mantissa bits and other extreme
+  settings as well as limb transitions.
 
 ### Changed
 

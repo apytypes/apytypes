@@ -14,6 +14,17 @@ from apytypes import (
 
 
 @pytest.mark.float_array
+@pytest.mark.parametrize("man_bits", [6, 8])
+def test_short_product_widening(man_bits: int) -> None:
+    # Two 2-bit fractions plus two guard bits: exact fit at 6, widening at 8.
+    # Rounding to the input format first would lose the low bits of the product.
+    x = APyFloatArray.from_float([1.25], 4, 2)
+    y = APyFloatArray.from_float([-1.75], 4, 2)
+    with APyFloatAccumulatorContext(5, man_bits):
+        assert (x @ y).is_identical(APyFloat.from_float(-2.1875, 5, man_bits))
+
+
+@pytest.mark.float_array
 @pytest.mark.parametrize(
     ("lhs", "rhs", "expected"), [(5, 6, 8), (44, 45, 15 << 8), (1, 1, 0)]
 )
