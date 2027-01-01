@@ -29,12 +29,12 @@ def test_constructor_raises():
         _ = APyFloatArray([True], [4], [APyFloatArray], 10, 10)
     with pytest.raises(
         ValueError,
-        match=r"APyFloatArray\.__init__: exponent bits must be a non-negative integer less or equal to .. but 300 was given",
+        match=r"APyFloatArray\.__init__: exponent bits must be between 1 and 30 but 300 was given",
     ):
         _ = APyFloatArray([0], [0], [0], 300, 5)
     with pytest.raises(
         ValueError,
-        match=r"APyFloatArray\.__init__: exponent bits must be a non-negative integer less or equal to .. but -300 was given",
+        match=r"APyFloatArray\.__init__: exponent bits must be between 1 and 30 but -300 was given",
     ):
         _ = APyFloatArray([0], [0], [0], -300, 5)
     # Too many mantissa bits

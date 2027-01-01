@@ -15,6 +15,18 @@ from apytypes import (
 
 @pytest.mark.float_array
 @pytest.mark.parametrize("cls", [APyFloatArray, APyCFloatArray])
+@pytest.mark.parametrize("method", ["empty", "zeros", "ones", "eye", "identity"])
+def test_array_factory_exponent_width(cls, method):
+    factory = getattr(cls, method)
+    assert factory(2, exp_bits=1, man_bits=3).bias == 0
+    with pytest.raises(ValueError, match="exponent bits"):
+        factory(2, exp_bits=0, man_bits=3, bias=0)
+    with pytest.raises(ValueError, match="exponent bits"):
+        factory(2, exp_bits=-255, man_bits=3)  # Would wrap to 1 in an unsigned byte.
+
+
+@pytest.mark.float_array
+@pytest.mark.parametrize("cls", [APyFloatArray, APyCFloatArray])
 def test_subnormal_one_with_zero_bias(cls):
     # At bias zero, 1 is subnormal (exp=0, man=4), not zero.
     x = cls.from_float([1, 2], 4, 3, bias=0)
@@ -117,17 +129,15 @@ def test_array_from_float_raises(float_array: type[APyCFloatArray]):
     # Too many exponent bits
     with pytest.raises(
         ValueError,
-        match=r"APyC?FloatArray\.from_(float)|(complex): "
-        + r"exponent bits must be a non-negative integer less or equal to .. but 300 "
-        + r"was given",
+        match=r"APyC?FloatArray\.from_(float|complex): "
+        + r"exponent bits must be between 1 and 30 but 300 was given",
     ):
         _ = float_array.from_float([0], 300, 5)
 
     with pytest.raises(
         ValueError,
-        match=r"APyC?FloatArray\.from_(float)|(complex): "
-        + r"exponent bits must be a non-negative integer less or equal to .. but -300 "
-        + r"was given",
+        match=r"APyC?FloatArray\.from_(float|complex): "
+        + r"exponent bits must be between 1 and 30 but -300 was given",
     ):
         _ = float_array.from_float([0], -300, 5)
 
@@ -267,16 +277,14 @@ def test_array_cast_raises(float_array: type[APyCFloatArray]):
     with pytest.raises(
         ValueError,
         match=r"APyC?FloatArray\.cast: "
-        + r"exponent bits must be a non-negative integer less or equal to .. but 300 "
-        + r"was given",
+        + r"exponent bits must be between 1 and 30 but 300 was given",
     ):
         _ = float_array([0], [0], [0], 5, 5).cast(300, 5)
 
     with pytest.raises(
         ValueError,
         match=r"APyC?FloatArray\.cast: "
-        + r"exponent bits must be a non-negative integer less or equal to .. but -300 "
-        + r"was given",
+        + r"exponent bits must be between 1 and 30 but -300 was given",
     ):
         _ = float_array([0], [0], [0], 5, 5).cast(-300, 5)
 
@@ -306,16 +314,14 @@ def test_array_from_array_raises(float_array: type[APyCFloatArray]):
     with pytest.raises(
         ValueError,
         match=r"APyC?FloatArray\.cast: "
-        + r"exponent bits must be a non-negative integer less or equal to .. but 300 "
-        + r"was given",
+        + r"exponent bits must be between 1 and 30 but 300 was given",
     ):
         _ = float_array.from_array(np.array([[1, 2, 3, 4]]), 5, 5).cast(300, 5)
 
     with pytest.raises(
         ValueError,
         match=r"APyC?FloatArray\.cast: "
-        + r"exponent bits must be a non-negative integer less or equal to .. but -300 "
-        + r"was given",
+        + r"exponent bits must be between 1 and 30 but -300 was given",
     ):
         _ = float_array.from_array(np.array([[1, 2, 3, 4]]), 5, 5).cast(-300, 5)
 
@@ -342,7 +348,7 @@ def test_from_bits():
     # Test raises
     with pytest.raises(
         ValueError,
-        match=r"APyFloatArray\.from_bits: exponent bits must be a non-negative integer less or equal to .. but 300 was given",
+        match=r"APyFloatArray\.from_bits: exponent bits must be between 1 and 30 but 300 was given",
     ):
         APyFloatArray.from_bits([0], 300, 5)
 

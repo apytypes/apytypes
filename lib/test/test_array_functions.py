@@ -1144,7 +1144,7 @@ def test_full(shape: tuple[int, int]):
     # Test cases for APyFloatArray
     check_full(APyFloatArray, shape[0] + shape[1], exp_bits=13, man_bits=28)
     check_full(APyFloatArray, shape[0] + shape[1], exp_bits=16, man_bits=5, bias=8)
-    check_full(APyFloatArray, fill_value=shape[0] + shape[1], exp_bits=0, man_bits=5)
+    check_full(APyFloatArray, fill_value=1, exp_bits=1, man_bits=5)
 
     # Test cases for APyCFixedArray
     check_full(APyCFixedArray, shape[0] + shape[1], int_bits=5, frac_bits=5)
@@ -1154,7 +1154,7 @@ def test_full(shape: tuple[int, int]):
     # Test cases for APyCFloatArray
     check_full(APyCFloatArray, shape[0] + shape[1], exp_bits=13, man_bits=28)
     check_full(APyCFloatArray, shape[0] + shape[1], exp_bits=16, man_bits=5, bias=8)
-    check_full(APyCFloatArray, fill_value=shape[0] + shape[1], exp_bits=0, man_bits=5)
+    check_full(APyCFloatArray, fill_value=1, exp_bits=1, man_bits=5)
 
 
 @pytest.mark.parametrize(

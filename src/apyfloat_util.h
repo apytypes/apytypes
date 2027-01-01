@@ -1027,11 +1027,9 @@ translate_quantization_mode(QuantizationMode quantization, bool sign)
 [[maybe_unused]] static APY_INLINE std::uint8_t
 check_exponent_format(int exp_bits, std::string_view exception_msg_prefix = "apytypes")
 {
-    if ((unsigned(exp_bits) > _EXP_LIMIT_BITS) || (exp_bits < 0)) {
+    if (exp_bits < 1 || unsigned(exp_bits) > _EXP_LIMIT_BITS) {
         std::string msg = fmt::format(
-            "{}: "
-            "exponent bits must be a non-negative integer less or equal to {} but {} "
-            "was given",
+            "{}: exponent bits must be between 1 and {} but {} was given",
             exception_msg_prefix,
             _EXP_LIMIT_BITS,
             exp_bits

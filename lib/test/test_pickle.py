@@ -84,6 +84,15 @@ def test_pickle_apyfixedarray(
     unpickle_and_assert_identical(fx_ref, filepath)
 
 
+@pytest.mark.parametrize("cls", [APyFloat, APyCFloat, APyFloatArray, APyCFloatArray])
+def test_unpickle_zero_exponent_width(cls):
+    value = [1.0] if cls in (APyFloatArray, APyCFloatArray) else 1.0
+    obj = cls.from_float(value, exp_bits=1, man_bits=3)
+    _, *data = obj.__getstate__()
+    with pytest.raises(ValueError, match="exponent bits"):
+        cls.__new__(cls).__setstate__(((0, 3, 0), *data))
+
+
 @pytest.mark.parametrize("exp_bits", [3, 10, 30])
 @pytest.mark.parametrize("man_bits", [3, 10, 20, 60])
 @pytest.mark.parametrize("bias", [None, 30])

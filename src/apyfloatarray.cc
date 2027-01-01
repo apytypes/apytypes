@@ -1277,6 +1277,7 @@ void APyFloatArray::python_unpickle(
 {
     auto&& [spec, shape, data] = state;
     auto&& [exp_bits, man_bits, bias] = spec;
+    check_exponent_format(exp_bits, "APyFloatArray.__setstate__");
     APyFloatArray fp_res(shape, exp_bits, man_bits, bias);
     auto from_tuple = [](auto&& tuple) { return APyFloatData::from_tuple(tuple); };
     std::transform(

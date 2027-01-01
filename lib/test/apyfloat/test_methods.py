@@ -76,16 +76,30 @@ def real_is_inf(fp: APyFloat | APyCFloat) -> bool:
 
 
 @pytest.mark.parametrize("apyfloat", [APyFloat, APyCFloat])
+def test_minimum_exponent_width(apyfloat):
+    one = apyfloat.from_float(1.0, exp_bits=1, man_bits=3)
+    assert one.bias == 0
+    assert one.is_identical(apyfloat(0, 0, 4, 1, 3))
+
+    with pytest.raises(ValueError, match="exponent bits"):
+        apyfloat(0, 0, 0, exp_bits=0, man_bits=3, bias=0)
+    with pytest.raises(ValueError, match="exponent bits"):
+        apyfloat.from_float(APyFloat.zero(5, 3), exp_bits=0, man_bits=3)
+    with pytest.raises(ValueError, match="exponent bits"):
+        one.cast(exp_bits=0)
+
+
+@pytest.mark.parametrize("apyfloat", [APyFloat, APyCFloat])
 def test_scalar_constructor_raises(apyfloat: type[APyCFloat]):
     # Too many exponent bits
     with pytest.raises(
         ValueError,
-        match=r"APyC?Float\.__init__: exponent bits must be a non-negative integer less or equal to .. but 300 was given",
+        match=r"APyC?Float\.__init__: exponent bits must be between 1 and 30 but 300 was given",
     ):
         _ = apyfloat(0, 0, 0, 300, 5)
     with pytest.raises(
         ValueError,
-        match=r"APyC?Float\.__init__: exponent bits must be a non-negative integer less or equal to .. but -300 was given",
+        match=r"APyC?Float\.__init__: exponent bits must be between 1 and 30 but -300 was given",
     ):
         _ = apyfloat(0, 0, 0, -300, 5)
     # Too many mantissa bits
@@ -106,12 +120,12 @@ def test_scalar_from_float_constructor_raises(apyfloat: type[APyCFloat]):
     # Too many exponent bits
     with pytest.raises(
         ValueError,
-        match=r"APyC?Float\.from_float: exponent bits must be a non-negative integer less or equal to .. but 300 was given",
+        match=r"APyC?Float\.from_float: exponent bits must be between 1 and 30 but 300 was given",
     ):
         _ = apyfloat.from_float(0.0, exp_bits=300, man_bits=5)
     with pytest.raises(
         ValueError,
-        match=r"APyC?Float\.from_float: exponent bits must be a non-negative integer less or equal to .. but -300 was given",
+        match=r"APyC?Float\.from_float: exponent bits must be between 1 and 30 but -300 was given",
     ):
         _ = apyfloat.from_float(0.0, exp_bits=-300, man_bits=5)
     # Too many mantissa bits
@@ -131,12 +145,12 @@ def test_scalar_from_bits_raises():
     # Too many exponent bits
     with pytest.raises(
         ValueError,
-        match=r"APyC?Float\.from_bits: exponent bits must be a non-negative integer less or equal to .. but 300 was given",
+        match=r"APyC?Float\.from_bits: exponent bits must be between 1 and 30 but 300 was given",
     ):
         _ = APyFloat.from_bits(0, 300, 5)
     with pytest.raises(
         ValueError,
-        match=r"APyC?Float\.from_bits: exponent bits must be a non-negative integer less or equal to .. but -300 was given",
+        match=r"APyC?Float\.from_bits: exponent bits must be between 1 and 30 but -300 was given",
     ):
         _ = APyFloat.from_bits(0, -300, 5)
     # Too many mantissa bits
@@ -157,12 +171,12 @@ def test_scalar_cast_raises(apyfloat: type[APyCFloat]):
     # Too many exponent bits
     with pytest.raises(
         ValueError,
-        match=r"APyC?Float\.cast: exponent bits must be a non-negative integer less or equal to .. but 300 was given",
+        match=r"APyC?Float\.cast: exponent bits must be between 1 and 30 but 300 was given",
     ):
         _ = apyfloat(0, 0, 0, 5, 5).cast(300, 5)
     with pytest.raises(
         ValueError,
-        match=r"APyC?Float\.cast: exponent bits must be a non-negative integer less or equal to .. but -300 was given",
+        match=r"APyC?Float\.cast: exponent bits must be between 1 and 30 but -300 was given",
     ):
         _ = apyfloat(0, 0, 0, 5, 5).cast(-300, 5)
     # Too many mantissa bits
@@ -791,13 +805,13 @@ def test_zero_inf_nan_creation(func: str):
     # Too many exponent bits
     with pytest.raises(
         ValueError,
-        match=f"APyC?Float.{func}: exponent bits must be a non-negative integer less or equal to .. but 300 was given",
+        match=f"APyC?Float.{func}: exponent bits must be between 1 and 30 but 300 was given",
     ):
         eval(f"APyFloat.{func}(300, 5)")
 
     with pytest.raises(
         ValueError,
-        match=f"APyC?Float.{func}: exponent bits must be a non-negative integer less or equal to .. but -300 was given",
+        match=f"APyC?Float.{func}: exponent bits must be between 1 and 30 but -300 was given",
     ):
         eval(f"APyFloat.{func}(-300, 5)")
 

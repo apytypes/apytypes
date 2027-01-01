@@ -92,6 +92,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Floating-point formats now require at least one exponent bit. A zero-bit
+  mantissa is still supported.
 - Complex-real fixed-point multiplications now produce results with one less.
   integer bit compared to earlier, i.e., the number of bits one would expect.
   This also holds for operations with Python integers and floats.
