@@ -117,9 +117,10 @@ APyFloat APyFloat::from_number(
 {
     if (auto integer = integer_scalar(py_obj)) {
         return APyFloat::from_integer(*integer, exp_bits, man_bits, bias);
-    } else if (nb::isinstance<nb::float_>(py_obj)) {
-        const auto d = static_cast<double>(nb::cast<nb::float_>(py_obj));
-        return APyFloat::from_double(d, exp_bits, man_bits, bias);
+    } else if (PyFloat_Check(py_obj.ptr())) {
+        return APyFloat::from_double(
+            PyFloat_AS_DOUBLE(py_obj.ptr()), exp_bits, man_bits, bias
+        );
     } else if (nb::isinstance<APyFixed>(py_obj)) {
         const auto d = static_cast<APyFixed>(nb::cast<APyFixed>(py_obj));
         return APyFloat::from_fixed(d, exp_bits, man_bits, bias);

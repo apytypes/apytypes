@@ -68,6 +68,16 @@ cast_special_mantissa(man_t man, man_t dst_leading_one)
     return man < dst_leading_one ? man : 1;
 }
 
+// Round the retained bits to nearest, ties to even. Add half an ulp minus
+// one, plus one if the retained LSB (possibly the hidden bit) is odd.
+[[maybe_unused]] static APY_INLINE man_t
+round_double_mantissa(man_t man, int discard, bool hidden_lsb)
+{
+    const man_t below_half = (1ULL << (discard - 1)) - 1;
+    const man_t odd = ((man >> discard) & 1) | hidden_lsb;
+    return (man + below_half + odd) >> discard;
+}
+
 // Convert binary64 fields to a validated destination format, rounding ties to even.
 [[maybe_unused]] static APY_INLINE void floating_point_from_double_fields(
     bool sign, exp_t src_exp, man_t src_man, const APyFloatSpec& dst, APyFloatData& out
@@ -114,12 +124,8 @@ cast_special_mantissa(man_t man, man_t dst_leading_one)
 
     if (shift < 0) {
         const int discard = -shift;
-        const man_t guard = (man >> (discard - 1)) & 1;
-        const bool sticky = (man & ((1ULL << (discard - 1)) - 1)) != 0;
-        // Round up on a tie only if the retained mantissa is odd.
-        man >>= discard;
         const bool hidden_lsb = dst.man_bits == 0 && exp != 0;
-        man += guard & (man | sticky | hidden_lsb);
+        man = round_double_mantissa(man, discard, hidden_lsb);
         if (man == (1ULL << dst.man_bits)) {
             ++exp;
             man = 0;
