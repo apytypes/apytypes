@@ -57,6 +57,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Nesting the same context instance now restores the previous settings at
+  each exit, including the floating-point random number generator state.
+  Floating-point accumulators inherit the active quantization mode on entry
+  rather than at construction when no mode is specified.
 - `expand_dims` now raises `ValueError` instead of `StopIteration` for repeated
   axes, including equivalent positive and negative indices.
 - `full_like` now inherits the input array's format, including its exponent
