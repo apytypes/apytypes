@@ -2,6 +2,7 @@
 #include "apycfloatarray_iterator.h"
 #include "apyfloat_util.h"
 #include "apyfloatarray.h"
+#include "float_sequence.h"
 #include "nanobind_util.h"
 
 #include <nanobind/nanobind.h>
@@ -538,13 +539,17 @@ void bind_cfloat_array(nb::module_& m)
         )
         .def_static(
             "from_array",
-            [](const nb::ndarray<nb::c_contig>& ndarray,
+            [](const nb::typed<nb::handle, nb::ndarray<nb::c_contig>>& input,
                std::optional<int> exp_bits,
                std::optional<int> man_bits,
                std::optional<exp_t> bias,
                const nb::object& spec) {
                 apply_float_spec(spec, exp_bits, man_bits, bias);
                 require_float_bit_spec(exp_bits, man_bits);
+                nb::ndarray<nb::c_contig> ndarray;
+                if (!try_float_ndarray(input, ndarray)) {
+                    throw nb::next_overload();
+                }
                 return APyCFloatArray::from_array(ndarray, *exp_bits, *man_bits, bias);
             },
             nb::arg("ndarray"),
@@ -555,6 +560,9 @@ void bind_cfloat_array(nb::module_& m)
             nb::arg("spec") = nb::none(),
             R"pbdoc(
             Create an :class:`APyCFloatArray` from an ndarray.
+
+            NumPy inputs include :class:`numpy.float16` and arrays with the
+            :code:`ml_dtypes.bfloat16` dtype.
 
             Parameters
             ----------

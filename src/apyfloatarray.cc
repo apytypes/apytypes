@@ -1294,9 +1294,8 @@ APyFloatArray APyFloatArray::from_numbers(
     std::optional<exp_t> bias
 )
 {
-    if (nb::isinstance<nb::ndarray<>>(number_seq)) {
-        // Sequence is NDArray. Initialize using `from_array`.
-        auto ndarray = nb::cast<nb::ndarray<nb::c_contig>>(number_seq);
+    nb::ndarray<nb::c_contig> ndarray;
+    if (try_float_ndarray(number_seq, ndarray)) {
         return from_array(ndarray, exp_bits, man_bits, bias);
     }
 
@@ -1372,6 +1371,9 @@ void APyFloatArray::_set_values_from_ndarray(const nb::ndarray<nb::c_contig>& nd
     // conversion will take place
     CHECK_AND_SET_VALUES_FROM_NPTYPE(double);
     CHECK_AND_SET_VALUES_FROM_NPTYPE(float);
+    if (try_write_float16<1>(ndarray, _data.data(), _nitems, dst)) {
+        return;
+    }
     CHECK_AND_SET_VALUES_FROM_NPTYPE(std::int64_t);
     CHECK_AND_SET_VALUES_FROM_NPTYPE(std::int32_t);
     CHECK_AND_SET_VALUES_FROM_NPTYPE(std::int16_t);

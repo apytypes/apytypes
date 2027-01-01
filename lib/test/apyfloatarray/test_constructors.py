@@ -265,9 +265,39 @@ def test_special_value_numpy_from_double():
     assert b.is_identical(c)
 
 
+@pytest.mark.parametrize("array_type", [APyFloatArray, APyCFloatArray])
+@pytest.mark.parametrize("dtype", ["float16", "bfloat16"])
+def test_from_numpy_16bit_floats(array_type, dtype):
+    np = pytest.importorskip("numpy")
+    if dtype == "bfloat16":
+        dtype = pytest.importorskip("ml_dtypes").bfloat16
+        native = (8, 7, 127)
+    else:
+        native = (5, 10, 15)
+
+    # Cover all encodings, including subnormals, signed zeros and NaN payloads.
+    values = np.arange(65536, dtype=np.uint16).view(dtype).reshape(256, 256)
+    with np.errstate(invalid="ignore"):
+        widened = values.astype(np.float64)
+    for spec in (native, (4, 3, 5), (11, 52, 1023)):
+        expected = array_type.from_array(widened, *spec)
+        assert array_type.from_array(values, *spec).is_identical(expected)
+
+    # The iterable entry point must also handle non-contiguous arrays.
+    actual = array_type.from_float(values.T, *native)
+    assert actual.is_identical(array_type.from_array(widened.T, *native))
+
+    sample = values[1, :8]
+    reference = array_type.from_array(widened[1, :8], *native)
+    sample.flags.writeable = False
+    assert array_type.from_array(sample, *native).is_identical(reference)
+    swapped = sample.astype(sample.dtype.newbyteorder())
+    assert array_type.from_array(swapped, *native).is_identical(reference)
+
+
 def test_from_numpy_raises():
     np = pytest.importorskip("numpy")
-    a = np.asarray([[1e-323, float("inf")], [float("nan"), 0.0]], dtype="half")
+    a = np.asarray([True, False])
     with pytest.raises(TypeError, match=r"APyFloatArray::from_array\(\): unsupported"):
         APyFloatArray.from_float(a, 14, 60)
 
