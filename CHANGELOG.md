@@ -57,6 +57,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `full_like` now inherits the input array's format, including its exponent
+  bias, when no bit specifiers are given.
 - Constructing an `APyCFloat` from another `APyCFloat` no longer loses
   precision through an intermediate binary64 conversion.
 - Floating-point array factories and unpickling now reject mantissa widths

@@ -2046,7 +2046,7 @@ def full_like(
 @overload
 def full_like(
     a: APyCFixedArray,
-    fill_value: APyScalar | int | float,
+    fill_value: APyScalar | int | float | complex,
     *,
     int_bits: int | None = None,
     frac_bits: int | None = None,
@@ -2060,7 +2060,7 @@ def full_like(
 @overload
 def full_like(
     a: APyCFloatArray,
-    fill_value: APyScalar | int | float,
+    fill_value: APyScalar | int | float | complex,
     *,
     int_bits: int | None = None,
     frac_bits: int | None = None,
@@ -2087,7 +2087,7 @@ def full_like(
 
 def full_like(
     a: APyArray,
-    fill_value: APyScalar | int | float,
+    fill_value: APyScalar | int | float | complex,
     *,
     int_bits: int | None = None,
     frac_bits: int | None = None,
@@ -2097,20 +2097,19 @@ def full_like(
     bias: int | None = None,
 ) -> APyArray:
     """
-    Return an array with all values initialized to `fill_value`, with the same shape and
-    type as `a`.
+    Return an array filled with `fill_value` and the same shape and type as `a`.
 
-    The type and bit-specifiers of the returned array can be overwritten through the
-    bit-specifier arguments. To overwrite the type, either specify exactly two of three
-    from `int_bits`, `frac_bits`, and `bits`, for :class:`APyFixedArray`, or specify
-    both `exp_bits` and `man_bits` for :class:`APyFloatArray`.
+    By default, `fill_value` is converted to the format of `a`, including its
+    exponent bias for floating-point arrays. To override the format, specify
+    two of `int_bits`, `frac_bits`, and `bits` for fixed-point arrays, or both
+    `exp_bits` and `man_bits` for floating-point arrays.
 
     Parameters
     ----------
-    a : :class:`APyFloatArray` or :class:`APyFixedArray`
-        The shape and array type of the returned array.
-    fill_value : :class:`APyFloat` or :class:`APyFixed` or int or float
-        The value to fill the array with.
+    a : APyTypes array
+        Template for the shape, array type, and default format.
+    fill_value : APyTypes scalar, int, float, or complex
+        The value to fill the array with. Complex values require a complex array.
     int_bits : :class:`int`, optional
         Number of fixed-point integer bits.
     frac_bits : :class:`int`, optional
@@ -2122,17 +2121,23 @@ def full_like(
     man_bits : :class:`int`, optional
         Number of floating-point mantissa bits.
     bias : :class:`int`, optional
-        Exponent bias. If not provided, *bias* is ``2**(exp_bits - 1) - 1``.
+        Exponent bias. When overriding the floating-point format, this defaults
+        to ``2**(exp_bits - 1) - 1``.
 
     Returns
     -------
-    result : :class:`APyFloatArray` or :class:`APyFixedArray`
-        Array filled with fill_value, having the same shape and type as `a`.
+    result : APyTypes array
+        Array filled with `fill_value`, having the same shape and type as `a`.
     """
     try:
         full = a.full
     except AttributeError:
         raise TypeError(f"Cannot make full array of type {type(a)}")
+
+    if all(
+        arg is None for arg in (int_bits, frac_bits, bits, exp_bits, man_bits, bias)
+    ):
+        return full(a.shape, _fill_value_for_spec(fill_value, a))
 
     fill_value = _determine_fill_value(
         fill_value, int_bits, frac_bits, bits, exp_bits, man_bits, bias
@@ -3143,7 +3148,7 @@ def _specifiers_from_spec(
 
 
 def _fill_value_for_spec(
-    fill_value: APyScalar | int | float, spec: APyScalar | APyArray
+    fill_value: APyScalar | int | float | complex, spec: APyScalar | APyArray
 ) -> APyScalar:
     int_bits, frac_bits, _, exp_bits, man_bits, bias, force_complex = (
         _specifiers_from_spec(spec)
