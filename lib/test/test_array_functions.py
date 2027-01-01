@@ -1195,6 +1195,25 @@ def test_creation_functions_spec(scalar_type, array_type, kwargs):
         full((2, 2), scalar_spec, spec=array_spec)
 
 
+@pytest.mark.parametrize(
+    ("array_type", "scalar_type", "kwargs"),
+    [
+        (APyFixedArray, APyFixed, {"int_bits": 5, "frac_bits": 3}),
+        (APyCFixedArray, APyCFixed, {"int_bits": 5, "frac_bits": 3}),
+        (APyFloatArray, APyFloat, {"exp_bits": 5, "man_bits": 3, "bias": 9}),
+        (APyCFloatArray, APyCFloat, {"exp_bits": 5, "man_bits": 3, "bias": 9}),
+    ],
+)
+def test_full_like_inherits_format(array_type, scalar_type, kwargs):
+    a = array_type.zeros((2, 3), **kwargs)
+    for value in (1, -1.25, scalar_type.from_float(1.5, 8, 7)):
+        expected = array_type.from_float([[value] * 3] * 2, **kwargs)
+        assert full_like(a, value).is_identical(expected)
+    if array_type in (APyCFixedArray, APyCFloatArray):
+        expected = array_type.from_complex([[1 + 2j] * 3] * 2, **kwargs)
+        assert full_like(a, 1 + 2j).is_identical(expected)
+
+
 @pytest.mark.parametrize("shape", [(i, j) for i in range(1, 5) for j in range(1, 5)])
 def test_full_like(shape: tuple[int, int]):
     def check_full_like(
