@@ -178,6 +178,10 @@ APyCFloat APyCFloat::from_number(
     } else if (nb::isinstance<nb::float_>(py_obj)) {
         double val = static_cast<double>(nb::cast<nb::float_>(py_obj));
         return APyCFloat::from_double(val, exp_bits, man_bits, bias);
+    } else if (nb::isinstance<APyCFloat>(py_obj)) {
+        // Cast both components directly, without rounding through binary64.
+        const auto& fp = nb::cast<const APyCFloat&>(py_obj);
+        return fp.cast(exp_bits, man_bits, bias, QuantizationMode::RND_CONV);
     } else if (nb::isinstance<std::complex<double>>(py_obj)) {
         std::complex<double> cplx = nb::cast<std::complex<double>>(py_obj);
         return APyCFloat::from_complex(cplx, exp_bits, man_bits, bias);

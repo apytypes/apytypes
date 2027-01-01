@@ -2,7 +2,14 @@ import numbers
 
 import pytest
 
-from apytypes import APyCFixed, APyCFloat, APyFixed, APyFloat
+from apytypes import (
+    APyCFixed,
+    APyCFloat,
+    APyFixed,
+    APyFloat,
+    APyFloatQuantizationContext,
+    QuantizationMode,
+)
 
 
 def test_constructor_raises():
@@ -111,6 +118,21 @@ def test_from_fixed(bias, exp):
     value = APyFixed(-(2**60 + 1), int_bits=5, frac_bits=60)
     expected = APyCFloat((1, 0), (exp, 0), (1, 0), 5, 60, bias=bias)
     assert APyCFloat.from_number(value, 5, 60, bias=bias).is_identical(expected)
+
+
+@pytest.mark.parametrize(
+    "factory", [APyCFloat.from_complex, APyCFloat.from_float, APyCFloat.from_number]
+)
+def test_from_cfloat_preserves_precision(factory):
+    value = APyCFloat((0, 1), (12, 12), (1, 3), 5, 60, bias=12)
+    assert factory(value, spec=value).is_identical(value)
+
+    # Binary64 would collapse both magnitudes to the same halfway value.
+    tie = 1 << 56
+    value = APyCFloat((0, 1), (12, 12), (tie, tie + 1), 5, 60, bias=12)
+    expected = APyCFloat((0, 1), (15, 15), (0, 1), 5, 3)
+    with APyFloatQuantizationContext(QuantizationMode.TRN_ZERO):
+        assert factory(value, 5, 3).is_identical(expected)
 
 
 def test_from_cfixed():

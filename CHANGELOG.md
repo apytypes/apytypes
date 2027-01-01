@@ -57,6 +57,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Constructing an `APyCFloat` from another `APyCFloat` no longer loses
+  precision through an intermediate binary64 conversion.
 - Floating-point array factories and unpickling now reject mantissa widths
   outside the supported range of 0 to 61 bits.
 - Python could hang on exit after importing APyTypes on Windows with MinGW.
