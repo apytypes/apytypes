@@ -182,6 +182,8 @@ APyCFloat APyCFloat::from_number(
         std::complex<double> cplx = nb::cast<std::complex<double>>(py_obj);
         return APyCFloat::from_complex(cplx, exp_bits, man_bits, bias);
     } else if (nb::isinstance<APyFloat>(py_obj)) {
+        check_exponent_format(exp_bits, "APyCFloat.from_number");
+        check_mantissa_format(man_bits, "APyCFloat.from_number");
         const exp_t res_bias = bias ? *bias : ieee_bias(exp_bits);
         APyFloatSpec spec { std::uint8_t(exp_bits), std::uint8_t(man_bits), res_bias };
         APyFloat fp = nb::cast<APyFloat>(py_obj);
@@ -767,6 +769,7 @@ void APyCFloat::python_unpickle(
 {
     auto&& [spec, data] = state;
     auto&& [exp_bits, man_bits, bias] = spec;
+    check_exponent_format(exp_bits, "APyCFloat.__setstate__");
     auto&& re = APyFloatData::from_tuple(data[0]);
     auto&& im = APyFloatData::from_tuple(data[1]);
     new (apycfloat_ptr) APyCFloat(re, im, exp_bits, man_bits, bias);

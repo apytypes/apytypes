@@ -8,7 +8,7 @@ def test_from_bits():
     # Test raises
     with pytest.raises(
         ValueError,
-        match=r"APyCFloatArray\.from_bits: exponent bits must be a non-negative integer less or equal to .. but 300 was given",
+        match=r"APyCFloatArray\.from_bits: exponent bits must be between 1 and 30 but 300 was given",
     ):
         APyCFloatArray.from_bits([0], 300, 5)
 

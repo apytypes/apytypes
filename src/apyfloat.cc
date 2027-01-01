@@ -248,12 +248,11 @@ APyFloat APyFloat::cast(
 {
     const auto actual_exp_bits = new_exp_bits.value_or(exp_bits);
     const auto actual_man_bits = new_man_bits.value_or(man_bits);
-    const auto actual_bias = new_bias ? *new_bias : ieee_bias(actual_exp_bits);
-    const auto qntz = arg_qntz ? *arg_qntz : get_float_quantization_mode();
-
     check_exponent_format(actual_exp_bits, "APyFloat.cast");
     check_mantissa_format(actual_man_bits, "APyFloat.cast");
 
+    const auto actual_bias = new_bias ? *new_bias : ieee_bias(actual_exp_bits);
+    const auto qntz = arg_qntz ? *arg_qntz : get_float_quantization_mode();
     return checked_cast(actual_exp_bits, actual_man_bits, actual_bias, qntz);
 }
 
@@ -754,6 +753,7 @@ void APyFloat::python_unpickle(
     auto&& [spec, data] = state;
     auto&& [sign, exp, man] = data;
     auto&& [exp_bits, man_bits, bias] = spec;
+    check_exponent_format(exp_bits, "APyFloat.__setstate__");
     new (apyfloat_ptr) APyFloat(sign, exp, man, exp_bits, man_bits, bias);
 }
 

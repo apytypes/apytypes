@@ -139,7 +139,8 @@ Floating-point scalar with configurable format.
 
 The implementation is a generalization of the IEEE 754 standard, meaning that features
 like subnormals, infinities, and NaN, are still supported. The format is defined by the
-number of exponent and mantissa bits, and a non-negative bias. These fields are named
+number of exponent bits (at least one), mantissa bits (possibly zero), and a
+non-negative bias. These fields are named
 :attr:`exp_bits`, :attr:`man_bits`, and :attr:`bias` respectively. Similar to the
 hardware representation of a floating-point number, the value is stored using three
 fields; a sign bit :attr:`sign`, a biased exponent :attr:`exp`, and an integral mantissa

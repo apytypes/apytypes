@@ -466,14 +466,17 @@ class TestAccumulatorContext:
         with APyFloatAccumulatorContext(exp_bits=5, man_bits=2):  # should not raise
             pass
 
+        with pytest.raises(ValueError, match="exponent bits"):
+            APyFloatAccumulatorContext(exp_bits=0, man_bits=5)
+
         with pytest.raises(
             ValueError,
-            match=r"APyFloatAccumulatorContext: exponent bits must be a non-negative integer less or equal to .. but 300 was given",
+            match=r"APyFloatAccumulatorContext: exponent bits must be between 1 and 30 but 300 was given",
         ):
             _ = APyFloatAccumulatorContext(exp_bits=300, man_bits=5)
         with pytest.raises(
             ValueError,
-            match=r"APyFloatAccumulatorContext: exponent bits must be a non-negative integer less or equal to .. but -300 was given",
+            match=r"APyFloatAccumulatorContext: exponent bits must be between 1 and 30 but -300 was given",
         ):
             _ = APyFloatAccumulatorContext(exp_bits=-300, man_bits=5)
         # Too many mantissa bits

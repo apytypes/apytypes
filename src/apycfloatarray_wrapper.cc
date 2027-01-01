@@ -1,5 +1,6 @@
 #include "apycfloatarray.h"
 #include "apycfloatarray_iterator.h"
+#include "apyfloat_util.h"
 #include "apyfloatarray.h"
 #include "nanobind_util.h"
 
@@ -927,6 +928,7 @@ void bind_cfloat_array(nb::module_& m)
                const nb::object& spec) {
                 apply_float_spec(spec, exp_bits, man_bits, bias);
                 require_float_bit_spec(exp_bits, man_bits);
+                check_exponent_format(*exp_bits, "APyCFloatArray.empty");
                 return APyCFloatArray::empty(shape, *exp_bits, *man_bits, bias);
             },
             nb::arg("shape"),
@@ -953,6 +955,7 @@ void bind_cfloat_array(nb::module_& m)
                const nb::object& spec) {
                 apply_float_spec(spec, exp_bits, man_bits, bias);
                 require_float_bit_spec(exp_bits, man_bits);
+                check_exponent_format(*exp_bits, "APyCFloatArray.zeros");
                 return APyCFloatArray::zeros(shape, *exp_bits, *man_bits, bias);
             },
             nb::arg("shape"),
@@ -995,6 +998,7 @@ void bind_cfloat_array(nb::module_& m)
                const nb::object& spec) {
                 apply_float_spec(spec, exp_bits, man_bits, bias);
                 require_float_bit_spec(exp_bits, man_bits);
+                check_exponent_format(*exp_bits, "APyCFloatArray.ones");
                 return APyCFloatArray::ones(shape, *exp_bits, *man_bits, bias);
             },
             nb::arg("shape"),
@@ -1038,6 +1042,7 @@ void bind_cfloat_array(nb::module_& m)
                const nb::object& spec) {
                 apply_float_spec(spec, exp_bits, man_bits, bias);
                 require_float_bit_spec(exp_bits, man_bits);
+                check_exponent_format(*exp_bits, "APyCFloatArray.eye");
                 return APyCFloatArray::eye(n, *exp_bits, *man_bits, m, bias);
             },
             nb::arg("n"),
@@ -1083,6 +1088,7 @@ void bind_cfloat_array(nb::module_& m)
                const nb::object& spec) {
                 apply_float_spec(spec, exp_bits, man_bits, bias);
                 require_float_bit_spec(exp_bits, man_bits);
+                check_exponent_format(*exp_bits, "APyCFloatArray.identity");
                 return APyCFloatArray::identity(n, *exp_bits, *man_bits, bias);
             },
             nb::arg("n"),
