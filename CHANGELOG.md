@@ -57,6 +57,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `expand_dims` now raises `ValueError` instead of `StopIteration` for repeated
+  axes, including equivalent positive and negative indices.
 - `full_like` now inherits the input array's format, including its exponent
   bias, when no bit specifiers are given.
 - Constructing an `APyCFloat` from another `APyCFloat` no longer loses
