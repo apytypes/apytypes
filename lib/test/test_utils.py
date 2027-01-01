@@ -18,6 +18,14 @@ from apytypes import (
 )
 
 
+@pytest.mark.parametrize("constructor", [fx, fp])
+@pytest.mark.parametrize("values", [[1, 2, 3], [1j, 2, 3], [1, 2j, 3], [1, 2, 3j]])
+def test_generator_conversion(constructor, values):
+    expected = constructor(values, 4, 4)
+    actual = constructor((value for value in values), 4, 4)
+    assert actual.is_identical(expected)
+
+
 def test_fx():
     assert fx(0.3, 4, 6).is_identical(APyFixed.from_float(0.3, 4, 6))
 

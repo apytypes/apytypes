@@ -20,6 +20,7 @@ void bind_quantization_context(nb::module_& m);
 
 NB_MODULE(_apytypes, m)
 {
+    initialize_thread_pool();
     bind_common(m);
     bind_cfixed(m);
     bind_cfixed_array(m);
@@ -452,7 +453,7 @@ void bind_common(nb::module_& m)
         )
         .def(
             "n_threads",
-            []() { return thread_pool.get_thread_count(); },
+            []() { return get_thread_pool().get_thread_count(); },
             R"pbdoc(
             Return the number of threads active in the APyTypes thread pool.
 
@@ -471,7 +472,7 @@ void bind_common(nb::module_& m)
         )
         .def(
             "reset_thread_pool",
-            [](std::size_t n_threads) { thread_pool.reset(n_threads); },
+            [](std::size_t n_threads) { get_thread_pool().reset(n_threads); },
             nb::arg("n_threads"),
             R"pbdoc(
             Reset the APyTypes thread pool with a new thread count.

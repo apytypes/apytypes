@@ -895,6 +895,7 @@ static inline void run_fixed_matmul_tasks(
     Task& task
 )
 {
+    auto& thread_pool = get_thread_pool();
 #ifndef __EMSCRIPTEN__
     if (mode && mode->overflow == OverflowMode::ERROR) {
         // Detached tasks discard exceptions. Wait for all users of the column

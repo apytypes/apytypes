@@ -74,3 +74,38 @@ jobs:
     - name: Test with pytest
       run: |
         pytest --color=yes lib/test
+
+  mingw:
+    name: MinGW-w64 (Python 3.12)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      with:
+        python-version: "3.12"
+    - uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e  # v2.35.0
+      id: msys2
+      with:
+        msystem: UCRT64
+        install: mingw-w64-ucrt-x86_64-gcc
+    - name: Build with MinGW-w64
+      env:
+        CC: gcc
+        CXX: g++
+        MSYS2_ROOT: ${{ steps.msys2.outputs.msys2-location }}
+      run: |
+        $env:PATH = "$env:MSYS2_ROOT\ucrt64\bin;$env:PATH"
+        python -m pip install delvewheel
+        python -m pip wheel . --no-deps -v -Csetup-args=-Db_lto=false
+        # Bundle the MinGW runtime DLLs so child interpreters can also import the wheel.
+        python -m delvewheel repair (Get-Item apytypes-*.whl).FullName
+        python -m pip install "$((Get-Item wheelhouse/apytypes-*.whl).FullName)[test]"
+    - name: Check interpreter shutdown
+      timeout-minutes: 2
+      run: python -c "import apytypes"
+    - name: Test with pytest
+      run: python -m pytest --color=yes lib/test

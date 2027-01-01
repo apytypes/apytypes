@@ -7,8 +7,10 @@
 #include <nanobind/stl/function.h>
 namespace nb = nanobind;
 
-#include <cstdlib> // std::getenv
-#include <random>  // std::random_devive, std::mt19937_64
+#include <cstdlib>   // std::atoi, std::getenv
+#include <optional>  // std::optional
+#include <random>    // std::random_device, std::mt19937_64
+#include <stdexcept> // std::runtime_error
 
 #include <fmt/format.h>
 
@@ -183,14 +185,26 @@ std::string get_array_library_as_str()
  * *                    Threadpool for submitting parallel tasks                    * *
  * ********************************************************************************** */
 
-//! Thread count environment variable
-static const char* ENV_THREAD_COUNT = std::getenv("APYTYPES_THREAD_COUNT");
+static std::optional<ThreadPool> thread_pool_storage;
 
-//! The global APyTypes threadpool
-ThreadPool thread_pool(
-    APYTYPES_THREADPOOL_ENABLED ? (ENV_THREAD_COUNT ? std::atoi(ENV_THREAD_COUNT) : 0)
-                                : (0)
-);
+void initialize_thread_pool()
+{
+    if (thread_pool_storage) {
+        return;
+    }
+
+    // Join workers before DLL teardown. On Windows, MinGW can otherwise hang
+    // destroying condition variables after the worker threads have been stopped.
+    if (Py_AtExit([]() noexcept { thread_pool_storage.reset(); }) != 0) {
+        throw std::runtime_error("Failed to register APyTypes thread pool cleanup");
+    }
+    const char* count = std::getenv("APYTYPES_THREAD_COUNT");
+    thread_pool_storage.emplace(
+        APYTYPES_THREADPOOL_ENABLED && count ? std::atoi(count) : 0
+    );
+}
+
+ThreadPool& get_thread_pool() { return thread_pool_storage.value(); }
 
 //! The global thread pool settings
 ThreadPoolSettings thread_pool_settings {};
