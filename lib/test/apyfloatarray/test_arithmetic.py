@@ -398,6 +398,7 @@ def test_mixed_packed_custom_bias(op):
         (11, 53),
         (11, 54),
         (5, 59),
+        (11, 59),  # Short significand, but the magnitude cannot be packed.
         (4, 60),
         (11, 61),
     ],
@@ -430,6 +431,26 @@ def test_packed_add_sub_boundaries(op, e, m):
     assert op(row, row[::-1]).to_bits() == [
         values[-i - 1] for i, values in enumerate(expected)
     ]
+    for i, scalar in enumerate(row):
+        column = [values[i] for values in expected]
+        assert op(row, scalar).to_bits() == column
+        # Reflected addition uses array + scalar, including for NaN signs.
+        reflected = column if op is operator.add else expected[i]
+        assert op(scalar, row).to_bits() == reflected
+
+
+@pytest.mark.float_array
+@pytest.mark.parametrize("m", [0, 59, 60, 61])
+def test_unpacked_add_sub_half_ulp(m):
+    # At zero fraction bits the implicit one is the odd retained bit.
+    unit = 1023 << m
+    half_ulp = (1023 - m - 1) << m
+    x = APyFloatArray.from_bits([unit, unit + 1], 11, m)
+    step = APyFloat.from_bits(half_ulp, 11, m)
+    expected = [unit + 1, unit + 1] if m == 0 else [unit, unit + 2]
+    assert (x + step).to_bits() == expected
+    assert (x - (-step)).to_bits() == expected
+    assert (step - (-x)).to_bits() == expected
 
 
 @pytest.mark.float_array

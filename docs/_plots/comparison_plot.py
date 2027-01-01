@@ -11,7 +11,7 @@ def plot_timings(results, theme, colors, name, *, relative, dense_ticks=False):
         1,
         len(results),
         sharey=True,
-        figsize=(max(10, 3.5 * len(results)), 6),
+        figsize=(9, 9),
         layout="constrained",
         squeeze=False,
     )
