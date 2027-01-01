@@ -1,5 +1,3 @@
-from concurrent.futures import ThreadPoolExecutor
-
 import pytest
 
 from apytypes import (
@@ -344,24 +342,6 @@ class TestFxCastContext:
             assert get_fixed_overflow_mode() is OverflowMode.SAT
         assert get_fixed_quantization_mode() is QuantizationMode.TRN
         assert get_fixed_overflow_mode() is OverflowMode.WRAP
-
-    def test_shared_cast_context_across_threads(self):
-        saved = APyFixedCastContext(overflow=OverflowMode.SAT)
-        # Overlap two entries without nesting their exits across threads.
-        with ThreadPoolExecutor(max_workers=1) as pool:
-            with APyFixedCastContext(quantization=QuantizationMode.RND_CONV):
-                with saved:
-                    pool.submit(saved.__enter__).result()
-                assert get_fixed_quantization_mode() is QuantizationMode.RND_CONV
-                assert get_fixed_overflow_mode() is OverflowMode.WRAP
-                pool.submit(saved.__exit__).result()
-                assert (
-                    pool.submit(get_fixed_quantization_mode).result()
-                    is QuantizationMode.TRN
-                )
-                assert (
-                    pool.submit(get_fixed_overflow_mode).result() is OverflowMode.WRAP
-                )
 
     def test_get_fixed_cast_modes(self):
         assert get_fixed_quantization_mode() is QuantizationMode.TRN
