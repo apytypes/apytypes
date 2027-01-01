@@ -4,6 +4,8 @@
 #include "apytypes_common.h"
 
 #include <optional>
+#include <stdexcept>
+#include <vector>
 
 //! Base class defining the interface for contexts
 class ContextManager {
@@ -11,6 +13,33 @@ public:
     virtual ~ContextManager() = default;
     virtual void enter_context() = 0;
     virtual void exit_context() = 0;
+};
+
+class APyCFloatDivisionContext : public ContextManager {
+public:
+    explicit APyCFloatDivisionContext(ComplexDivisionMode mode)
+        : mode(mode)
+    {
+    }
+
+    void enter_context() override
+    {
+        previous.push_back(get_complex_division_mode());
+        set_complex_division_mode(mode);
+    }
+
+    void exit_context() override
+    {
+        if (previous.empty()) {
+            throw std::runtime_error("Division context has not been entered");
+        }
+        set_complex_division_mode(previous.back());
+        previous.pop_back();
+    }
+
+private:
+    ComplexDivisionMode mode;
+    std::vector<ComplexDivisionMode> previous;
 };
 
 /* ********************************************************************************** *

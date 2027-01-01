@@ -71,6 +71,16 @@ QuantizationMode get_float_quantization_mode() { return qntz_mode_fl; }
 // Set the thread-local floating-point quantization mode
 void set_float_quantization_mode(QuantizationMode mode) { qntz_mode_fl = mode; }
 
+static thread_local ComplexDivisionMode complex_division_mode
+    = ComplexDivisionMode::SMITH;
+
+ComplexDivisionMode get_complex_division_mode() { return complex_division_mode; }
+
+void set_complex_division_mode(ComplexDivisionMode mode)
+{
+    complex_division_mode = mode;
+}
+
 /* ********************************************************************************** *
  * *                Global (`thread_local`) casting mode for APyFixed               * *
  * ********************************************************************************** */

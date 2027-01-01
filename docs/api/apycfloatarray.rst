@@ -55,6 +55,14 @@
 
    .. automethod:: is_identical
 
+   Complex division
+   ----------------
+
+   The ``/`` operator applies :ref:`scalar complex division <apycfloat-division>`
+   element by element, including when broadcasting. The selected
+   :class:`~apytypes.ComplexDivisionMode` determines whether each discrete
+   real operation rounds separately or only the two final components round.
+
    Convolution
    -----------
 

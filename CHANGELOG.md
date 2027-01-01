@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Select complex floating-point division algorithms with `ComplexDivisionMode`,
+  `set_complex_division_mode` and `APyCFloatDivisionContext`. The default remains
+  Smith's method. `EXACT` rounds each component only once.
 - `empty` constructors for all array types and `apytypes.empty` for creating
   arrays with uninitialized elements.
 - `OverflowMode.ERROR` raises `OverflowError` on overflow in real and complex

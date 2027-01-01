@@ -53,6 +53,30 @@ NB_MODULE(_apytypes, m)
 
 void bind_common(nb::module_& m)
 {
+    nb::enum_<ComplexDivisionMode>(
+        m, "ComplexDivisionMode", "Algorithms for complex floating-point division."
+    )
+        .value("SMITH", ComplexDivisionMode::SMITH, "Smith's ratio method (default).")
+        .value(
+            "MSVC", ComplexDivisionMode::MSVC, "Smith's method with MSVC tie breaking."
+        )
+        .value("GCC", ComplexDivisionMode::GCC, "GCC-style scaled ratio method.")
+        .value("LLVM", ComplexDivisionMode::LLVM, "LLVM-style scaled conjugate method.")
+        .value("DIRECT", ComplexDivisionMode::DIRECT, "Unscaled conjugate method.")
+        .value("EXACT", ComplexDivisionMode::EXACT, "Round only the final components.");
+
+    m.def(
+         "get_complex_division_mode",
+         &get_complex_division_mode,
+         "Return the current thread's complex floating-point division mode."
+    )
+        .def(
+            "set_complex_division_mode",
+            &set_complex_division_mode,
+            nb::arg("mode"),
+            "Set the complex floating-point division mode for the current thread."
+        );
+
     nb::enum_<QuantizationMode>(m, "QuantizationMode")
         /*
          * Floating point aliases, must come before base modes

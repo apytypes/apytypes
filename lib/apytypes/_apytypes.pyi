@@ -6,6 +6,33 @@ from typing import Annotated, Any, Literal, overload
 import numpy
 from numpy.typing import NDArray
 
+class ComplexDivisionMode(enum.Enum):
+    """Algorithms for complex floating-point division."""
+
+    SMITH = 0
+    """Smith's ratio method (default)."""
+
+    MSVC = 1
+    """Smith's method with MSVC tie breaking."""
+
+    GCC = 2
+    """GCC-style scaled ratio method."""
+
+    LLVM = 3
+    """LLVM-style scaled conjugate method."""
+
+    DIRECT = 4
+    """Unscaled conjugate method."""
+
+    EXACT = 5
+    """Round only the final components."""
+
+def get_complex_division_mode() -> ComplexDivisionMode:
+    """Return the current thread's complex floating-point division mode."""
+
+def set_complex_division_mode(mode: ComplexDivisionMode) -> None:
+    """Set the complex floating-point division mode for the current thread."""
+
 class QuantizationMode(enum.Enum):
     TO_NEG = 0
     """Alias. Round towards negative infinity."""
@@ -9790,6 +9817,18 @@ class APyFloatArrayIterator:
 
 class ContextManager:
     pass
+
+class APyCFloatDivisionContext(ContextManager):
+    """Temporarily select the complex floating-point division algorithm."""
+
+    def __init__(self, mode: ComplexDivisionMode) -> None: ...
+    def __enter__(self) -> None: ...
+    def __exit__(
+        self,
+        exc_type: object | None = None,
+        exc_value: object | None = None,
+        traceback: object | None = None,
+    ) -> None: ...
 
 class APyFloatQuantizationContext(ContextManager):
     """
