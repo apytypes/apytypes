@@ -6,7 +6,22 @@
 Examples
 ========
 
-These are examples of how APyTypes can be used.
+Explore how the number format and the placement of rounding operations
+affect a calculation:
+
+* :ref:`sphx_glr_examples_float8.py` decodes all 256 bit patterns and shows
+  how the spacing between numbers changes.
+* :ref:`sphx_glr_examples_stochastic_rounding.py` shows how small increments
+  can accumulate correctly on average even when each one rounds away.
+* :ref:`sphx_glr_examples_iir_limit_cycles.py` shows why a fixed-point
+  filter can keep oscillating after its input stops.
+* :ref:`sphx_glr_examples_cordic.py` compares how rounding the data registers
+  affects sine and cosine in a shift-and-add CORDIC.
+* :ref:`sphx_glr_examples_fixed_point_fft.py` varies data and twiddle-factor
+  widths independently, then isolates coefficient error by comparing the
+  exact fixed-point transform matrix with the ideal DFT matrix.
+* :ref:`sphx_glr_examples_tensor_core.py` compares ways to accumulate the
+  same tile of binary16 products.
 
 
 .. raw:: html
@@ -141,6 +156,40 @@ These are examples of how APyTypes can be used.
 
 .. raw:: html
 
+    <div class="sphx-glr-thumbcontainer" tooltip="Can a stable filter keep oscillating with no input? Give a first-order infinite impulse response (IIR) filter a unit impulse, then feed it zeros. We will change only the rounding rule used to store its state.">
+
+.. only:: html
+
+  .. image:: /examples/images/thumb/sphx_glr_iir_limit_cycles_thumb.png
+    :alt:
+
+  :doc:`/examples/iir_limit_cycles`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">IIR limit cycles</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="How many of the 256 bit patterns represent normal numbers? We will decode each one and look at the distance between neighbors. Our format uses one sign bit, four exponent bits and three mantissa bits. We use APyTypes&#x27; IEEE-style special values, not a finite-only FP8 variant.">
+
+.. only:: html
+
+  .. image:: /examples/images/thumb/sphx_glr_float8_thumb.png
+    :alt:
+
+  :doc:`/examples/float8`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Anatomy of an 8-bit floating-point format</div>
+    </div>
+
+
+.. raw:: html
+
     <div class="sphx-glr-thumbcontainer" tooltip="In this example a lookup table for floating-point reciprocals is designed, assuming that each bit is implemented using an N-input LUT, suitable for FPGA, and single-precision floating-point representation.">
 
 .. only:: html
@@ -153,6 +202,40 @@ These are examples of how APyTypes can be used.
 .. raw:: html
 
       <div class="sphx-glr-thumbnail-title">Reciprocal lookup table</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="How can three matrix multipliers with binary16 inputs and binary32 accumulators produce three different answers? We will model the arithmetic of a tensor core computing a small tile of D = AB + C with C = 0. These are illustrative designs, not a bit-exact model of any particular processor.">
+
+.. only:: html
+
+  .. image:: /examples/images/thumb/sphx_glr_tensor_core_thumb.png
+    :alt:
+
+  :doc:`/examples/tensor_core`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Modeling a tensor core</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="Start at 1 and add a quarter of the distance to the next binary16 number. Repeat 1,024 times. The exact sum is 1.25, yet rounding to nearest leaves the accumulator at 1. Can random rounding recover the missing increments?">
+
+.. only:: html
+
+  .. image:: /examples/images/thumb/sphx_glr_stochastic_rounding_thumb.png
+    :alt:
+
+  :doc:`/examples/stochastic_rounding`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Stochastic rounding in repeated accumulation</div>
     </div>
 
 
@@ -192,6 +275,23 @@ These are examples of how APyTypes can be used.
 
 .. raw:: html
 
+    <div class="sphx-glr-thumbcontainer" tooltip="A CORDIC (coordinate rotation digital computer) can compute sine and cosine using shifts and additions. What changes if we round the data registers toward zero rather than toward negative infinity? We will keep the rotation decisions identical and compare both with rounding to nearest, ties to even.">
+
+.. only:: html
+
+  .. image:: /examples/images/thumb/sphx_glr_cordic_thumb.png
+    :alt:
+
+  :doc:`/examples/cordic`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Data quantization in a fixed-point CORDIC</div>
+    </div>
+
+
+.. raw:: html
+
     <div class="sphx-glr-thumbcontainer" tooltip="This example demonstrates how to invert a matrix using the LDLT decomposition. It illustrates that an algorithm written for NumPy can be directly applied to APyTypes objects, which is useful for determining the required word length, testing, and verification of hardware implementations.">
 
 .. only:: html
@@ -204,6 +304,23 @@ These are examples of how APyTypes can be used.
 .. raw:: html
 
       <div class="sphx-glr-thumbnail-title">LDLT matrix inversion</div>
+    </div>
+
+
+.. raw:: html
+
+    <div class="sphx-glr-thumbcontainer" tooltip="If we can afford two more bits, should we widen the data path or the twiddle factors? We will vary the two word lengths independently in a 256-point fast Fourier transform (FFT) and measure the signal-to-noise and distortion ratio (SNDR). We will also compare decimation in time and decimation in frequency.">
+
+.. only:: html
+
+  .. image:: /examples/images/thumb/sphx_glr_fixed_point_fft_thumb.png
+    :alt:
+
+  :doc:`/examples/fixed_point_fft`
+
+.. raw:: html
+
+      <div class="sphx-glr-thumbnail-title">Fixed-point FFT: data or twiddle bits?</div>
     </div>
 
 
@@ -224,10 +341,16 @@ These are examples of how APyTypes can be used.
    /examples/approximate_multiplication
    /examples/ode_solver
    /examples/vectorrotation
+   /examples/iir_limit_cycles
+   /examples/float8
    /examples/reciprocal_lookup
+   /examples/tensor_core
+   /examples/stochastic_rounding
    /examples/test_fp8_mul
    /examples/binary64_fixed_point
+   /examples/cordic
    /examples/ldlt_matrix_inversion
+   /examples/fixed_point_fft
 
 
 .. only:: html

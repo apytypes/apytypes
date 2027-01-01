@@ -258,10 +258,16 @@
 <li class="toctree-l2"><a class="reference internal" href="../examples/approximate_multiplication.html">Approximate floating-point multiplication</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../examples/ode_solver.html">Floating-point ODE solver</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../examples/vectorrotation.html">Fixed-point vector rotation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/iir_limit_cycles.html">IIR limit cycles</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/float8.html">Anatomy of an 8-bit floating-point format</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../examples/reciprocal_lookup.html">Reciprocal lookup table</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/tensor_core.html">Modeling a tensor core</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/stochastic_rounding.html">Stochastic rounding in repeated accumulation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../examples/test_fp8_mul.html">cocotb integration</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../examples/binary64_fixed_point.html">Rounding fixed-point results after binary64 arithmetic</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/cordic.html">Data quantization in a fixed-point CORDIC</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../examples/ldlt_matrix_inversion.html">LDLT matrix inversion</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/fixed_point_fft.html">Fixed-point FFT: data or twiddle bits?</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="../playground.html">APyTypes Playground</a></li>
@@ -912,8 +918,9 @@ both accepted; only bit-specifiers are used.</p>
 <dd><p>Change format of the fixed-point array.</p>
 <p>This is the primary method for performing quantization and
 overflowing/saturation when dealing with APyTypes fixed-point arrays.</p>
-<p>Exactly two of three bit-specifiers (<cite>bits</cite>, <cite>int_bits</cite>, <cite>frac_bits</cite>) must
-be set.</p>
+<p>Specify only <cite>int_bits</cite> to keep the current <cite>frac_bits</cite>, or only
+<cite>frac_bits</cite> to keep the current <cite>int_bits</cite>. You can also specify any
+two of <cite>bits</cite>, <cite>int_bits</cite>, and <cite>frac_bits</cite>. <cite>bits</cite> alone is not enough.</p>
 <dl class="field-list">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><dl>

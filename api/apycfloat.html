@@ -258,10 +258,16 @@
 <li class="toctree-l2"><a class="reference internal" href="../examples/approximate_multiplication.html">Approximate floating-point multiplication</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../examples/ode_solver.html">Floating-point ODE solver</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../examples/vectorrotation.html">Fixed-point vector rotation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/iir_limit_cycles.html">IIR limit cycles</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/float8.html">Anatomy of an 8-bit floating-point format</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../examples/reciprocal_lookup.html">Reciprocal lookup table</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/tensor_core.html">Modeling a tensor core</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/stochastic_rounding.html">Stochastic rounding in repeated accumulation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../examples/test_fp8_mul.html">cocotb integration</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../examples/binary64_fixed_point.html">Rounding fixed-point results after binary64 arithmetic</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/cordic.html">Data quantization in a fixed-point CORDIC</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../examples/ldlt_matrix_inversion.html">LDLT matrix inversion</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/fixed_point_fft.html">Fixed-point FFT: data or twiddle bits?</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="../playground.html">APyTypes Playground</a></li>
@@ -649,6 +655,65 @@ show its bit pattern (real, imag).</p>
 </dd></dl>
 
 </section>
+<section id="complex-division">
+<span id="apycfloat-division"></span><h2>Complex division<a class="headerlink" href="#complex-division" title="Link to this heading">¶</a></h2>
+<p>The <code class="docutils literal notranslate"><span class="pre">/</span></code> operator uses Smith’s method by default. Use
+<a class="reference internal" href="context.html#apytypes.APyCFloatDivisionContext" title="apytypes.APyCFloatDivisionContext"><code class="xref py py-class docutils literal notranslate"><span class="pre">APyCFloatDivisionContext</span></code></a> to select an algorithm for a
+block of code, or <a class="reference internal" href="context.html#apytypes.set_complex_division_mode" title="apytypes.set_complex_division_mode"><code class="xref py py-func docutils literal notranslate"><span class="pre">set_complex_division_mode()</span></code></a> to set the
+default for the current thread. The same setting applies to
+<a class="reference internal" href="apycfloatarray.html#apytypes.APyCFloatArray" title="apytypes.APyCFloatArray"><code class="xref py py-class docutils literal notranslate"><span class="pre">APyCFloatArray</span></code></a>.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">from</span><span class="w"> </span><span class="nn">apytypes</span><span class="w"> </span><span class="kn">import</span> <span class="n">APyCFloat</span><span class="p">,</span> <span class="n">APyCFloatDivisionContext</span><span class="p">,</span> <span class="n">ComplexDivisionMode</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">z</span> <span class="o">=</span> <span class="n">APyCFloat</span><span class="o">.</span><span class="n">from_complex</span><span class="p">(</span><span class="mi">1</span> <span class="o">+</span> <span class="mi">2</span><span class="n">j</span><span class="p">,</span> <span class="n">exp_bits</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span> <span class="n">man_bits</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">w</span> <span class="o">=</span> <span class="n">APyCFloat</span><span class="o">.</span><span class="n">from_complex</span><span class="p">(</span><span class="mi">3</span> <span class="o">+</span> <span class="mi">4</span><span class="n">j</span><span class="p">,</span> <span class="n">exp_bits</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span> <span class="n">man_bits</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">complex</span><span class="p">(</span><span class="n">z</span> <span class="o">/</span> <span class="n">w</span><span class="p">)</span>
+<span class="go">(0.46875+0.0859375j)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="k">with</span> <span class="n">APyCFloatDivisionContext</span><span class="p">(</span><span class="n">ComplexDivisionMode</span><span class="o">.</span><span class="n">EXACT</span><span class="p">):</span>
+<span class="gp">... </span>    <span class="nb">complex</span><span class="p">(</span><span class="n">z</span> <span class="o">/</span> <span class="n">w</span><span class="p">)</span>
+<span class="go">(0.4375+0.078125j)</span>
+</pre></div>
+</div>
+<p>For finite operands <span class="math notranslate nohighlight">\(z = a + bi\)</span> and <span class="math notranslate nohighlight">\(w = c + di \ne 0\)</span>, multiplying
+the numerator and denominator by the complex conjugate of <span class="math notranslate nohighlight">\(w\)</span> gives</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\frac{z}{w} = \frac{z\overline{w}}{w\overline{w}}
+= \frac{ac + bd}{c^2 + d^2} + i\,\frac{bc - ad}{c^2 + d^2}.\]</div>
+</div>
+<p>Rather than forming <span class="math notranslate nohighlight">\(c^2 + d^2\)</span> directly, Smith’s method computes
+<span class="math notranslate nohighlight">\(x + yi = z / w\)</span> using the larger divisor component in magnitude
+to form a ratio <span class="math notranslate nohighlight">\(r\)</span>:</p>
+<div class="math-wrapper docutils container">
+<div class="math notranslate nohighlight">
+\[\begin{split}\begin{aligned}
+|c| \ge |d|:\quad &amp; r = d/c, &amp; t &amp;= c + dr, &amp;
+    x &amp;= \frac{a + br}{t}, &amp; y &amp;= \frac{b - ar}{t}, \\
+|c| &lt; |d|:\quad &amp; r = c/d, &amp; t &amp;= cr + d, &amp;
+    x &amp;= \frac{ar + b}{t}, &amp; y &amp;= \frac{br - a}{t}.
+\end{aligned}\end{split}\]</div>
+</div>
+<p>The available <a class="reference internal" href="context.html#apytypes.ComplexDivisionMode" title="apytypes.ComplexDivisionMode"><code class="xref py py-class docutils literal notranslate"><span class="pre">ComplexDivisionMode</span></code></a> values are:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">SMITH</span></code> uses the two branches above.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">MSVC</span></code> uses the same ratio method but takes the second branch on
+equal magnitudes. This can change the sign of a zero component.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">GCC</span></code> scales the operands by a common power of two for large or
+small magnitudes and rearranges products when the ratio is tiny.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">LLVM</span></code> scales the divisor by a power of two so its larger component
+has magnitude in <span class="math notranslate nohighlight">\([1, 2)\)</span>, evaluates the conjugate formula and
+scales the quotient back.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">DIRECT</span></code> evaluates the conjugate formula without scaling.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">EXACT</span></code> evaluates both rational components exactly and rounds each
+only once, directly to the result format.</p></li>
+</ul>
+<p>Except in <code class="docutils literal notranslate"><span class="pre">EXACT</span></code>, each multiplication, addition, subtraction and division
+is a discrete real floating-point operation rounded according to the
+active quantization mode. For example, in <span class="math notranslate nohighlight">\(c + dr\)</span>, the product
+<span class="math notranslate nohighlight">\(dr\)</span> rounds before the addition. Intermediate results can overflow
+or underflow even if the exact quotient is representable.</p>
+<p>The compiler names describe algorithms adapted to APyTypes formats, not
+bit-for-bit emulation of a particular compiler or runtime. All modes use
+APyTypes’ existing handling of zero divisors, infinities and NaNs.</p>
+</section>
 <section id="comparison">
 <h2>Comparison<a class="headerlink" href="#comparison" title="Link to this heading">¶</a></h2>
 <dl class="py method">
@@ -1004,5 +1069,6 @@ see <a class="reference internal" href="quantizationoverflow.html#apytypes.get_f
     <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
     <script src="../_static/copybutton.js?v=f281be69"></script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
     </body>
 </html>

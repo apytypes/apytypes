@@ -258,10 +258,16 @@
 <li class="toctree-l2"><a class="reference internal" href="../examples/approximate_multiplication.html">Approximate floating-point multiplication</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../examples/ode_solver.html">Floating-point ODE solver</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../examples/vectorrotation.html">Fixed-point vector rotation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/iir_limit_cycles.html">IIR limit cycles</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/float8.html">Anatomy of an 8-bit floating-point format</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../examples/reciprocal_lookup.html">Reciprocal lookup table</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/tensor_core.html">Modeling a tensor core</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/stochastic_rounding.html">Stochastic rounding in repeated accumulation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../examples/test_fp8_mul.html">cocotb integration</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../examples/binary64_fixed_point.html">Rounding fixed-point results after binary64 arithmetic</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/cordic.html">Data quantization in a fixed-point CORDIC</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../examples/ldlt_matrix_inversion.html">LDLT matrix inversion</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/fixed_point_fft.html">Fixed-point FFT: data or twiddle bits?</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="../playground.html">APyTypes Playground</a></li>
@@ -312,6 +318,13 @@
         <article role="main" id="furo-main-content">
           <section id="context-handling">
 <h1>Context handling<a class="headerlink" href="#context-handling" title="Link to this heading">¶</a></h1>
+<p>Contexts save the current thread’s settings on entry and restore them on
+exit, even if an exception is raised. You can create a context in advance,
+reuse it, or nest the same instance. Each entry saves its own state.</p>
+<p>For <a class="reference internal" href="#apytypes.APyFixedCastContext" title="apytypes.APyFixedCastContext"><code class="xref py py-class docutils literal notranslate"><span class="pre">APyFixedCastContext</span></code></a>, an omitted quantization or
+overflow mode inherits the mode active on entry. Similarly, an
+<a class="reference internal" href="#apytypes.APyFloatAccumulatorContext" title="apytypes.APyFloatAccumulatorContext"><code class="xref py py-class docutils literal notranslate"><span class="pre">APyFloatAccumulatorContext</span></code></a> without an explicit quantization
+mode uses the floating-point quantization mode active on entry.</p>
 <dl class="py class">
 <dt class="sig sig-object py" id="apytypes.APyFixedCastContext">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">apytypes.</span></span><span class="sig-name descname"><span class="pre">APyFixedCastContext</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#apytypes.APyFixedCastContext" title="Link to this definition">¶</a></dt>
@@ -458,6 +471,52 @@ mode set globally, see <a class="reference internal" href="#apytypes.APyFloatQua
 
 </dd></dl>
 
+<section id="complex-floating-point-division">
+<h2>Complex floating-point division<a class="headerlink" href="#complex-floating-point-division" title="Link to this heading">¶</a></h2>
+<div class="versionadded">
+<p><span class="versionmodified added">Added in version 0.6.</span></p>
+</div>
+<dl class="py class">
+<dt class="sig sig-object py" id="apytypes.ComplexDivisionMode">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">apytypes.</span></span><span class="sig-name descname"><span class="pre">ComplexDivisionMode</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">values</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#apytypes.ComplexDivisionMode" title="Link to this definition">¶</a></dt>
+<dd><p>Algorithms for complex floating-point division.</p>
+<p>See <a class="reference internal" href="apycfloat.html#apycfloat-division"><span class="std std-ref">Complex division</span></a> for the formulas and an example of rounding
+only the final components.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="apytypes.get_complex_division_mode">
+<span class="sig-prename descclassname"><span class="pre">apytypes.</span></span><span class="sig-name descname"><span class="pre">get_complex_division_mode</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#apytypes.ComplexDivisionMode" title="ComplexDivisionMode"><span class="pre">ComplexDivisionMode</span></a></span></span><a class="headerlink" href="#apytypes.get_complex_division_mode" title="Link to this definition">¶</a></dt>
+<dd><p>Return the current thread’s complex floating-point division mode.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="apytypes.set_complex_division_mode">
+<span class="sig-prename descclassname"><span class="pre">apytypes.</span></span><span class="sig-name descname"><span class="pre">set_complex_division_mode</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">mode</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#apytypes.ComplexDivisionMode" title="ComplexDivisionMode"><span class="pre">ComplexDivisionMode</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></span><a class="headerlink" href="#apytypes.set_complex_division_mode" title="Link to this definition">¶</a></dt>
+<dd><p>Set the complex floating-point division mode for the current thread.</p>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="apytypes.APyCFloatDivisionContext">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">apytypes.</span></span><span class="sig-name descname"><span class="pre">APyCFloatDivisionContext</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#apytypes.APyCFloatDivisionContext" title="Link to this definition">¶</a></dt>
+<dd><p>Temporarily select the complex floating-point division algorithm.</p>
+<p>Entering the context saves the current thread’s mode and applies
+<code class="docutils literal notranslate"><span class="pre">mode</span></code>. Exiting restores the previous mode, even after an exception.
+This context can be nested with <a class="reference internal" href="#apytypes.APyFloatQuantizationContext" title="apytypes.APyFloatQuantizationContext"><code class="xref py py-class docutils literal notranslate"><span class="pre">APyFloatQuantizationContext</span></code></a>
+to control the algorithm and rounding independently.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">apytypes</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">ap</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">ap</span><span class="o">.</span><span class="n">set_complex_division_mode</span><span class="p">(</span><span class="n">ap</span><span class="o">.</span><span class="n">ComplexDivisionMode</span><span class="o">.</span><span class="n">GCC</span><span class="p">)</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="k">with</span> <span class="n">ap</span><span class="o">.</span><span class="n">APyCFloatDivisionContext</span><span class="p">(</span><span class="n">ap</span><span class="o">.</span><span class="n">ComplexDivisionMode</span><span class="o">.</span><span class="n">EXACT</span><span class="p">):</span>
+<span class="gp">... </span>    <span class="nb">print</span><span class="p">(</span><span class="n">ap</span><span class="o">.</span><span class="n">get_complex_division_mode</span><span class="p">()</span><span class="o">.</span><span class="n">name</span><span class="p">)</span>
+<span class="go">EXACT</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="nb">print</span><span class="p">(</span><span class="n">ap</span><span class="o">.</span><span class="n">get_complex_division_mode</span><span class="p">()</span><span class="o">.</span><span class="n">name</span><span class="p">)</span>
+<span class="go">GCC</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">ap</span><span class="o">.</span><span class="n">set_complex_division_mode</span><span class="p">(</span><span class="n">ap</span><span class="o">.</span><span class="n">ComplexDivisionMode</span><span class="o">.</span><span class="n">SMITH</span><span class="p">)</span>
+</pre></div>
+</div>
+</dd></dl>
+
+</section>
 </section>
 
         </article>
@@ -537,6 +596,13 @@ mode set globally, see <a class="reference internal" href="#apytypes.APyFloatQua
 </li>
 <li><a class="reference internal" href="#apytypes.APyFloatAccumulatorContext"><code class="docutils literal notranslate"><span class="pre">APyFloatAccumulatorContext</span></code></a><ul>
 <li><a class="reference internal" href="#apytypes.APyFloatAccumulatorContext.__init__"><code class="docutils literal notranslate"><span class="pre">APyFloatAccumulatorContext.__init__()</span></code></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#complex-floating-point-division">Complex floating-point division</a><ul>
+<li><a class="reference internal" href="#apytypes.ComplexDivisionMode"><code class="docutils literal notranslate"><span class="pre">ComplexDivisionMode</span></code></a></li>
+<li><a class="reference internal" href="#apytypes.get_complex_division_mode"><code class="docutils literal notranslate"><span class="pre">get_complex_division_mode()</span></code></a></li>
+<li><a class="reference internal" href="#apytypes.set_complex_division_mode"><code class="docutils literal notranslate"><span class="pre">set_complex_division_mode()</span></code></a></li>
+<li><a class="reference internal" href="#apytypes.APyCFloatDivisionContext"><code class="docutils literal notranslate"><span class="pre">APyCFloatDivisionContext</span></code></a></li>
 </ul>
 </li>
 </ul>

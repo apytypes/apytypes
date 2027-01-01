@@ -258,10 +258,16 @@
 <li class="toctree-l2"><a class="reference internal" href="../examples/approximate_multiplication.html">Approximate floating-point multiplication</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../examples/ode_solver.html">Floating-point ODE solver</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../examples/vectorrotation.html">Fixed-point vector rotation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/iir_limit_cycles.html">IIR limit cycles</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/float8.html">Anatomy of an 8-bit floating-point format</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../examples/reciprocal_lookup.html">Reciprocal lookup table</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/tensor_core.html">Modeling a tensor core</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/stochastic_rounding.html">Stochastic rounding in repeated accumulation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../examples/test_fp8_mul.html">cocotb integration</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../examples/binary64_fixed_point.html">Rounding fixed-point results after binary64 arithmetic</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/cordic.html">Data quantization in a fixed-point CORDIC</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../examples/ldlt_matrix_inversion.html">LDLT matrix inversion</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/fixed_point_fft.html">Fixed-point FFT: data or twiddle bits?</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="../playground.html">APyTypes Playground</a></li>
@@ -552,8 +558,13 @@ used together with the other bit-specifier arguments or <cite>force_complex</cit
 <ol class="arabic simple">
 <li><p>Convert argument(s) to float</p></li>
 <li><p>Evaluate function with float argument(s)</p></li>
-<li><p>Convert result back to the same type as the argument</p></li>
+<li><p>Convert the result back to the numeric type of the first argument</p></li>
 </ol>
+<p>For floating-point arguments, the result uses the largest exponent and
+mantissa widths. The exponent bias is the rounded-down average of the
+biases scaled to the result exponent width, as in <a class="reference internal" href="apyfloat.html#apytypes.APyFloat" title="apytypes.APyFloat"><code class="xref py py-class docutils literal notranslate"><span class="pre">APyFloat</span></code></a>
+arithmetic. Mixing fixed- and floating-point arguments emits a warning
+and uses the format of the first argument’s numeric family.</p>
 <p>Hence, there may be numerical issues, but it provides a simple way to
 perform, e.g., <code class="docutils literal notranslate"><span class="pre">sin</span></code>, assuming that it is based on a look-up table.</p>
 <div class="versionadded">

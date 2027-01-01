@@ -258,10 +258,16 @@
 <li class="toctree-l2"><a class="reference internal" href="../examples/approximate_multiplication.html">Approximate floating-point multiplication</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../examples/ode_solver.html">Floating-point ODE solver</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../examples/vectorrotation.html">Fixed-point vector rotation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/iir_limit_cycles.html">IIR limit cycles</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/float8.html">Anatomy of an 8-bit floating-point format</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../examples/reciprocal_lookup.html">Reciprocal lookup table</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/tensor_core.html">Modeling a tensor core</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/stochastic_rounding.html">Stochastic rounding in repeated accumulation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../examples/test_fp8_mul.html">cocotb integration</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../examples/binary64_fixed_point.html">Rounding fixed-point results after binary64 arithmetic</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/cordic.html">Data quantization in a fixed-point CORDIC</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../examples/ldlt_matrix_inversion.html">LDLT matrix inversion</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/fixed_point_fft.html">Fixed-point FFT: data or twiddle bits?</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="../playground.html">APyTypes Playground</a></li>
@@ -764,12 +770,6 @@
 </dd></dl>
 
 <dl class="cpp function">
-<dt class="sig sig-object cpp" id="_CPPv4N8APyFixed12set_bit_pow2Eib">
-<span id="_CPPv3N8APyFixed12set_bit_pow2Eib"></span><span id="_CPPv2N8APyFixed12set_bit_pow2Eib"></span><span id="APyFixed::set_bit_pow2__i.b"></span><span class="target" id="classAPyFixed_1a3ac1212f1b9948f6e70d1c742a4a453e"></span><span class="kt"><span class="pre">void</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">set_bit_pow2</span></span></span><span class="sig-paren">(</span><span class="kt"><span class="pre">int</span></span><span class="w"> </span><span class="n sig-param"><span class="pre">n</span></span>, <span class="kt"><span class="pre">bool</span></span><span class="w"> </span><span class="n sig-param"><span class="pre">bit</span></span><span class="sig-paren">)</span><a class="headerlink" href="#_CPPv4N8APyFixed12set_bit_pow2Eib" title="Link to this definition">¶</a><br /></dt>
-<dd><p>Set the <code class="docutils literal notranslate"><span class="pre">2</span> <span class="pre">^</span> <span class="pre">n</span></code> -th bit (zero indexed) to <code class="docutils literal notranslate"><span class="pre">bit</span></code>. Undefined behaviour if bit <code class="docutils literal notranslate"><span class="pre">2</span> <span class="pre">^</span> <span class="pre">n</span></code> is located outside the limb vector. </p>
-</dd></dl>
-
-<dl class="cpp function">
 <dt class="sig sig-object cpp" id="_CPPv4NK8APyFixed8get_lsbsEv">
 <span id="_CPPv3NK8APyFixed8get_lsbsEv"></span><span id="_CPPv2NK8APyFixed8get_lsbsEv"></span><span id="APyFixed::get_lsbsC"></span><span class="target" id="classAPyFixed_1a9308a93fd5f4a8291c461342be19e05b"></span><span class="k"><span class="pre">inline</span></span><span class="w"> </span><span class="n"><span class="pre">std</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">uint64_t</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">get_lsbs</span></span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><span class="w"> </span><span class="k"><span class="pre">const</span></span><a class="headerlink" href="#_CPPv4NK8APyFixed8get_lsbsEv" title="Link to this definition">¶</a><br /></dt>
 <dd><p>Return the least significant 64-bits from the underlying limb-vector (convenience function used in <code class="docutils literal notranslate"><a class="reference internal" href="apyfloat.html#classAPyFloat"><span class="std std-ref"><span class="pre">APyFloat</span></span></a></code>) </p>
@@ -1104,7 +1104,6 @@
 <li><a class="reference internal" href="#_CPPv4NK8APyFixed13leading_signsEv"><code class="docutils literal notranslate"><span class="pre">leading_signs()</span></code></a></li>
 <li><a class="reference internal" href="#_CPPv4NK8APyFixed14trailing_zerosEv"><code class="docutils literal notranslate"><span class="pre">trailing_zeros()</span></code></a></li>
 <li><a class="reference internal" href="#_CPPv4NK8APyFixed32positive_greater_than_equal_pow2Ei"><code class="docutils literal notranslate"><span class="pre">positive_greater_than_equal_pow2()</span></code></a></li>
-<li><a class="reference internal" href="#_CPPv4N8APyFixed12set_bit_pow2Eib"><code class="docutils literal notranslate"><span class="pre">set_bit_pow2()</span></code></a></li>
 <li><a class="reference internal" href="#_CPPv4NK8APyFixed8get_lsbsEv"><code class="docutils literal notranslate"><span class="pre">get_lsbs()</span></code></a></li>
 <li><a class="reference internal" href="#_CPPv4NK8APyFixed4ipowEj"><code class="docutils literal notranslate"><span class="pre">ipow()</span></code></a></li>
 <li><a class="reference internal" href="#_CPPv4NK8APyFixed8get_zeroEv"><code class="docutils literal notranslate"><span class="pre">get_zero()</span></code></a></li>

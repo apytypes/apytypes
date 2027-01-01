@@ -258,10 +258,16 @@
 <li class="toctree-l2"><a class="reference internal" href="approximate_multiplication.html">Approximate floating-point multiplication</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ode_solver.html">Floating-point ODE solver</a></li>
 <li class="toctree-l2"><a class="reference internal" href="vectorrotation.html">Fixed-point vector rotation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="iir_limit_cycles.html">IIR limit cycles</a></li>
+<li class="toctree-l2"><a class="reference internal" href="float8.html">Anatomy of an 8-bit floating-point format</a></li>
 <li class="toctree-l2"><a class="reference internal" href="reciprocal_lookup.html">Reciprocal lookup table</a></li>
+<li class="toctree-l2"><a class="reference internal" href="tensor_core.html">Modeling a tensor core</a></li>
+<li class="toctree-l2"><a class="reference internal" href="stochastic_rounding.html">Stochastic rounding in repeated accumulation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="test_fp8_mul.html">cocotb integration</a></li>
 <li class="toctree-l2"><a class="reference internal" href="binary64_fixed_point.html">Rounding fixed-point results after binary64 arithmetic</a></li>
+<li class="toctree-l2"><a class="reference internal" href="cordic.html">Data quantization in a fixed-point CORDIC</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ldlt_matrix_inversion.html">LDLT matrix inversion</a></li>
+<li class="toctree-l2"><a class="reference internal" href="fixed_point_fft.html">Fixed-point FFT: data or twiddle bits?</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="../playground.html">APyTypes Playground</a></li>
@@ -312,7 +318,23 @@
         <article role="main" id="furo-main-content">
           <section id="examples">
 <span id="id1"></span><h1>Examples<a class="headerlink" href="#examples" title="Link to this heading">¶</a></h1>
-<p>These are examples of how APyTypes can be used.</p>
+<p>Explore how the number format and the placement of rounding operations
+affect a calculation:</p>
+<ul class="simple">
+<li><p><a class="reference internal" href="float8.html#sphx-glr-examples-float8-py"><span class="std std-ref">Anatomy of an 8-bit floating-point format</span></a> decodes all 256 bit patterns and shows
+how the spacing between numbers changes.</p></li>
+<li><p><a class="reference internal" href="stochastic_rounding.html#sphx-glr-examples-stochastic-rounding-py"><span class="std std-ref">Stochastic rounding in repeated accumulation</span></a> shows how small increments
+can accumulate correctly on average even when each one rounds away.</p></li>
+<li><p><a class="reference internal" href="iir_limit_cycles.html#sphx-glr-examples-iir-limit-cycles-py"><span class="std std-ref">IIR limit cycles</span></a> shows why a fixed-point
+filter can keep oscillating after its input stops.</p></li>
+<li><p><a class="reference internal" href="cordic.html#sphx-glr-examples-cordic-py"><span class="std std-ref">Data quantization in a fixed-point CORDIC</span></a> compares how rounding the data registers
+affects sine and cosine in a shift-and-add CORDIC.</p></li>
+<li><p><a class="reference internal" href="fixed_point_fft.html#sphx-glr-examples-fixed-point-fft-py"><span class="std std-ref">Fixed-point FFT: data or twiddle bits?</span></a> varies data and twiddle-factor
+widths independently, then isolates coefficient error by comparing the
+exact fixed-point transform matrix with the ideal DFT matrix.</p></li>
+<li><p><a class="reference internal" href="tensor_core.html#sphx-glr-examples-tensor-core-py"><span class="std std-ref">Modeling a tensor core</span></a> compares ways to accumulate the
+same tile of binary16 products.</p></li>
+</ul>
 <div id='sg-tag-list' class='sphx-glr-tag-list'></div><div class="sphx-glr-thumbnails"><div class="sphx-glr-thumbcontainer" tooltip="APyTypes provide a class for configurable floating-point numbers: APyFloat."><img alt="" src="../_images/sphx_glr_apyfloat_thumb.png" />
 <p><a class="reference internal" href="apyfloat.html"><span class="doc">APyFloat</span></a></p>
   <div class="sphx-glr-thumbnail-title">APyFloat</div>
@@ -334,18 +356,36 @@
 </div><div class="sphx-glr-thumbcontainer" tooltip="This illustrates the effect of performing a vector rotation using different number of fractional bits and different quantization schemes."><img alt="" src="../_images/sphx_glr_vectorrotation_thumb.png" />
 <p><a class="reference internal" href="vectorrotation.html"><span class="doc">Fixed-point vector rotation</span></a></p>
   <div class="sphx-glr-thumbnail-title">Fixed-point vector rotation</div>
+</div><div class="sphx-glr-thumbcontainer" tooltip="Can a stable filter keep oscillating with no input? Give a first-order infinite impulse response (IIR) filter a unit impulse, then feed it zeros. We will change only the rounding rule used to store its state."><img alt="" src="../_images/sphx_glr_iir_limit_cycles_thumb.png" />
+<p><a class="reference internal" href="iir_limit_cycles.html"><span class="doc">IIR limit cycles</span></a></p>
+  <div class="sphx-glr-thumbnail-title">IIR limit cycles</div>
+</div><div class="sphx-glr-thumbcontainer" tooltip="How many of the 256 bit patterns represent normal numbers? We will decode each one and look at the distance between neighbors. Our format uses one sign bit, four exponent bits and three mantissa bits. We use APyTypes&#x27; IEEE-style special values, not a finite-only FP8 variant."><img alt="" src="../_images/sphx_glr_float8_thumb.png" />
+<p><a class="reference internal" href="float8.html"><span class="doc">Anatomy of an 8-bit floating-point format</span></a></p>
+  <div class="sphx-glr-thumbnail-title">Anatomy of an 8-bit floating-point format</div>
 </div><div class="sphx-glr-thumbcontainer" tooltip="In this example a lookup table for floating-point reciprocals is designed, assuming that each bit is implemented using an N-input LUT, suitable for FPGA, and single-precision floating-point representation."><img alt="" src="../_images/sphx_glr_reciprocal_lookup_thumb.png" />
 <p><a class="reference internal" href="reciprocal_lookup.html"><span class="doc">Reciprocal lookup table</span></a></p>
   <div class="sphx-glr-thumbnail-title">Reciprocal lookup table</div>
+</div><div class="sphx-glr-thumbcontainer" tooltip="How can three matrix multipliers with binary16 inputs and binary32 accumulators produce three different answers? We will model the arithmetic of a tensor core computing a small tile of D = AB + C with C = 0. These are illustrative designs, not a bit-exact model of any particular processor."><img alt="" src="../_images/sphx_glr_tensor_core_thumb.png" />
+<p><a class="reference internal" href="tensor_core.html"><span class="doc">Modeling a tensor core</span></a></p>
+  <div class="sphx-glr-thumbnail-title">Modeling a tensor core</div>
+</div><div class="sphx-glr-thumbcontainer" tooltip="Start at 1 and add a quarter of the distance to the next binary16 number. Repeat 1,024 times. The exact sum is 1.25, yet rounding to nearest leaves the accumulator at 1. Can random rounding recover the missing increments?"><img alt="" src="../_images/sphx_glr_stochastic_rounding_thumb.png" />
+<p><a class="reference internal" href="stochastic_rounding.html"><span class="doc">Stochastic rounding in repeated accumulation</span></a></p>
+  <div class="sphx-glr-thumbnail-title">Stochastic rounding in repeated accumulation</div>
 </div><div class="sphx-glr-thumbcontainer" tooltip="Reference models and code for verification can be written swiftly using APyTypes, and incorporated using cocotb. Below is an exhaustive test of an eight-bit floating-point multiplier with round to nearest, ties to even."><img alt="" src="../_images/sphx_glr_test_fp8_mul_thumb.png" />
 <p><a class="reference internal" href="test_fp8_mul.html"><span class="doc">cocotb integration</span></a></p>
   <div class="sphx-glr-thumbnail-title">cocotb integration</div>
 </div><div class="sphx-glr-thumbcontainer" tooltip="Can we multiply or divide in double precision, then round back to fixed-point? The following pairs of operations have exactly representable inputs, but the two results become the same double. PyChop quantizes that double correctly; the information loss happens before it sees the value."><img alt="" src="../_images/sphx_glr_binary64_fixed_point_thumb.png" />
 <p><a class="reference internal" href="binary64_fixed_point.html"><span class="doc">Rounding fixed-point results after binary64 arithmetic</span></a></p>
   <div class="sphx-glr-thumbnail-title">Rounding fixed-point results after binary64 arithmetic</div>
+</div><div class="sphx-glr-thumbcontainer" tooltip="A CORDIC (coordinate rotation digital computer) can compute sine and cosine using shifts and additions. What changes if we round the data registers toward zero rather than toward negative infinity? We will keep the rotation decisions identical and compare both with rounding to nearest, ties to even."><img alt="" src="../_images/sphx_glr_cordic_thumb.png" />
+<p><a class="reference internal" href="cordic.html"><span class="doc">Data quantization in a fixed-point CORDIC</span></a></p>
+  <div class="sphx-glr-thumbnail-title">Data quantization in a fixed-point CORDIC</div>
 </div><div class="sphx-glr-thumbcontainer" tooltip="This example demonstrates how to invert a matrix using the LDLT decomposition. It illustrates that an algorithm written for NumPy can be directly applied to APyTypes objects, which is useful for determining the required word length, testing, and verification of hardware implementations."><img alt="" src="../_images/sphx_glr_ldlt_matrix_inversion_thumb.png" />
 <p><a class="reference internal" href="ldlt_matrix_inversion.html"><span class="doc">LDLT matrix inversion</span></a></p>
   <div class="sphx-glr-thumbnail-title">LDLT matrix inversion</div>
+</div><div class="sphx-glr-thumbcontainer" tooltip="If we can afford two more bits, should we widen the data path or the twiddle factors? We will vary the two word lengths independently in a 256-point fast Fourier transform (FFT) and measure the signal-to-noise and distortion ratio (SNDR). We will also compare decimation in time and decimation in frequency."><img alt="" src="../_images/sphx_glr_fixed_point_fft_thumb.png" />
+<p><a class="reference internal" href="fixed_point_fft.html"><span class="doc">Fixed-point FFT: data or twiddle bits?</span></a></p>
+  <div class="sphx-glr-thumbnail-title">Fixed-point FFT: data or twiddle bits?</div>
 </div></div><div class="toctree-wrapper compound">
 </div>
 <div class="sphx-glr-footer sphx-glr-footer-gallery docutils container">

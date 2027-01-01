@@ -1,11 +1,18 @@
 Comparison
 ==========
 
-Comparison matrix
------------------
+The tables compare APyTypes with other `fixed-point`_ and `floating-point`_
+libraries. “Complex values” means the library represents or quantizes both
+the real and imaginary parts in the format being compared.
 
-“Complex values” means the library represents or quantizes both the real and
-imaginary parts in the format being compared.
+The benchmarks run on every documentation build. Timings can vary between runs.
+Relative times divide each library's time by the APyTypes time for the same
+operation and format. Values below 1 indicate faster execution.
+
+.. _comparison-matrix:
+
+Fixed-point
+-----------
 
 .. list-table:: Fixed-point libraries
     :header-rows: 1
@@ -130,6 +137,126 @@ imaginary parts in the format being compared.
 .. [#fpbinaryfootnote] ``fpbinary`` provides a helper function to convert an array to a list with fixed-point numbers.
 .. [#wlfootnote] Word length counts all integer bits (including the sign bit) plus all fractional bits. The precision limit applies to intermediate results as well. A binary64 product is exact for two signed 27-bit operands, but can lose a bit for two signed 28-bit operands; see `The issue with using double for storing fixed-point numbers`_.
 
+The issue with using double for storing fixed-point numbers
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Binary64 has 53 bits of precision. Even when both operands are stored exactly,
+two different arithmetic results can round to the same double but need different
+fixed-point answers. Fixed-point **word length** is the number of integer bits
+(including the sign bit) plus the number of fractional bits. Assuming no floating-point overflow or underflow:
+
+* **Multiplication:** Up to **55 combined signed operand bits** is safe;
+  **56 bits** (**28 bits each** for equal widths) is the first possible failure.
+  Count both operand widths, not the result word: a single **55-bit signed
+  word** can already hold integers that binary64 cannot represent.
+* **Division:** Even small fixed-point operands can have an inexact quotient.
+  For in-range division with one integer bit (the sign bit) and the same fractional
+  width for both operands and the output, **28 bits each** can produce a false tie or
+  lose the probability needed for weighted stochastic rounding. **29 bits
+  each** is the first width where quotients on *opposite* sides of an output
+  midpoint can become the same double, making correct round-to-nearest
+  impossible from that double alone.
+
+.. list-table:: Signed fixed-point limits (bits) by floating-point format
+    :header-rows: 1
+
+    * - Arithmetic format
+      - Significand precision
+      - Exact storage
+      - Exact product, combined
+      - Exact product, each
+      - Division: first false / ambiguous tie
+    * - Double (binary64)
+      - 53
+      - 54
+      - 55
+      - 27
+      - 28 / 29
+    * - Single (binary32)
+      - 24
+      - 25
+      - 26
+      - 13
+      - 14 / 14
+    * - Half (binary16)
+      - 11
+      - 12
+      - 13
+      - 6
+      - 7 / 8
+    * - bfloat16
+      - 8
+      - 9
+      - 10
+      - 5
+      - 6 / 6
+
+The storage and product columns give the **largest guaranteed exact widths**: for products,
+"combined" counts both operands' bits and "each" assumes equal widths.
+The division column gives the **first widths where each tie can occur** in the
+signed fractional format described above. Division rounds to nearest, ties to
+even, in the listed floating-point format. A false tie puts a non-tie on an
+output midpoint; an ambiguous tie puts quotients from *both* sides there.
+
+See :doc:`examples/binary64_fixed_point` for the worked examples, rounding
+modes, and a comparison of APyTypes with PyChop on NumPy binary64 results.
+
+For an inner product of signed 8-bit inputs with seven fractional bits,
+**1,024 terms** are guaranteed exact with single-precision accumulation;
+**1,025 terms** can already lose a product LSB. See
+:doc:`examples/single_precision_inner_product` for the bound and a comparison
+with PyChop using binary32 storage and accumulation.
+
+.. _performance-comparison:
+
+Fixed-point performance
+~~~~~~~~~~~~~~~~~~~~~~~
+
+The benchmarks use **32-bit** and **320-bit** inputs. Each format divides
+the word equally between integer and fractional bits (16 + 16 or 160 + 160).
+The left panel shows 32-bit results and the right panel shows 320-bit results.
+
+Each matrix shows which benchmarks completed for each library. The timing
+plots use a logarithmic scale and leave missing results blank. In the relative
+plots, the horizontal line marks the APyTypes baseline. The 320-bit benchmarks
+exclude numfi because it is limited to 64 bits.
+
+.. _feature-comparison:
+
+.. rubric:: Scalars
+
+The scalar inputs are ``0.37`` and ``-1.54``. Conversion to and from Python
+``float`` is timed separately from arithmetic. The right shift is 5 bits for
+32-bit inputs and 50 bits for 320-bit inputs.
+
+.. themed-plot:: comparison_matrix
+    :alt: Fixed-point scalar benchmarks completed at 32 and 320 bits.
+
+.. themed-plot:: comparison
+    :alt: Time per fixed-point scalar operation at 32 and 320 bits.
+
+.. themed-plot:: comparison_relative
+    :alt: Fixed-point scalar operation times relative to APyTypes at 32 and 320 bits.
+
+.. rubric:: Arrays
+
+The array benchmarks time whole operations on 200 × 200 matrices and on
+vectors of 20 or 200 elements. All libraries and both formats use the same
+random inputs. Matrix–scalar operations use ``-0.37854``. Only the conversion
+benchmark includes the time to create a fixed-point array from a NumPy array.
+
+.. themed-plot:: comparison_array_matrix
+    :alt: Fixed-point array benchmarks completed at 32 and 320 bits.
+
+.. themed-plot:: comparison_array
+    :alt: Time per fixed-point array operation at 32 and 320 bits.
+
+.. themed-plot:: comparison_array_relative
+    :alt: Fixed-point array operation times relative to APyTypes at 32 and 320 bits.
+
+Floating-point
+--------------
+
 .. list-table:: Floating-point libraries
     :header-rows: 1
     :stub-columns: 1
@@ -245,99 +372,13 @@ imaginary parts in the format being compared.
 .. [#pychopfootnotefp] ``pychop`` is essentially a package to simply quantize floating-point NumPy, PyTorch, and JAX-arrays to a given fixed-point or floating-point representation. Computation still happens at the precision of the underlying array.
 .. [#binaryfootnote] This means that it is possible to get a binary representation for comparison with, e.g., a hardware implementation.
 
-The issue with using double for storing fixed-point numbers
------------------------------------------------------------
-
-Binary64 has 53 bits of precision. Even when both operands are stored exactly,
-two different arithmetic results can round to the same double but need different
-fixed-point answers. Fixed-point **word length** is the number of integer bits
-(including the sign bit) plus the number of fractional bits. Assuming no floating-point overflow or underflow:
-
-* **Multiplication:** Up to **55 combined signed operand bits** is safe;
-  **56 bits** (**28 bits each** for equal widths) is the first possible failure.
-  Count both operand widths, not the result word: a single **55-bit signed
-  word** can already hold integers that binary64 cannot represent.
-* **Division:** Even small fixed-point operands can have an inexact quotient.
-  For in-range division with one integer bit (the sign bit) and the same fractional
-  width for both operands and the output, **28 bits each** can produce a false tie or
-  lose the probability needed for weighted stochastic rounding. **29 bits
-  each** is the first width where quotients on *opposite* sides of an output
-  midpoint can become the same double, making correct round-to-nearest
-  impossible from that double alone.
-
-.. list-table:: Signed fixed-point limits (bits) by floating-point format
-    :header-rows: 1
-
-    * - Arithmetic format
-      - Significand precision
-      - Exact storage
-      - Exact product, combined
-      - Exact product, each
-      - Division: first false / ambiguous tie
-    * - Double (binary64)
-      - 53
-      - 54
-      - 55
-      - 27
-      - 28 / 29
-    * - Single (binary32)
-      - 24
-      - 25
-      - 26
-      - 13
-      - 14 / 14
-    * - Half (binary16)
-      - 11
-      - 12
-      - 13
-      - 6
-      - 7 / 8
-    * - bfloat16
-      - 8
-      - 9
-      - 10
-      - 5
-      - 6 / 6
-
-The storage and product columns give the **largest guaranteed exact widths**: for products,
-"combined" counts both operands' bits and "each" assumes equal widths.
-The division column gives the **first widths where each tie can occur** in the
-signed fractional format described above. Division rounds to nearest, ties to
-even, in the listed floating-point format. A false tie puts a non-tie on an
-output midpoint; an ambiguous tie puts quotients from *both* sides there.
-
-See :doc:`examples/binary64_fixed_point` for the worked examples, rounding
-modes, and a comparison of APyTypes with PyChop on NumPy binary64 results.
-
-For an inner product of signed 8-bit inputs with seven fractional bits,
-**1,024 terms** are guaranteed exact with single-precision accumulation;
-**1,025 terms** can already lose a product LSB. See
-:doc:`examples/single_precision_inner_product` for the bound and a comparison
-with PyChop using binary32 storage and accumulation.
-
-Performance comparison
-----------------------
-
-The benchmarks run on every documentation build. Timings can vary between runs.
-Relative times divide each library's time by the APyTypes time for the same
-operation and format. Values below 1 indicate faster execution.
-
-Fixed-point performance
-~~~~~~~~~~~~~~~~~~~~~~~
-
-.. themed-plot:: comparison
-    :alt: Benchmark numbers for different fixed-point libraries.
-
-.. themed-plot:: comparison_relative
-    :alt: Benchmark relative to APyTypes for different fixed-point libraries.
-
 Floating-point performance
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 The benchmarks use three floating-point formats: **10-bit** (E4M5),
 **44-bit** (E10M33), and **70-bit** (E13M56). Each has one sign bit.
 E denotes the number of exponent bits and M the number of stored mantissa
-bits. All three libraries round to nearest, ties to even.
+bits. All four libraries round to nearest, ties to even.
 
 The charts show the median time per operation over three timed runs after
 ``timeit`` selects the loop count. The time axis is logarithmic. In the
@@ -346,12 +387,13 @@ Unsupported operations are recorded as ``NaN`` and leave an empty bar position.
 
 .. rubric:: Scalars
 
-The scalar benchmarks compare APyTypes, arpfloat and VeriFloat.
+The scalar benchmarks compare APyTypes, arpfloat, PyMPF and VeriFloat.
 The inputs are the Python floats ``0.37`` and ``-1.54``. Arithmetic uses
 operands already rounded to the target format. Conversion to and from Python
 ``float`` is timed separately, excluding format setup. For arpfloat, converting
 from a Python float includes creating a binary64 value and casting it to the
-target format.
+target format. For PyMPF, it includes converting the Python float to an
+exact integer ratio and rounding the resulting rational to the target format.
 
 .. themed-plot:: comparison_float
     :alt: Time per floating-point scalar operation for E4M5, E10M33, and E13M56.
@@ -371,17 +413,11 @@ uses ``verifloat.matmul`` with a sequential accumulator. Both round each
 product and each running sum to the input format in index order.
 
 Only APyTypes supports all three array formats. VeriFloat arrays are limited to
-64 bits per element, and arpfloat has no native array type. The E13M56
-panel of the relative chart therefore shows only the APyTypes baseline.
+64 bits per element, and neither arpfloat nor PyMPF has a native array type.
+The E13M56 panel of the relative chart therefore shows only the APyTypes baseline.
 
 .. themed-plot:: comparison_float_array
     :alt: Array operation times for APyTypes and VeriFloat in E4M5 and E10M33, and APyTypes alone in E13M56.
 
 .. themed-plot:: comparison_float_array_relative
     :alt: Array operation times relative to APyTypes for E4M5, E10M33, and E13M56, with unsupported results left blank.
-
-Feature comparison
-------------------
-
-.. themed-plot:: comparison_matrix
-    :alt: Feature matrix for different fixed-point libraries.

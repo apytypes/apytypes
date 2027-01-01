@@ -258,10 +258,16 @@
 <li class="toctree-l2"><a class="reference internal" href="../examples/approximate_multiplication.html">Approximate floating-point multiplication</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../examples/ode_solver.html">Floating-point ODE solver</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../examples/vectorrotation.html">Fixed-point vector rotation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/iir_limit_cycles.html">IIR limit cycles</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/float8.html">Anatomy of an 8-bit floating-point format</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../examples/reciprocal_lookup.html">Reciprocal lookup table</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/tensor_core.html">Modeling a tensor core</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/stochastic_rounding.html">Stochastic rounding in repeated accumulation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../examples/test_fp8_mul.html">cocotb integration</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../examples/binary64_fixed_point.html">Rounding fixed-point results after binary64 arithmetic</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/cordic.html">Data quantization in a fixed-point CORDIC</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../examples/ldlt_matrix_inversion.html">LDLT matrix inversion</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/fixed_point_fft.html">Fixed-point FFT: data or twiddle bits?</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="../playground.html">APyTypes Playground</a></li>
@@ -318,7 +324,8 @@
 <dd><p>Floating-point scalar with configurable format.</p>
 <p>The implementation is a generalization of the IEEE 754 standard, meaning that features
 like subnormals, infinities, and NaN, are still supported. The format is defined by the
-number of exponent and mantissa bits, and a non-negative bias. These fields are named
+number of exponent bits (at least one), mantissa bits (possibly zero), and a
+non-negative bias. These fields are named
 <a class="reference internal" href="#apytypes.APyFloat.exp_bits" title="apytypes.APyFloat.exp_bits"><code class="xref py py-attr docutils literal notranslate"><span class="pre">exp_bits</span></code></a>, <a class="reference internal" href="#apytypes.APyFloat.man_bits" title="apytypes.APyFloat.man_bits"><code class="xref py py-attr docutils literal notranslate"><span class="pre">man_bits</span></code></a>, and <a class="reference internal" href="#apytypes.APyFloat.bias" title="apytypes.APyFloat.bias"><code class="xref py py-attr docutils literal notranslate"><span class="pre">bias</span></code></a> respectively. Similar to the
 hardware representation of a floating-point number, the value is stored using three
 fields; a sign bit <a class="reference internal" href="#apytypes.APyFloat.sign" title="apytypes.APyFloat.sign"><code class="xref py py-attr docutils literal notranslate"><span class="pre">sign</span></code></a>, a biased exponent <a class="reference internal" href="#apytypes.APyFloat.exp" title="apytypes.APyFloat.exp"><code class="xref py py-attr docutils literal notranslate"><span class="pre">exp</span></code></a>, and an integral mantissa

@@ -258,10 +258,16 @@
 <li class="toctree-l2"><a class="reference internal" href="../examples/approximate_multiplication.html">Approximate floating-point multiplication</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../examples/ode_solver.html">Floating-point ODE solver</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../examples/vectorrotation.html">Fixed-point vector rotation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/iir_limit_cycles.html">IIR limit cycles</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/float8.html">Anatomy of an 8-bit floating-point format</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../examples/reciprocal_lookup.html">Reciprocal lookup table</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/tensor_core.html">Modeling a tensor core</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/stochastic_rounding.html">Stochastic rounding in repeated accumulation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../examples/test_fp8_mul.html">cocotb integration</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../examples/binary64_fixed_point.html">Rounding fixed-point results after binary64 arithmetic</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/cordic.html">Data quantization in a fixed-point CORDIC</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../examples/ldlt_matrix_inversion.html">LDLT matrix inversion</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../examples/fixed_point_fft.html">Fixed-point FFT: data or twiddle bits?</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="../playground.html">APyTypes Playground</a></li>
@@ -469,6 +475,42 @@
 </dd></dl>
 
 <dl class="cpp enum-class">
+<dt class="sig sig-object cpp" id="_CPPv419ComplexDivisionMode">
+<span id="_CPPv319ComplexDivisionMode"></span><span id="_CPPv219ComplexDivisionMode"></span><span class="target" id="apytypes__common_8h_1a9f87009e8214dd08c0c81e9c948b9389"></span><span class="k"><span class="pre">enum</span></span><span class="w"> </span><span class="k"><span class="pre">class</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">ComplexDivisionMode</span></span></span><a class="headerlink" href="#_CPPv419ComplexDivisionMode" title="Link to this definition">¶</a><br /></dt>
+<dd><p><em>Values:</em></p>
+<dl class="cpp enumerator">
+<dt class="sig sig-object cpp" id="_CPPv4N19ComplexDivisionMode5SMITHE">
+<span id="_CPPv3N19ComplexDivisionMode5SMITHE"></span><span id="_CPPv2N19ComplexDivisionMode5SMITHE"></span><span class="target" id="apytypes__common_8h_1a9f87009e8214dd08c0c81e9c948b9389a496eb473a23e65ac9f20941e372561a6"></span><span class="k"><span class="pre">enumerator</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">SMITH</span></span></span><a class="headerlink" href="#_CPPv4N19ComplexDivisionMode5SMITHE" title="Link to this definition">¶</a><br /></dt>
+<dd></dd></dl>
+
+<dl class="cpp enumerator">
+<dt class="sig sig-object cpp" id="_CPPv4N19ComplexDivisionMode4MSVCE">
+<span id="_CPPv3N19ComplexDivisionMode4MSVCE"></span><span id="_CPPv2N19ComplexDivisionMode4MSVCE"></span><span class="target" id="apytypes__common_8h_1a9f87009e8214dd08c0c81e9c948b9389a0f51fc6751dcde1d4bb3760fcf465689"></span><span class="k"><span class="pre">enumerator</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">MSVC</span></span></span><a class="headerlink" href="#_CPPv4N19ComplexDivisionMode4MSVCE" title="Link to this definition">¶</a><br /></dt>
+<dd></dd></dl>
+
+<dl class="cpp enumerator">
+<dt class="sig sig-object cpp" id="_CPPv4N19ComplexDivisionMode3GCCE">
+<span id="_CPPv3N19ComplexDivisionMode3GCCE"></span><span id="_CPPv2N19ComplexDivisionMode3GCCE"></span><span class="target" id="apytypes__common_8h_1a9f87009e8214dd08c0c81e9c948b9389a32d8b233e3c58a262a0b75872297d8d5"></span><span class="k"><span class="pre">enumerator</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">GCC</span></span></span><a class="headerlink" href="#_CPPv4N19ComplexDivisionMode3GCCE" title="Link to this definition">¶</a><br /></dt>
+<dd></dd></dl>
+
+<dl class="cpp enumerator">
+<dt class="sig sig-object cpp" id="_CPPv4N19ComplexDivisionMode4LLVME">
+<span id="_CPPv3N19ComplexDivisionMode4LLVME"></span><span id="_CPPv2N19ComplexDivisionMode4LLVME"></span><span class="target" id="apytypes__common_8h_1a9f87009e8214dd08c0c81e9c948b9389a66a0128ad08b2053e4809e07fe05728c"></span><span class="k"><span class="pre">enumerator</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">LLVM</span></span></span><a class="headerlink" href="#_CPPv4N19ComplexDivisionMode4LLVME" title="Link to this definition">¶</a><br /></dt>
+<dd></dd></dl>
+
+<dl class="cpp enumerator">
+<dt class="sig sig-object cpp" id="_CPPv4N19ComplexDivisionMode6DIRECTE">
+<span id="_CPPv3N19ComplexDivisionMode6DIRECTE"></span><span id="_CPPv2N19ComplexDivisionMode6DIRECTE"></span><span class="target" id="apytypes__common_8h_1a9f87009e8214dd08c0c81e9c948b9389a4c5d06b02c97731aaa976179c62dcf76"></span><span class="k"><span class="pre">enumerator</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">DIRECT</span></span></span><a class="headerlink" href="#_CPPv4N19ComplexDivisionMode6DIRECTE" title="Link to this definition">¶</a><br /></dt>
+<dd></dd></dl>
+
+<dl class="cpp enumerator">
+<dt class="sig sig-object cpp" id="_CPPv4N19ComplexDivisionMode5EXACTE">
+<span id="_CPPv3N19ComplexDivisionMode5EXACTE"></span><span id="_CPPv2N19ComplexDivisionMode5EXACTE"></span><span class="target" id="apytypes__common_8h_1a9f87009e8214dd08c0c81e9c948b9389ac41e056424136b6e8c4e23dd6326efa1"></span><span class="k"><span class="pre">enumerator</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">EXACT</span></span></span><a class="headerlink" href="#_CPPv4N19ComplexDivisionMode5EXACTE" title="Link to this definition">¶</a><br /></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="cpp enum-class">
 <dt class="sig sig-object cpp" id="_CPPv414DotProductMode">
 <span id="_CPPv314DotProductMode"></span><span id="_CPPv214DotProductMode"></span><span class="target" id="apytypes__common_8h_1ad6edb2ea89c72f53ea1b719694d3a1ea"></span><span class="k"><span class="pre">enum</span></span><span class="w"> </span><span class="k"><span class="pre">class</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">DotProductMode</span></span></span><a class="headerlink" href="#_CPPv414DotProductMode" title="Link to this definition">¶</a><br /></dt>
 <dd><p>A positive width is a fused group (one for FMA). FULL depends on the overlap. </p>
@@ -552,6 +594,16 @@
 </div>
 <div class="breathe-sectiondef docutils container">
 <p class="breathe-sectiondef-title rubric" id="breathe-section-title-functions">Functions</p>
+<dl class="cpp function">
+<dt class="sig sig-object cpp" id="_CPPv425get_complex_division_modev">
+<span id="_CPPv325get_complex_division_modev"></span><span id="_CPPv225get_complex_division_modev"></span><span id="get_complex_division_mode"></span><span class="target" id="apytypes__common_8h_1a64eb442cb1bb2bac15accca16ffc0f57"></span><a class="reference internal" href="#_CPPv419ComplexDivisionMode" title="ComplexDivisionMode"><span class="n"><span class="pre">ComplexDivisionMode</span></span></a><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">get_complex_division_mode</span></span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#_CPPv425get_complex_division_modev" title="Link to this definition">¶</a><br /></dt>
+<dd></dd></dl>
+
+<dl class="cpp function">
+<dt class="sig sig-object cpp" id="_CPPv425set_complex_division_mode19ComplexDivisionMode">
+<span id="_CPPv325set_complex_division_mode19ComplexDivisionMode"></span><span id="_CPPv225set_complex_division_mode19ComplexDivisionMode"></span><span id="set_complex_division_mode__ComplexDivisionMode"></span><span class="target" id="apytypes__common_8h_1a03242c317b44152ec936ba9f6eb4f7c5"></span><span class="kt"><span class="pre">void</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">set_complex_division_mode</span></span></span><span class="sig-paren">(</span><a class="reference internal" href="#_CPPv419ComplexDivisionMode" title="ComplexDivisionMode"><span class="n"><span class="pre">ComplexDivisionMode</span></span></a><span class="w"> </span><span class="n sig-param"><span class="pre">mode</span></span><span class="sig-paren">)</span><a class="headerlink" href="#_CPPv425set_complex_division_mode19ComplexDivisionMode" title="Link to this definition">¶</a><br /></dt>
+<dd></dd></dl>
+
 <dl class="cpp function">
 <dt class="sig sig-object cpp" id="_CPPv48rnd64_fxv">
 <span id="_CPPv38rnd64_fxv"></span><span id="_CPPv28rnd64_fxv"></span><span id="rnd64_fx"></span><span class="target" id="apytypes__common_8h_1a248972c6fdb99258bd3264a13774ce93"></span><span class="n"><span class="pre">std</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">uint64_t</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">rnd64_fx</span></span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#_CPPv48rnd64_fxv" title="Link to this definition">¶</a><br /></dt>
@@ -696,15 +748,20 @@
 <dd><p>Convert an un-tagged <code class="docutils literal notranslate"><span class="pre">nb::ndarray</span></code> (Python capsule around <code class="docutils literal notranslate"><span class="pre">void</span> <span class="pre">*</span></code>) to a third-party array-library specific array. </p>
 </dd></dl>
 
+<dl class="cpp function">
+<dt class="sig sig-object cpp" id="_CPPv422initialize_thread_poolv">
+<span id="_CPPv322initialize_thread_poolv"></span><span id="_CPPv222initialize_thread_poolv"></span><span id="initialize_thread_pool"></span><span class="target" id="apytypes__common_8h_1a8c2bf0d01ea66d891cf33e71dd3a8329"></span><span class="kt"><span class="pre">void</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">initialize_thread_pool</span></span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#_CPPv422initialize_thread_poolv" title="Link to this definition">¶</a><br /></dt>
+<dd><p>Initialize the shared pool at module import and release it at Python shutdown. </p>
+</dd></dl>
+
+<dl class="cpp function">
+<dt class="sig sig-object cpp" id="_CPPv415get_thread_poolv">
+<span id="_CPPv315get_thread_poolv"></span><span id="_CPPv215get_thread_poolv"></span><span id="get_thread_pool"></span><span class="target" id="apytypes__common_8h_1a19ac37b9274624b5a4c54bdd78a6c451"></span><span class="n"><span class="pre">ThreadPool</span></span><span class="w"> </span><span class="p"><span class="pre">&amp;</span></span><span class="sig-name descname"><span class="n"><span class="pre">get_thread_pool</span></span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#_CPPv415get_thread_poolv" title="Link to this definition">¶</a><br /></dt>
+<dd></dd></dl>
+
 </div>
 <div class="breathe-sectiondef docutils container">
 <p class="breathe-sectiondef-title rubric" id="breathe-section-title-variables">Variables</p>
-<dl class="cpp var">
-<dt class="sig sig-object cpp" id="_CPPv411thread_pool">
-<span id="_CPPv311thread_pool"></span><span id="_CPPv211thread_pool"></span><span id="thread_pool__ThreadPool"></span><span class="target" id="apytypes__common_8h_1a4593e23836e349f770d28cbe8b6c4fac"></span><span class="n"><span class="pre">ThreadPool</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">thread_pool</span></span></span><a class="headerlink" href="#_CPPv411thread_pool" title="Link to this definition">¶</a><br /></dt>
-<dd><p>The global APyTypes threadpool. </p>
-</dd></dl>
-
 <dl class="cpp var">
 <dt class="sig sig-object cpp" id="_CPPv420thread_pool_settings">
 <span id="_CPPv320thread_pool_settings"></span><span id="_CPPv220thread_pool_settings"></span><span id="thread_pool_settings__ThreadPoolSettings"></span><span class="target" id="apytypes__common_8h_1a65378c375a4352adbfd1240b803aaaa3"></span><a class="reference internal" href="#_CPPv418ThreadPoolSettings" title="ThreadPoolSettings"><span class="n"><span class="pre">ThreadPoolSettings</span></span></a><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">thread_pool_settings</span></span></span><a class="headerlink" href="#_CPPv420thread_pool_settings" title="Link to this definition">¶</a><br /></dt>
@@ -985,6 +1042,15 @@
 <li><a class="reference internal" href="#_CPPv4N15ConvolutionMode5VALIDE"><code class="docutils literal notranslate"><span class="pre">VALID</span></code></a></li>
 </ul>
 </li>
+<li><a class="reference internal" href="#_CPPv419ComplexDivisionMode"><code class="docutils literal notranslate"><span class="pre">ComplexDivisionMode</span></code></a><ul>
+<li><a class="reference internal" href="#_CPPv4N19ComplexDivisionMode5SMITHE"><code class="docutils literal notranslate"><span class="pre">SMITH</span></code></a></li>
+<li><a class="reference internal" href="#_CPPv4N19ComplexDivisionMode4MSVCE"><code class="docutils literal notranslate"><span class="pre">MSVC</span></code></a></li>
+<li><a class="reference internal" href="#_CPPv4N19ComplexDivisionMode3GCCE"><code class="docutils literal notranslate"><span class="pre">GCC</span></code></a></li>
+<li><a class="reference internal" href="#_CPPv4N19ComplexDivisionMode4LLVME"><code class="docutils literal notranslate"><span class="pre">LLVM</span></code></a></li>
+<li><a class="reference internal" href="#_CPPv4N19ComplexDivisionMode6DIRECTE"><code class="docutils literal notranslate"><span class="pre">DIRECT</span></code></a></li>
+<li><a class="reference internal" href="#_CPPv4N19ComplexDivisionMode5EXACTE"><code class="docutils literal notranslate"><span class="pre">EXACT</span></code></a></li>
+</ul>
+</li>
 <li><a class="reference internal" href="#_CPPv414DotProductMode"><code class="docutils literal notranslate"><span class="pre">DotProductMode</span></code></a><ul>
 <li><a class="reference internal" href="#_CPPv4N14DotProductMode8SEPARATEE"><code class="docutils literal notranslate"><span class="pre">SEPARATE</span></code></a></li>
 <li><a class="reference internal" href="#_CPPv4N14DotProductMode4FULLE"><code class="docutils literal notranslate"><span class="pre">FULL</span></code></a></li>
@@ -1008,6 +1074,8 @@
 <li><a class="reference internal" href="#_CPPv4N22ThirdPartyArrayLibrary4CUPYE"><code class="docutils literal notranslate"><span class="pre">CUPY</span></code></a></li>
 </ul>
 </li>
+<li><a class="reference internal" href="#_CPPv425get_complex_division_modev"><code class="docutils literal notranslate"><span class="pre">get_complex_division_mode()</span></code></a></li>
+<li><a class="reference internal" href="#_CPPv425set_complex_division_mode19ComplexDivisionMode"><code class="docutils literal notranslate"><span class="pre">set_complex_division_mode()</span></code></a></li>
 <li><a class="reference internal" href="#_CPPv48rnd64_fxv"><code class="docutils literal notranslate"><span class="pre">rnd64_fx()</span></code></a></li>
 <li><a class="reference internal" href="#_CPPv48rnd64_fpv"><code class="docutils literal notranslate"><span class="pre">rnd64_fp()</span></code></a></li>
 <li><a class="reference internal" href="#_CPPv417get_rnd64_fx_seedv"><code class="docutils literal notranslate"><span class="pre">get_rnd64_fx_seed()</span></code></a></li>
@@ -1033,7 +1101,8 @@
 <li><a class="reference internal" href="#_CPPv417get_array_libraryv"><code class="docutils literal notranslate"><span class="pre">get_array_library()</span></code></a></li>
 <li><a class="reference internal" href="#_CPPv424get_array_library_as_strv"><code class="docutils literal notranslate"><span class="pre">get_array_library_as_str()</span></code></a></li>
 <li><a class="reference internal" href="#_CPPv4IDpE24make_third_party_ndarray15ThirdPartyArrayIDp7NB_ARGSERKN8nanobind7ndarrayIDp7NB_ARGSEE22ThirdPartyArrayLibrary"><code class="docutils literal notranslate"><span class="pre">make_third_party_ndarray()</span></code></a></li>
-<li><a class="reference internal" href="#_CPPv411thread_pool"><code class="docutils literal notranslate"><span class="pre">thread_pool</span></code></a></li>
+<li><a class="reference internal" href="#_CPPv422initialize_thread_poolv"><code class="docutils literal notranslate"><span class="pre">initialize_thread_pool()</span></code></a></li>
+<li><a class="reference internal" href="#_CPPv415get_thread_poolv"><code class="docutils literal notranslate"><span class="pre">get_thread_pool()</span></code></a></li>
 <li><a class="reference internal" href="#_CPPv420thread_pool_settings"><code class="docutils literal notranslate"><span class="pre">thread_pool_settings</span></code></a></li>
 <li><a class="reference internal" href="#_CPPv418APyFixedCastOption"><code class="docutils literal notranslate"><span class="pre">APyFixedCastOption</span></code></a><ul>
 <li><a class="reference internal" href="#_CPPv4N18APyFixedCastOption12quantizationE"><code class="docutils literal notranslate"><span class="pre">quantization</span></code></a></li>

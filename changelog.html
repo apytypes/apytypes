@@ -258,10 +258,16 @@
 <li class="toctree-l2"><a class="reference internal" href="examples/approximate_multiplication.html">Approximate floating-point multiplication</a></li>
 <li class="toctree-l2"><a class="reference internal" href="examples/ode_solver.html">Floating-point ODE solver</a></li>
 <li class="toctree-l2"><a class="reference internal" href="examples/vectorrotation.html">Fixed-point vector rotation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="examples/iir_limit_cycles.html">IIR limit cycles</a></li>
+<li class="toctree-l2"><a class="reference internal" href="examples/float8.html">Anatomy of an 8-bit floating-point format</a></li>
 <li class="toctree-l2"><a class="reference internal" href="examples/reciprocal_lookup.html">Reciprocal lookup table</a></li>
+<li class="toctree-l2"><a class="reference internal" href="examples/tensor_core.html">Modeling a tensor core</a></li>
+<li class="toctree-l2"><a class="reference internal" href="examples/stochastic_rounding.html">Stochastic rounding in repeated accumulation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="examples/test_fp8_mul.html">cocotb integration</a></li>
 <li class="toctree-l2"><a class="reference internal" href="examples/binary64_fixed_point.html">Rounding fixed-point results after binary64 arithmetic</a></li>
+<li class="toctree-l2"><a class="reference internal" href="examples/cordic.html">Data quantization in a fixed-point CORDIC</a></li>
 <li class="toctree-l2"><a class="reference internal" href="examples/ldlt_matrix_inversion.html">LDLT matrix inversion</a></li>
+<li class="toctree-l2"><a class="reference internal" href="examples/fixed_point_fft.html">Fixed-point FFT: data or twiddle bits?</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="playground.html">APyTypes Playground</a></li>
@@ -320,6 +326,9 @@ and this project adheres to <a class="reference external" href="https://semver.o
 <section id="added">
 <h3>Added<a class="headerlink" href="#added" title="Link to this heading">¶</a></h3>
 <ul class="simple">
+<li><p>Select complex floating-point division algorithms with <code class="docutils literal notranslate"><span class="pre">ComplexDivisionMode</span></code>,
+<code class="docutils literal notranslate"><span class="pre">set_complex_division_mode</span></code> and <code class="docutils literal notranslate"><span class="pre">APyCFloatDivisionContext</span></code>. The default remains
+Smith’s method. <code class="docutils literal notranslate"><span class="pre">EXACT</span></code> rounds each component only once.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">empty</span></code> constructors for all array types and <code class="docutils literal notranslate"><span class="pre">apytypes.empty</span></code> for creating
 arrays with uninitialized elements.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">OverflowMode.ERROR</span></code> raises <code class="docutils literal notranslate"><span class="pre">OverflowError</span></code> on overflow in real and complex
@@ -367,6 +376,27 @@ active fixed-point cast settings (#1113).</p></li>
 <section id="fixed">
 <h3>Fixed<a class="headerlink" href="#fixed" title="Link to this heading">¶</a></h3>
 <ul class="simple">
+<li><p>Array factories now raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> instead of <code class="docutils literal notranslate"><span class="pre">AssertionError</span></code> for
+incomplete floating-point formats. <code class="docutils literal notranslate"><span class="pre">full</span></code> and the <code class="docutils literal notranslate"><span class="pre">*_like</span></code> factories
+reject conflicting fixed-point and floating-point specifiers.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">fn</span></code> now combines floating-point exponent biases using the same rule as
+arithmetic instead of taking the bias of the last floating-point argument.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">moveaxis</span></code> now rejects repeated destination axes, including equivalent
+positive and negative indices.</p></li>
+<li><p>Nesting the same context instance now restores the previous settings at
+each exit, including the floating-point random number generator state.
+Floating-point accumulators inherit the active quantization mode on entry
+rather than at construction when no mode is specified.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">expand_dims</span></code> now raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> instead of <code class="docutils literal notranslate"><span class="pre">StopIteration</span></code> for repeated
+axes, including equivalent positive and negative indices.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">full_like</span></code> now inherits the input array’s format, including its exponent
+bias, when no bit specifiers are given. It also honors explicit format
+overrides when filling complex arrays with real values.</p></li>
+<li><p>Constructing an <code class="docutils literal notranslate"><span class="pre">APyCFloat</span></code> from another <code class="docutils literal notranslate"><span class="pre">APyCFloat</span></code> no longer loses
+precision through an intermediate binary64 conversion.</p></li>
+<li><p>Floating-point array factories and unpickling now reject mantissa widths
+outside the supported range of 0 to 61 bits.</p></li>
+<li><p>Python could hang on exit after importing APyTypes on Windows with MinGW.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">APyFixedAccumulatorContext</span></code> now applies <code class="docutils literal notranslate"><span class="pre">OverflowMode.SAT</span></code> and
 <code class="docutils literal notranslate"><span class="pre">OverflowMode.NUMERIC_STD</span></code> after each addition in dot products, matrix
 multiplication, and convolution.</p></li>
@@ -402,11 +432,15 @@ the smallest normal value of the destination format.</p></li>
 <li><p>Overflow handling for floating-point addition with Jamming.</p></li>
 <li><p>Subnormal values are preserved when widening the mantissa of <code class="docutils literal notranslate"><span class="pre">APyFloat</span></code>
 and <code class="docutils literal notranslate"><span class="pre">APyFloatArray</span></code> without changing the bias.</p></li>
+<li><p>Different issues related to rounding with 0 mantissa bits and other extreme
+settings as well as limb transitions.</p></li>
 </ul>
 </section>
 <section id="changed">
 <h3>Changed<a class="headerlink" href="#changed" title="Link to this heading">¶</a></h3>
 <ul class="simple">
+<li><p>Floating-point formats now require at least one exponent bit. A zero-bit
+mantissa is still supported.</p></li>
 <li><p>Complex-real fixed-point multiplications now produce results with one less.
 integer bit compared to earlier, i.e., the number of bits one would expect.
 This also holds for operations with Python integers and floats.</p></li>

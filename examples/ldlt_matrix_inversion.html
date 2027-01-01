@@ -3,7 +3,7 @@
   <head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="color-scheme" content="light dark"><meta name="viewport" content="width=device-width, initial-scale=1" />
-<link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="APyTypes Playground" href="../playground.html"><link rel="prev" title="Rounding fixed-point results after binary64 arithmetic" href="binary64_fixed_point.html">
+<link rel="index" title="Index" href="../genindex.html"><link rel="search" title="Search" href="../search.html"><link rel="next" title="Fixed-point FFT: data or twiddle bits?" href="fixed_point_fft.html"><link rel="prev" title="Data quantization in a fixed-point CORDIC" href="cordic.html">
         <link rel="prefetch" href="../_static/apytypeslogo.svg" as="image">
 
     <link rel="shortcut icon" href="../_static/apytypes.ico"><!-- Generated with Sphinx 9.1.1 and Furo 2025.12.19 -->
@@ -258,10 +258,16 @@
 <li class="toctree-l2"><a class="reference internal" href="approximate_multiplication.html">Approximate floating-point multiplication</a></li>
 <li class="toctree-l2"><a class="reference internal" href="ode_solver.html">Floating-point ODE solver</a></li>
 <li class="toctree-l2"><a class="reference internal" href="vectorrotation.html">Fixed-point vector rotation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="iir_limit_cycles.html">IIR limit cycles</a></li>
+<li class="toctree-l2"><a class="reference internal" href="float8.html">Anatomy of an 8-bit floating-point format</a></li>
 <li class="toctree-l2"><a class="reference internal" href="reciprocal_lookup.html">Reciprocal lookup table</a></li>
+<li class="toctree-l2"><a class="reference internal" href="tensor_core.html">Modeling a tensor core</a></li>
+<li class="toctree-l2"><a class="reference internal" href="stochastic_rounding.html">Stochastic rounding in repeated accumulation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="test_fp8_mul.html">cocotb integration</a></li>
 <li class="toctree-l2"><a class="reference internal" href="binary64_fixed_point.html">Rounding fixed-point results after binary64 arithmetic</a></li>
+<li class="toctree-l2"><a class="reference internal" href="cordic.html">Data quantization in a fixed-point CORDIC</a></li>
 <li class="toctree-l2 current current-page"><a class="current reference internal" href="#">LDLT matrix inversion</a></li>
+<li class="toctree-l2"><a class="reference internal" href="fixed_point_fft.html">Fixed-point FFT: data or twiddle bits?</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="../playground.html">APyTypes Playground</a></li>
@@ -504,7 +510,7 @@ Skipping plot for exp_bits=2, bias_offset=2 due to NaN values.
 Skipping plot for exp_bits=3, bias_offset=2 due to NaN values.
 </pre></div>
 </div>
-<p class="sphx-glr-timing"><strong>Total running time of the script:</strong> (0 minutes 0.122 seconds)</p>
+<p class="sphx-glr-timing"><strong>Total running time of the script:</strong> (0 minutes 0.199 seconds)</p>
 <div class="sphx-glr-footer sphx-glr-footer-example docutils container" id="sphx-glr-download-examples-ldlt-matrix-inversion-py">
 <div class="sphx-glr-download sphx-glr-download-jupyter docutils container">
 <p><a class="reference download internal" download="" href="../_downloads/8a14ac5a6ba78ffa6971f587ef60ac9f/ldlt_matrix_inversion.ipynb"><code class="xref download docutils literal notranslate"><span class="pre">Download</span> <span class="pre">Jupyter</span> <span class="pre">notebook:</span> <span class="pre">ldlt_matrix_inversion.ipynb</span></code></a></p>
@@ -524,23 +530,23 @@ Skipping plot for exp_bits=3, bias_offset=2 due to NaN values.
       <footer>
         
         <div class="related-pages">
-          <a class="next-page" href="../playground.html">
+          <a class="next-page" href="fixed_point_fft.html">
               <div class="page-info">
                 <div class="context">
                   <span>Next</span>
                 </div>
-                <div class="title">APyTypes Playground</div>
+                <div class="title">Fixed-point FFT: data or twiddle bits?</div>
               </div>
               <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
             </a>
-          <a class="prev-page" href="binary64_fixed_point.html">
+          <a class="prev-page" href="cordic.html">
               <svg class="furo-related-icon"><use href="#svg-arrow-right"></use></svg>
               <div class="page-info">
                 <div class="context">
                   <span>Previous</span>
                 </div>
                 
-                <div class="title">Rounding fixed-point results after binary64 arithmetic</div>
+                <div class="title">Data quantization in a fixed-point CORDIC</div>
                 
               </div>
             </a>

@@ -256,10 +256,16 @@
 <li class="toctree-l2"><a class="reference internal" href="examples/approximate_multiplication.html">Approximate floating-point multiplication</a></li>
 <li class="toctree-l2"><a class="reference internal" href="examples/ode_solver.html">Floating-point ODE solver</a></li>
 <li class="toctree-l2"><a class="reference internal" href="examples/vectorrotation.html">Fixed-point vector rotation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="examples/iir_limit_cycles.html">IIR limit cycles</a></li>
+<li class="toctree-l2"><a class="reference internal" href="examples/float8.html">Anatomy of an 8-bit floating-point format</a></li>
 <li class="toctree-l2"><a class="reference internal" href="examples/reciprocal_lookup.html">Reciprocal lookup table</a></li>
+<li class="toctree-l2"><a class="reference internal" href="examples/tensor_core.html">Modeling a tensor core</a></li>
+<li class="toctree-l2"><a class="reference internal" href="examples/stochastic_rounding.html">Stochastic rounding in repeated accumulation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="examples/test_fp8_mul.html">cocotb integration</a></li>
 <li class="toctree-l2"><a class="reference internal" href="examples/binary64_fixed_point.html">Rounding fixed-point results after binary64 arithmetic</a></li>
+<li class="toctree-l2"><a class="reference internal" href="examples/cordic.html">Data quantization in a fixed-point CORDIC</a></li>
 <li class="toctree-l2"><a class="reference internal" href="examples/ldlt_matrix_inversion.html">LDLT matrix inversion</a></li>
+<li class="toctree-l2"><a class="reference internal" href="examples/fixed_point_fft.html">Fixed-point FFT: data or twiddle bits?</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="playground.html">APyTypes Playground</a></li>
@@ -969,6 +975,8 @@
 </li>
         <li><a href="api/apycfloatarray.html#apytypes.APyCFloatArray">APyCFloatArray (class in apytypes)</a>
 </li>
+        <li><a href="api/context.html#apytypes.APyCFloatDivisionContext">APyCFloatDivisionContext (class in apytypes)</a>
+</li>
         <li><a href="cpp_api/apytypes_mp.html#_CPPv413APyDivInverse">APyDivInverse (C++ class)</a>
 </li>
         <li><a href="cpp_api/apytypes_mp.html#_CPPv4N13APyDivInverse13APyDivInverseEPK10apy_limb_tNSt6size_tE">APyDivInverse::APyDivInverse (C++ function)</a>
@@ -1123,8 +1131,6 @@
 </li>
         <li><a href="cpp_api/apyfixed.html#_CPPv4NK8APyFixed4reprEv">APyFixed::repr (C++ function)</a>
 </li>
-        <li><a href="cpp_api/apyfixed.html#_CPPv4N8APyFixed12set_bit_pow2Eib">APyFixed::set_bit_pow2 (C++ function)</a>
-</li>
         <li><a href="cpp_api/apyfixed.html#_CPPv4N8APyFixed15set_from_stringERKNSt6stringEi">APyFixed::set_from_string (C++ function)</a>
 </li>
         <li><a href="cpp_api/apyfixed.html#_CPPv4N8APyFixed19set_from_string_decERKNSt6stringE">APyFixed::set_from_string_dec (C++ function)</a>
@@ -1161,10 +1167,10 @@
 </li>
         <li><a href="cpp_api/apytypes_common.html#_CPPv4N25APyFixedAccumulatorOption4bitsE">APyFixedAccumulatorOption::bits (C++ member)</a>
 </li>
-        <li><a href="cpp_api/apytypes_common.html#_CPPv4N25APyFixedAccumulatorOption8int_bitsE">APyFixedAccumulatorOption::int_bits (C++ member)</a>
-</li>
     </ul></td>
     <td style="width: 33%; vertical-align: top;"><ul>
+        <li><a href="cpp_api/apytypes_common.html#_CPPv4N25APyFixedAccumulatorOption8int_bitsE">APyFixedAccumulatorOption::int_bits (C++ member)</a>
+</li>
         <li><a href="cpp_api/apytypes_common.html#_CPPv4N25APyFixedAccumulatorOption8overflowE">APyFixedAccumulatorOption::overflow (C++ member)</a>
 </li>
         <li><a href="cpp_api/apytypes_common.html#_CPPv4N25APyFixedAccumulatorOption12quantizationE">APyFixedAccumulatorOption::quantization (C++ member)</a>
@@ -1344,10 +1350,6 @@
         <li><a href="cpp_api/apyfloat.html#_CPPv4NK8APyFloat4castENSt8optionalIiEENSt8optionalIiEENSt8optionalI5exp_tEENSt8optionalI16QuantizationModeEE">APyFloat::cast (C++ function)</a>
 </li>
         <li><a href="cpp_api/apyfloat.html#_CPPv4NK8APyFloat16cast_from_doubleENSt7uint8_tENSt7uint8_tE5exp_t">APyFloat::cast_from_double (C++ function)</a>
-</li>
-        <li><a href="cpp_api/apyfloat.html#_CPPv4N8APyFloat21cast_mantissa_shorterENSt7uint8_tE16QuantizationMode">APyFloat::cast_mantissa_shorter (C++ function)</a>
-</li>
-        <li><a href="cpp_api/apyfloat.html#_CPPv4NK8APyFloat13cast_no_quantENSt7uint8_tENSt7uint8_tE5exp_t">APyFloat::cast_no_quant (C++ function)</a>
 </li>
         <li><a href="cpp_api/apyfloat.html#_CPPv4NK8APyFloat16cast_to_bfloat16ENSt8optionalI16QuantizationModeEE">APyFloat::cast_to_bfloat16 (C++ function)</a>
 </li>
@@ -1935,6 +1937,24 @@
 </li>
         <li><a href="cpp_api/apycfixed_util.html#_CPPv417complex_store_twoP10apy_limb_t17ComplexDoubleLimb">complex_store_two (C++ function)</a>
 </li>
+        <li><a href="cpp_api/apytypes_common.html#_CPPv419ComplexDivisionMode">ComplexDivisionMode (C++ enum)</a>
+
+        <ul>
+          <li><a href="api/context.html#apytypes.ComplexDivisionMode">(class in apytypes)</a>
+</li>
+        </ul></li>
+        <li><a href="cpp_api/apytypes_common.html#_CPPv4N19ComplexDivisionMode6DIRECTE">ComplexDivisionMode::DIRECT (C++ enumerator)</a>
+</li>
+        <li><a href="cpp_api/apytypes_common.html#_CPPv4N19ComplexDivisionMode5EXACTE">ComplexDivisionMode::EXACT (C++ enumerator)</a>
+</li>
+        <li><a href="cpp_api/apytypes_common.html#_CPPv4N19ComplexDivisionMode3GCCE">ComplexDivisionMode::GCC (C++ enumerator)</a>
+</li>
+        <li><a href="cpp_api/apytypes_common.html#_CPPv4N19ComplexDivisionMode4LLVME">ComplexDivisionMode::LLVM (C++ enumerator)</a>
+</li>
+        <li><a href="cpp_api/apytypes_common.html#_CPPv4N19ComplexDivisionMode4MSVCE">ComplexDivisionMode::MSVC (C++ enumerator)</a>
+</li>
+        <li><a href="cpp_api/apytypes_common.html#_CPPv4N19ComplexDivisionMode5SMITHE">ComplexDivisionMode::SMITH (C++ enumerator)</a>
+</li>
         <li><a href="cpp_api/apycfixed_util.html#_CPPv417ComplexDoubleLimb">ComplexDoubleLimb (C++ struct)</a>
 </li>
         <li><a href="cpp_api/apycfixed_util.html#_CPPv4N17ComplexDoubleLimb2hiE">ComplexDoubleLimb::hi (C++ member)</a>
@@ -1957,6 +1977,8 @@
 </li>
         <li><a href="cpp_api/apycfixed_util.html#_CPPv4NK25ComplexFixedPointToDoubleclE16RANDOM_ACCESS_IT16RANDOM_ACCESS_IT">ComplexFixedPointToDouble::operator() (C++ function)</a>
 </li>
+    </ul></td>
+    <td style="width: 33%; vertical-align: top;"><ul>
         <li><a href="cpp_api/apycfixed_util.html#_CPPv4I_bE19ComplexInnerProduct">ComplexInnerProduct (C++ struct)</a>
 </li>
         <li><a href="cpp_api/apycfixed_util.html#_CPPv4N19ComplexInnerProduct8acc_modeE">ComplexInnerProduct::acc_mode (C++ member)</a>
@@ -1965,8 +1987,6 @@
 </li>
         <li><a href="cpp_api/apycfixed_util.html#_CPPv4N19ComplexInnerProduct3CItE">ComplexInnerProduct::CIt (C++ type)</a>
 </li>
-    </ul></td>
-    <td style="width: 33%; vertical-align: top;"><ul>
         <li><a href="cpp_api/apycfixed_util.html#_CPPv4N19ComplexInnerProduct19ComplexInnerProductERK12APyFixedSpecRK12APyFixedSpecRK12APyFixedSpecKNSt8optionalI25APyFixedAccumulatorOptionEE">ComplexInnerProduct::ComplexInnerProduct (C++ function)</a>
 </li>
         <li><a href="cpp_api/apycfixed_util.html#_CPPv4N19ComplexInnerProduct9dst_limbsE">ComplexInnerProduct::dst_limbs (C++ member)</a>
@@ -2335,8 +2355,6 @@
 </li>
         <li><a href="cpp_api/apyfloat_util.html#_CPPv4I0E19floating_point_cast12APyFloatDataRK12APyFloatDataRK12APyFloatSpecRK12APyFloatSpec16QuantizationMode19QNTZ_FUNC_SIGNATURE">floating_point_cast (C++ function)</a>
 </li>
-        <li><a href="cpp_api/apyfloat_util.html#_CPPv428floating_point_cast_no_quantRK12APyFloatDataRK12APyFloatSpecRK12APyFloatSpec">floating_point_cast_no_quant (C++ function)</a>
-</li>
         <li><a href="cpp_api/apyfloat_util.html#_CPPv420floating_point_equalRK12APyFloatDataRK12APyFloatSpecRK12APyFloatDataRK12APyFloatSpec">floating_point_equal (C++ function)</a>
 </li>
         <li><a href="cpp_api/apyfloat_util.html#_CPPv426floating_point_from_doubledRK12APyFloatSpecR12APyFloatData">floating_point_from_double (C++ function)</a>
@@ -2391,10 +2409,10 @@
 </li>
         <li><a href="cpp_api/apyfloat_util.html#_CPPv4I_bENK24FloatingPointDotSchedule6add_toEvP12APyFloatDataPK12APyFloatData">FloatingPointDotSchedule::add_to (C++ function)</a>
 </li>
-    </ul></td>
-    <td style="width: 33%; vertical-align: top;"><ul>
         <li><a href="cpp_api/apyfloat_util.html#_CPPv4N24FloatingPointDotSchedule9configureERK12APyFloatSpecRK12APyFloatSpecRK12APyFloatSpec16QuantizationModeRKNSt8optionalI25APyFloatAccumulatorOptionEEbb">FloatingPointDotSchedule::configure (C++ function)</a>
 </li>
+    </ul></td>
+    <td style="width: 33%; vertical-align: top;"><ul>
         <li><a href="cpp_api/apyfloat_util.html#_CPPv4N24FloatingPointDotSchedule1fE">FloatingPointDotSchedule::f (C++ member)</a>
 </li>
         <li><a href="cpp_api/apyfloat_util.html#_CPPv4NK24FloatingPointDotSchedule6kernelEv">FloatingPointDotSchedule::kernel (C++ function)</a>
@@ -2471,7 +2489,7 @@
 </li>
         <li><a href="cpp_api/apyfloat_util.html#_CPPv4N23FloatingPointMultiplier23FloatingPointMultiplierERK12APyFloatSpecRK12APyFloatSpecRK12APyFloatSpecRK16QuantizationMode">FloatingPointMultiplier::FloatingPointMultiplier (C++ function)</a>
 </li>
-        <li><a href="cpp_api/apyfloat_util.html#_CPPv4I_DaENK23FloatingPointMultiplier12mul_fallbackEvPK12APyFloatDataPK12APyFloatDataP12APyFloatDataNSt6size_tE">FloatingPointMultiplier::mul_fallback (C++ function)</a>
+        <li><a href="cpp_api/apyfloat_util.html#_CPPv4NK23FloatingPointMultiplier11mul_generalEPK12APyFloatDataPK12APyFloatDataP12APyFloatDataNSt6size_tE">FloatingPointMultiplier::mul_general (C++ function)</a>
 </li>
         <li><a href="cpp_api/apyfloat_util.html#_CPPv4NK23FloatingPointMultiplier10mul_scalarEPK12APyFloatDataPK12APyFloatDataP12APyFloatDataNSt6size_tE">FloatingPointMultiplier::mul_scalar (C++ function)</a>
 </li>
@@ -2635,12 +2653,16 @@
 </li>
         <li><a href="cpp_api/apytypes_common.html#_CPPv424get_array_library_as_strv">get_array_library_as_str (C++ function)</a>
 </li>
-        <li><a href="cpp_api/apytypes_util.html#_CPPv4I0E16get_conv_lengthsNSt5tupleINSt6size_tENSt6size_tENSt6size_tEEEK15ConvolutionModeRK9APY_ARRAYRK9APY_ARRAY">get_conv_lengths (C++ function)</a>
+        <li><a href="cpp_api/apytypes_common.html#_CPPv425get_complex_division_modev">get_complex_division_mode (C++ function)</a>
 </li>
-        <li><a href="cpp_api/apytypes_util.html#_CPPv413get_conv_modeRKNSt6stringE">get_conv_mode (C++ function)</a>
+        <li><a href="api/context.html#apytypes.get_complex_division_mode">get_complex_division_mode() (in module apytypes)</a>
+</li>
+        <li><a href="cpp_api/apytypes_util.html#_CPPv4I0E16get_conv_lengthsNSt5tupleINSt6size_tENSt6size_tENSt6size_tEEEK15ConvolutionModeRK9APY_ARRAYRK9APY_ARRAY">get_conv_lengths (C++ function)</a>
 </li>
     </ul></td>
     <td style="width: 33%; vertical-align: top;"><ul>
+        <li><a href="cpp_api/apytypes_util.html#_CPPv413get_conv_modeRKNSt6stringE">get_conv_mode (C++ function)</a>
+</li>
         <li><a href="cpp_api/apytypes_common.html#_CPPv419get_fixed_cast_modev">get_fixed_cast_mode (C++ function)</a>
 </li>
         <li><a href="api/quantizationoverflow.html#apytypes.get_fixed_overflow_mode">get_fixed_overflow_mode() (in module apytypes)</a>
@@ -2668,6 +2690,8 @@
         <li><a href="cpp_api/apytypes_common.html#_CPPv419get_rnd64_fx_enginev">get_rnd64_fx_engine (C++ function)</a>
 </li>
         <li><a href="cpp_api/apytypes_common.html#_CPPv417get_rnd64_fx_seedv">get_rnd64_fx_seed (C++ function)</a>
+</li>
+        <li><a href="cpp_api/apytypes_common.html#_CPPv415get_thread_poolv">get_thread_pool (C++ function)</a>
 </li>
     </ul></td>
   </tr></table>
@@ -2735,6 +2759,8 @@
 </li>
         <li><a href="api/apyfloat.html#apytypes.APyFloat.inf">inf() (apytypes.APyFloat method)</a>
 </li>
+        <li><a href="cpp_api/apytypes_common.html#_CPPv422initialize_thread_poolv">initialize_thread_pool (C++ function)</a>
+</li>
         <li><a href="api/apycfixed.html#apytypes.APyCFixed.int_bits">int_bits (apytypes.APyCFixed property)</a>
 
         <ul>
@@ -2757,6 +2783,8 @@
           <li><a href="cpp_api/apyfloat_util.html#_CPPv49is_finiteRK12APyFloatDataRK12APyFloatSpec">(C++ function)</a>
 </li>
         </ul></li>
+    </ul></td>
+    <td style="width: 33%; vertical-align: top;"><ul>
         <li><a href="api/apycfixed.html#apytypes.APyCFixed.is_identical">is_identical() (apytypes.APyCFixed method)</a>
 
         <ul>
@@ -2775,8 +2803,6 @@
           <li><a href="api/apyfloatarray.html#apytypes.APyFloatArray.is_identical">(apytypes.APyFloatArray method)</a>
 </li>
         </ul></li>
-    </ul></td>
-    <td style="width: 33%; vertical-align: top;"><ul>
         <li><a href="api/apyfloat.html#apytypes.APyFloat.is_inf">is_inf (apytypes.APyFloat property)</a>
 
         <ul>
@@ -2920,8 +2946,6 @@
         <li><a href="cpp_api/apytypes_util.html#_CPPv4I0E26limb_vector_negate_inplace10apy_limb_t25RANDOM_ACCESS_ITERATOR_IN25RANDOM_ACCESS_ITERATOR_IN">limb_vector_negate_inplace (C++ function)</a>
 </li>
         <li><a href="cpp_api/apytypes_util.html#_CPPv4I_9LimbWidth0E21limb_vector_or_reduceb22RANDOM_ACCESS_ITERATOR22RANDOM_ACCESS_ITERATORj">limb_vector_or_reduce (C++ function)</a>
-</li>
-        <li><a href="cpp_api/apytypes_util.html#_CPPv4I0E19limb_vector_set_bitv22RANDOM_ACCESS_ITERATOR22RANDOM_ACCESS_ITERATORjb">limb_vector_set_bit (C++ function)</a>
 </li>
         <li><a href="cpp_api/apytypes_util.html#_CPPv4I00E28limb_vector_signed_less_thanb23RANDOM_ACCESS_ITERATOR123RANDOM_ACCESS_ITERATOR2NSt6size_tE">limb_vector_signed_less_than (C++ function)</a>
 </li>
@@ -3425,6 +3449,10 @@
 </li>
         <li><a href="cpp_api/apytypes_common.html#_CPPv426set_array_library_from_strRKNSt6stringE">set_array_library_from_str (C++ function)</a>
 </li>
+        <li><a href="cpp_api/apytypes_common.html#_CPPv425set_complex_division_mode19ComplexDivisionMode">set_complex_division_mode (C++ function)</a>
+</li>
+        <li><a href="api/context.html#apytypes.set_complex_division_mode">set_complex_division_mode() (in module apytypes)</a>
+</li>
         <li><a href="cpp_api/ieee754.html#_CPPv417set_exp_of_doubleRdi">set_exp_of_double (C++ function)</a>
 </li>
         <li><a href="cpp_api/apytypes_common.html#_CPPv419set_fixed_cast_modeRK18APyFixedCastOption">set_fixed_cast_mode (C++ function)</a>
@@ -3485,10 +3513,10 @@
 </li>
         <li><a href="cpp_api/apytypes_simd.html#_CPPv4N4simd10vector_absEN9APyBufferI10apy_limb_tE11vector_type8iteratorEN9APyBufferI10apy_limb_tE11vector_type14const_iteratorENSt6size_tE">simd::vector_abs (C++ function)</a>
 </li>
-        <li><a href="cpp_api/apytypes_simd.html#_CPPv4N4simd10vector_addEN9APyBufferI10apy_limb_tE11vector_type14const_iteratorEN9APyBufferI10apy_limb_tE11vector_type14const_iteratorEN9APyBufferI10apy_limb_tE11vector_type8iteratorENSt6size_tE">simd::vector_add (C++ function)</a>
-</li>
     </ul></td>
     <td style="width: 33%; vertical-align: top;"><ul>
+        <li><a href="cpp_api/apytypes_simd.html#_CPPv4N4simd10vector_addEN9APyBufferI10apy_limb_tE11vector_type14const_iteratorEN9APyBufferI10apy_limb_tE11vector_type14const_iteratorEN9APyBufferI10apy_limb_tE11vector_type8iteratorENSt6size_tE">simd::vector_add (C++ function)</a>
+</li>
         <li><a href="cpp_api/apytypes_simd.html#_CPPv4N4simd16vector_add_constEN9APyBufferI10apy_limb_tE11vector_type14const_iteratorE10apy_limb_tN9APyBufferI10apy_limb_tE11vector_type8iteratorENSt6size_tE">simd::vector_add_const (C++ function)</a>
 </li>
         <li><a href="cpp_api/apytypes_simd.html#_CPPv4N4simd25vector_add_const_even_oddEN9APyBufferI10apy_limb_tE11vector_type14const_iteratorE10apy_limb_t10apy_limb_tN9APyBufferI10apy_limb_tE11vector_type8iteratorENSt6size_tE">simd::vector_add_const_even_odd (C++ function)</a>
@@ -3688,8 +3716,6 @@
         <li><a href="cpp_api/apytypes_common.html#_CPPv4N22ThirdPartyArrayLibrary7PYTORCHE">ThirdPartyArrayLibrary::PYTORCH (C++ enumerator)</a>
 </li>
         <li><a href="cpp_api/apytypes_common.html#_CPPv4N22ThirdPartyArrayLibrary10TENSORFLOWE">ThirdPartyArrayLibrary::TENSORFLOW (C++ enumerator)</a>
-</li>
-        <li><a href="cpp_api/apytypes_common.html#_CPPv411thread_pool">thread_pool (C++ member)</a>
 </li>
         <li><a href="cpp_api/apytypes_common.html#_CPPv420thread_pool_settings">thread_pool_settings (C++ member)</a>
 </li>
