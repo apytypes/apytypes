@@ -334,10 +334,10 @@ Fixed-point performance
 Floating-point performance
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The benchmarks use two floating-point formats.
-Both have one sign bit. The **10-bit** format (E4M5) has 4 exponent bits and
-5 stored mantissa bits. The **70-bit** format (E13M56) has 13 exponent bits
-and 56 stored mantissa bits. All three libraries round to nearest, ties to even.
+The benchmarks use three floating-point formats: **10-bit** (E4M5),
+**44-bit** (E10M33), and **70-bit** (E13M56). Each has one sign bit.
+E denotes the number of exponent bits and M the number of stored mantissa
+bits. All three libraries round to nearest, ties to even.
 
 The charts show the median time per operation over three timed runs after
 ``timeit`` selects the loop count. The time axis is logarithmic. In the
@@ -354,10 +354,10 @@ from a Python float includes creating a binary64 value and casting it to the
 target format.
 
 .. themed-plot:: comparison_float
-    :alt: Time per floating-point scalar operation for E4M5 and E13M56.
+    :alt: Time per floating-point scalar operation for E4M5, E10M33, and E13M56.
 
 .. themed-plot:: comparison_float_relative
-    :alt: Floating-point scalar operation times relative to APyTypes for E4M5 and E13M56.
+    :alt: Floating-point scalar operation times relative to APyTypes for E4M5, E10M33, and E13M56.
 
 .. rubric:: Arrays
 
@@ -370,15 +370,15 @@ For dot products and matrix multiplication, APyTypes uses ``@`` and VeriFloat
 uses ``verifloat.matmul`` with a sequential accumulator. Both round each
 product and each running sum to the input format in index order.
 
-Only APyTypes supports both array formats. VeriFloat arrays are limited to
+Only APyTypes supports all three array formats. VeriFloat arrays are limited to
 64 bits per element, and arpfloat has no native array type. The E13M56
 panel of the relative chart therefore shows only the APyTypes baseline.
 
 .. themed-plot:: comparison_float_array
-    :alt: Array operation times for APyTypes and VeriFloat in E4M5 and APyTypes alone in E13M56.
+    :alt: Array operation times for APyTypes and VeriFloat in E4M5 and E10M33, and APyTypes alone in E13M56.
 
 .. themed-plot:: comparison_float_array_relative
-    :alt: Array operation times relative to APyTypes for E4M5 and E13M56, with unsupported results left blank.
+    :alt: Array operation times relative to APyTypes for E4M5, E10M33, and E13M56, with unsupported results left blank.
 
 Feature comparison
 ------------------

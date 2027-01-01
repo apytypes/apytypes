@@ -721,10 +721,10 @@ operation and format. Values below 1 indicate faster execution.</p>
 </section>
 <section id="floating-point-performance">
 <h3>Floating-point performance<a class="headerlink" href="#floating-point-performance" title="Link to this heading">¶</a></h3>
-<p>The benchmarks use two floating-point formats.
-Both have one sign bit. The <strong>10-bit</strong> format (E4M5) has 4 exponent bits and
-5 stored mantissa bits. The <strong>70-bit</strong> format (E13M56) has 13 exponent bits
-and 56 stored mantissa bits. All three libraries round to nearest, ties to even.</p>
+<p>The benchmarks use three floating-point formats: <strong>10-bit</strong> (E4M5),
+<strong>44-bit</strong> (E10M33), and <strong>70-bit</strong> (E13M56). Each has one sign bit.
+E denotes the number of exponent bits and M the number of stored mantissa
+bits. All three libraries round to nearest, ties to even.</p>
 <p>The charts show the median time per operation over three timed runs after
 <code class="docutils literal notranslate"><span class="pre">timeit</span></code> selects the loop count. The time axis is logarithmic. In the
 relative charts, the horizontal line marks the APyTypes baseline.
@@ -736,10 +736,10 @@ operands already rounded to the target format. Conversion to and from Python
 <code class="docutils literal notranslate"><span class="pre">float</span></code> is timed separately, excluding format setup. For arpfloat, converting
 from a Python float includes creating a binary64 value and casting it to the
 target format.</p>
-<img alt="Time per floating-point scalar operation for E4M5 and E13M56." class="only-light" src="_images/comparison_float.png" />
-<img alt="Time per floating-point scalar operation for E4M5 and E13M56." class="only-dark" src="_images/comparison_float-dark.png" />
-<img alt="Floating-point scalar operation times relative to APyTypes for E4M5 and E13M56." class="only-light" src="_images/comparison_float_relative.png" />
-<img alt="Floating-point scalar operation times relative to APyTypes for E4M5 and E13M56." class="only-dark" src="_images/comparison_float_relative-dark.png" />
+<img alt="Time per floating-point scalar operation for E4M5, E10M33, and E13M56." class="only-light" src="_images/comparison_float.png" />
+<img alt="Time per floating-point scalar operation for E4M5, E10M33, and E13M56." class="only-dark" src="_images/comparison_float-dark.png" />
+<img alt="Floating-point scalar operation times relative to APyTypes for E4M5, E10M33, and E13M56." class="only-light" src="_images/comparison_float_relative.png" />
+<img alt="Floating-point scalar operation times relative to APyTypes for E4M5, E10M33, and E13M56." class="only-dark" src="_images/comparison_float_relative-dark.png" />
 <p class="rubric">Arrays</p>
 <p>The array benchmarks use the same randomly generated inputs for each library
 and format. They time whole operations on 200 × 200 matrices or 200-element
@@ -748,13 +748,13 @@ Only the conversion benchmarks include conversion to or from NumPy.</p>
 <p>For dot products and matrix multiplication, APyTypes uses <code class="docutils literal notranslate"><span class="pre">&#64;</span></code> and VeriFloat
 uses <code class="docutils literal notranslate"><span class="pre">verifloat.matmul</span></code> with a sequential accumulator. Both round each
 product and each running sum to the input format in index order.</p>
-<p>Only APyTypes supports both array formats. VeriFloat arrays are limited to
+<p>Only APyTypes supports all three array formats. VeriFloat arrays are limited to
 64 bits per element, and arpfloat has no native array type. The E13M56
 panel of the relative chart therefore shows only the APyTypes baseline.</p>
-<img alt="Array operation times for APyTypes and VeriFloat in E4M5 and APyTypes alone in E13M56." class="only-light" src="_images/comparison_float_array.png" />
-<img alt="Array operation times for APyTypes and VeriFloat in E4M5 and APyTypes alone in E13M56." class="only-dark" src="_images/comparison_float_array-dark.png" />
-<img alt="Array operation times relative to APyTypes for E4M5 and E13M56, with unsupported results left blank." class="only-light" src="_images/comparison_float_array_relative.png" />
-<img alt="Array operation times relative to APyTypes for E4M5 and E13M56, with unsupported results left blank." class="only-dark" src="_images/comparison_float_array_relative-dark.png" />
+<img alt="Array operation times for APyTypes and VeriFloat in E4M5 and E10M33, and APyTypes alone in E13M56." class="only-light" src="_images/comparison_float_array.png" />
+<img alt="Array operation times for APyTypes and VeriFloat in E4M5 and E10M33, and APyTypes alone in E13M56." class="only-dark" src="_images/comparison_float_array-dark.png" />
+<img alt="Array operation times relative to APyTypes for E4M5, E10M33, and E13M56, with unsupported results left blank." class="only-light" src="_images/comparison_float_array_relative.png" />
+<img alt="Array operation times relative to APyTypes for E4M5, E10M33, and E13M56, with unsupported results left blank." class="only-dark" src="_images/comparison_float_array_relative-dark.png" />
 </section>
 </section>
 <section id="feature-comparison">

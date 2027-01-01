@@ -315,12 +315,6 @@
 <div class="breathe-sectiondef docutils container">
 <p class="breathe-sectiondef-title rubric" id="breathe-section-title-functions">Functions</p>
 <dl class="cpp function">
-<dt class="sig sig-object cpp" id="_CPPv416is_little_endianv">
-<span id="_CPPv316is_little_endianv"></span><span id="_CPPv216is_little_endianv"></span><span id="is_little_endianCE"></span><span class="target" id="ieee754_8h_1ab8cea2dbf2716bd7604c88731eaac3bf"></span><span class="k"><span class="pre">static</span></span><span class="w"> </span><span class="k"><span class="pre">constexpr</span></span><span class="w"> </span><span class="kt"><span class="pre">bool</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">is_little_endian</span></span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#_CPPv416is_little_endianv" title="Link to this definition">¶</a><br /></dt>
-<dd><p>Test target machine native endianness. </p>
-</dd></dl>
-
-<dl class="cpp function">
 <dt class="sig sig-object cpp" id="_CPPv427type_pun_double_to_uint64_td">
 <span id="_CPPv327type_pun_double_to_uint64_td"></span><span id="_CPPv227type_pun_double_to_uint64_td"></span><span id="type_pun_double_to_uint64_t__double"></span><span class="target" id="ieee754_8h_1aecff8f26b28e9584d186fded0090ace6"></span><span class="k"><span class="pre">static</span></span><span class="w"> </span><span class="k"><span class="pre">inline</span></span><span class="w"> </span><span class="n"><span class="pre">std</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">uint64_t</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">type_pun_double_to_uint64_t</span></span></span><span class="sig-paren">(</span><span class="kt"><span class="pre">double</span></span><span class="w"> </span><span class="n sig-param"><span class="pre">d</span></span><span class="sig-paren">)</span><a class="headerlink" href="#_CPPv427type_pun_double_to_uint64_td" title="Link to this definition">¶</a><br /></dt>
 <dd></dd></dl>
@@ -338,13 +332,13 @@
 <dl class="cpp function">
 <dt class="sig sig-object cpp" id="_CPPv413exp_of_doubled">
 <span id="_CPPv313exp_of_doubled"></span><span id="_CPPv213exp_of_doubled"></span><span id="exp_of_double__double"></span><span class="target" id="ieee754_8h_1a1c1d09b63808a72bf582ebeeb9fa9722"></span><span class="k"><span class="pre">static</span></span><span class="w"> </span><span class="k"><span class="pre">inline</span></span><span class="w"> </span><span class="kt"><span class="pre">int</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">exp_of_double</span></span></span><span class="sig-paren">(</span><span class="kt"><span class="pre">double</span></span><span class="w"> </span><span class="n sig-param"><span class="pre">d</span></span><span class="sig-paren">)</span><a class="headerlink" href="#_CPPv413exp_of_doubled" title="Link to this definition">¶</a><br /></dt>
-<dd><p>Return the biased exponent of a <code class="docutils literal notranslate"><span class="pre">double</span></code> in a <code class="docutils literal notranslate"><span class="pre">int64_t</span></code>. Return value range: [0, 2048) </p>
+<dd><p>Return the biased exponent of a <code class="docutils literal notranslate"><span class="pre">double</span></code> as an <code class="docutils literal notranslate"><span class="pre">int</span></code>. Return value range: [0, 2048) </p>
 </dd></dl>
 
 <dl class="cpp function">
 <dt class="sig sig-object cpp" id="_CPPv413man_of_doubled">
 <span id="_CPPv313man_of_doubled"></span><span id="_CPPv213man_of_doubled"></span><span id="man_of_double__double"></span><span class="target" id="ieee754_8h_1adabbca79e14aac3eb8017c69801a6392"></span><span class="k"><span class="pre">static</span></span><span class="w"> </span><span class="k"><span class="pre">inline</span></span><span class="w"> </span><span class="n"><span class="pre">std</span></span><span class="p"><span class="pre">::</span></span><span class="n"><span class="pre">uint64_t</span></span><span class="w"> </span><span class="sig-name descname"><span class="n"><span class="pre">man_of_double</span></span></span><span class="sig-paren">(</span><span class="kt"><span class="pre">double</span></span><span class="w"> </span><span class="n sig-param"><span class="pre">d</span></span><span class="sig-paren">)</span><a class="headerlink" href="#_CPPv413man_of_doubled" title="Link to this definition">¶</a><br /></dt>
-<dd><p>Return significand/mantissa of a <code class="docutils literal notranslate"><span class="pre">double</span></code> (without the hidden one) in a <code class="docutils literal notranslate"><span class="pre">uint64_t</span></code>. Range of returned value: [0, 4503599627370496) </p>
+<dd><p>Return significand/mantissa of a <code class="docutils literal notranslate"><span class="pre">double</span></code> (without the hidden one) as a <code class="docutils literal notranslate"><span class="pre">uint64_t</span></code>. Range of returned value: [0, 4503599627370496) </p>
 </dd></dl>
 
 <dl class="cpp function">
@@ -431,7 +425,6 @@
           <div class="toc-tree">
             <ul>
 <li><a class="reference internal" href="#"><code class="docutils literal notranslate"><span class="pre">ieee754.h</span></code></a><ul>
-<li><a class="reference internal" href="#_CPPv416is_little_endianv"><code class="docutils literal notranslate"><span class="pre">is_little_endian()</span></code></a></li>
 <li><a class="reference internal" href="#_CPPv427type_pun_double_to_uint64_td"><code class="docutils literal notranslate"><span class="pre">type_pun_double_to_uint64_t()</span></code></a></li>
 <li><a class="reference internal" href="#_CPPv427type_pun_uint64_t_to_doubleNSt8uint64_tE"><code class="docutils literal notranslate"><span class="pre">type_pun_uint64_t_to_double()</span></code></a></li>
 <li><a class="reference internal" href="#_CPPv414sign_of_doubled"><code class="docutils literal notranslate"><span class="pre">sign_of_double()</span></code></a></li>

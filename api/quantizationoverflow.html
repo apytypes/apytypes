@@ -650,7 +650,9 @@ the signed error before scaling by the local ULP.</p>
 <h4>TRN_MAG<a class="headerlink" href="#trn-mag" title="Link to this heading">¶</a></h4>
 <p>This fixed-point rule adds the sign bit to the truncated mantissa. For negative
 inputs, it increases the magnitude by one local ULP after truncation, even for
-exactly representable inputs. Use <a class="reference internal" href="#apytypes.QuantizationMode.TRN_ZERO" title="apytypes.QuantizationMode.TRN_ZERO"><code class="xref py py-attr docutils literal notranslate"><span class="pre">TRN_ZERO</span></code></a>
+exactly representable inputs. With zero fraction bits this increment carries
+into the exponent, so a negative normal result doubles in magnitude unless it
+overflows. Use <a class="reference internal" href="#apytypes.QuantizationMode.TRN_ZERO" title="apytypes.QuantizationMode.TRN_ZERO"><code class="xref py py-attr docutils literal notranslate"><span class="pre">TRN_ZERO</span></code></a>
 to round toward zero.</p>
 <img alt="Floating-point quantization and signed errors for magnitude truncation." class="only-light" src="../_images/float_TRN_MAG.png" />
 <img alt="Floating-point quantization and signed errors for magnitude truncation." class="only-dark" src="../_images/float_TRN_MAG-dark.png" />
@@ -658,14 +660,19 @@ to round toward zero.</p>
 <section id="jam">
 <h4>JAM<a class="headerlink" href="#jam" title="Link to this heading">¶</a></h4>
 <p>Set the least significant retained mantissa bit to one, even for exactly
-representable inputs.</p>
+representable inputs. With zero fraction bits, the implicit leading one of a
+normal result already satisfies this rule. Exact cancellation produces the
+smallest positive representable value, which is the first normal number when
+there are no fraction bits.</p>
 <img alt="Floating-point quantization and signed errors for jamming." class="only-light" src="../_images/float_JAM.png" />
 <img alt="Floating-point quantization and signed errors for jamming." class="only-dark" src="../_images/float_JAM-dark.png" />
 </section>
 <section id="jam-unbiased">
 <h4>JAM_UNBIASED<a class="headerlink" href="#jam-unbiased" title="Link to this heading">¶</a></h4>
 <p>Set the least significant retained mantissa bit to one only if a nonzero bit is
-discarded.</p>
+discarded. Exact cancellation therefore gives zero. With zero fraction bits,
+a nonzero magnitude below the first normal rounds to the first normal with
+the same sign.</p>
 <img alt="Floating-point quantization and signed errors for unbiased jamming." class="only-light" src="../_images/float_JAM_UNBIASED.png" />
 <img alt="Floating-point quantization and signed errors for unbiased jamming." class="only-dark" src="../_images/float_JAM_UNBIASED-dark.png" />
 </section>
