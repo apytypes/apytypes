@@ -139,6 +139,10 @@ endif
 fmt = subproject('fmt', default_options: ['header-only=true'])
 fmt_dep = fmt.get_variable('fmt_header_only_dep')
 
+# Unoptimized MSVC builds (notably Windows coverage) can exceed the COFF
+# section limit in the fixed-point array kernels. Meson already sets /EHsc.
+msvc_syntax = meson.get_compiler('cpp').get_argument_syntax() == 'msvc'
+
 # Python module
 py3.extension_module(
     '_apytypes',
@@ -171,8 +175,8 @@ py3.extension_module(
         'src/apytypes_wrapper.cc',
     ]),
     dependencies : [py3_dep, nanobind_dep, hwy_dep, fmt_dep, threadpool_dep],
-    cpp_args: '-fexceptions',
-    link_args: '-fexceptions',
+    cpp_args: msvc_syntax ? ['/bigobj'] : ['-fexceptions'],
+    link_args: msvc_syntax ? [] : ['-fexceptions'],
     subdir: 'apytypes',
     install: true,
 )
