@@ -1,6 +1,6 @@
 import pytest
 
-from apytypes import APyCFloatArray, APyFixed, APyFloatArray
+from apytypes import APyCFloatArray, APyFixed, APyFloat, APyFloatArray
 
 
 @pytest.mark.float_array
@@ -153,6 +153,37 @@ def test_from_float_preserves_binary64_fields():
     values = np.array(bits, dtype=np.uint64).view(np.float64)
     for source in (values, values.tolist()):
         assert APyFloatArray.from_float(source, 11, 52).to_bits() == bits
+
+
+def test_from_array_binary32_fields():
+    np = pytest.importorskip("numpy")
+    bits = [0x80000000, 1, 0x7FFFFF, 0x800000, 0x7F7FFFFF, 0x7F800000, 0xFFC00042]
+    values = np.array(bits, dtype=np.uint32).view(np.float32)
+    # NaN payloads are interpreted after widening to binary64. The widened
+    # payload does not fit in 23 bits, so retain the sign and use payload 1.
+    expected = [*bits[:-1], 0xFF800001]
+    assert APyFloatArray.from_array(values, 8, 23).to_bits() == expected
+    assert APyFloatArray.from_float(values, 8, 23).to_bits() == expected
+
+
+@pytest.mark.parametrize("dtype", ["float32", "float64"])
+@pytest.mark.parametrize("spec", [(3, 0, 3), (3, 2, 4), (8, 23, 127), (12, 51, 1024)])
+def test_from_array_matches_scalar_rounding(dtype, spec):
+    np = pytest.importorskip("numpy")
+    # Even and odd ties, a carry to infinity, and the subnormal boundary.
+    values = np.array(
+        [
+            [-0.0, 2.0**-1074, 0.015625, 0.109375, 0.125],
+            [1.125, -1.375, 1.5, 1.875, 1.0 + 2.0**-52],
+            [7.5, -12.0, float("inf"), float("-inf"), float("nan")],
+        ],
+        dtype=dtype,
+    )
+    expected = [
+        [APyFloat.from_float(x, *spec).to_bits() for x in row]
+        for row in values.tolist()
+    ]
+    assert APyFloatArray.from_array(values, *spec).to_bits() == expected
 
 
 @pytest.mark.float_array
