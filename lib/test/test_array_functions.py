@@ -239,6 +239,15 @@ def test_fixed_moveaxis_shape(
         )
 
 
+@pytest.mark.parametrize("axes", [(2, 2), (2, -1)])
+def test_moveaxis_repeated_axes(axes):
+    a = zeros((2, 3, 4), int_bits=4, frac_bits=2)
+    with pytest.raises(ValueError, match="repeated axis in destination"):
+        moveaxis(a, (0, 1), axes)
+    with pytest.raises(ValueError, match="repeated axis in source"):
+        moveaxis(a, axes, (0, 1))
+
+
 @pytest.mark.parametrize(
     "array_type", [APyFixedArray, APyCFixedArray, APyFloatArray, APyCFloatArray]
 )
@@ -795,6 +804,58 @@ def test_empty(array_type, kwargs, force_complex):
     assert a.is_identical(expected)
 
 
+@pytest.mark.parametrize(
+    ("factory", "args"),
+    [
+        (empty, ((2,),)),
+        (zeros, ((2,),)),
+        (ones, ((2,),)),
+        (eye, (2,)),
+        (identity, (2,)),
+        (full, ((2,), 1)),
+        (zeros_like, (APyFloatArray.zeros(2, 5, 3),)),
+        (ones_like, (APyCFloatArray.zeros(2, 5, 3),)),
+        (full_like, (APyFloatArray.zeros(2, 5, 3), 1)),
+    ],
+)
+@pytest.mark.parametrize("kwargs", [{"exp_bits": 5}, {"man_bits": 0}, {"bias": 0}])
+def test_incomplete_float_format(factory, args, kwargs):
+    with pytest.raises(ValueError, match="both exp_bits and man_bits"):
+        factory(*args, **kwargs)
+
+
+@pytest.mark.parametrize("factory", [zeros_like, ones_like, full_like])
+def test_like_conflicting_formats(factory):
+    args = (1,) if factory is full_like else ()
+    fixed = APyFixedArray.zeros(2, 4, 2)
+    floating = APyFloatArray.zeros(2, 5, 3)
+    with pytest.raises(ValueError, match="floating-point"):
+        factory(fixed, *args, exp_bits=5, man_bits=3)
+    with pytest.raises(ValueError, match="fixed-point"):
+        factory(floating, *args, int_bits=4, frac_bits=2)
+
+
+@pytest.mark.parametrize(
+    "value", [1, 1 + 2j, APyFixed(1, 4, 2), APyFloat(0, 1, 0, 5, 3)]
+)
+def test_full_conflicting_formats(value):
+    with pytest.raises(ValueError, match="fixed-point and floating-point"):
+        full((2,), value, int_bits=4, frac_bits=2, exp_bits=5, man_bits=3)
+    with pytest.raises(ValueError, match="fixed-point and floating-point"):
+        full((2,), value, bits=8, int_bits=4, bias=0)
+
+
+def test_full_scalar_format():
+    fixed = APyFixed(1, 4, 2)
+    floating = APyFloat(0, 1, 0, 5, 3)
+    with pytest.raises(ValueError, match="floating-point"):
+        full((2,), fixed, exp_bits=5, man_bits=3)
+    with pytest.raises(ValueError, match="fixed-point"):
+        full((2,), floating, int_bits=4, frac_bits=2)
+    assert full((2,), fixed).is_identical(APyFixedArray.full((2,), fixed))
+    assert full((2,), floating).is_identical(APyFloatArray.full((2,), floating))
+
+
 def test_empty_invalid_specifiers():
     with pytest.raises(ValueError, match="empty: could not determine array type"):
         empty(3, int_bits=4, frac_bits=0, exp_bits=5)
@@ -1217,6 +1278,24 @@ def test_full_like_inherits_format(array_type, scalar_type, kwargs):
     if array_type in (APyCFixedArray, APyCFloatArray):
         expected = array_type.from_complex([[1 + 2j] * 3] * 2, **kwargs)
         assert full_like(a, 1 + 2j).is_identical(expected)
+
+
+@pytest.mark.parametrize(
+    ("template", "scalar_type", "kwargs"),
+    [
+        (APyCFixedArray.zeros(2, 3, 1), APyFixed, {"bits": 10, "frac_bits": 4}),
+        (
+            APyCFloatArray.zeros(2, 5, 2, bias=9),
+            APyFloat,
+            {"exp_bits": 8, "man_bits": 10, "bias": 120},
+        ),
+    ],
+)
+def test_full_like_complex_format_override(template, scalar_type, kwargs):
+    # The requested format can represent 1.125 exactly; the template cannot.
+    expected = type(template).from_complex([1.125, 1.125], **kwargs)
+    for value in (1.125, scalar_type.from_float(1.125, 6, 5), 1.125 + 0j):
+        assert full_like(template, value, **kwargs).is_identical(expected)
 
 
 @pytest.mark.parametrize("shape", [(i, j) for i in range(1, 5) for j in range(1, 5)])

@@ -57,6 +57,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Array factories now raise `ValueError` instead of `AssertionError` for
+  incomplete floating-point formats. `full` and the `*_like` factories
+  reject conflicting fixed-point and floating-point specifiers.
+- `fn` now combines floating-point exponent biases using the same rule as
+  arithmetic instead of taking the bias of the last floating-point argument.
+- `moveaxis` now rejects repeated destination axes, including equivalent
+  positive and negative indices.
 - Nesting the same context instance now restores the previous settings at
   each exit, including the floating-point random number generator state.
   Floating-point accumulators inherit the active quantization mode on entry
@@ -64,7 +71,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `expand_dims` now raises `ValueError` instead of `StopIteration` for repeated
   axes, including equivalent positive and negative indices.
 - `full_like` now inherits the input array's format, including its exponent
-  bias, when no bit specifiers are given.
+  bias, when no bit specifiers are given. It also honors explicit format
+  overrides when filling complex arrays with real values.
 - Constructing an `APyCFloat` from another `APyCFloat` no longer loses
   precision through an intermediate binary64 conversion.
 - Floating-point array factories and unpickling now reject mantissa widths

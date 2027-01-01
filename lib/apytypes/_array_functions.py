@@ -513,8 +513,8 @@ def moveaxis(
     result : :class:`APyFloatArray` or :class:`APyFixedArray`
         Copy of array with moved axes.
     """
-    source = _normalize_axis_sequence(source, a.ndim)
-    destination = _normalize_axis_sequence(destination, a.ndim)
+    source = _normalize_axis_sequence(source, a.ndim, "source")
+    destination = _normalize_axis_sequence(destination, a.ndim, "destination")
 
     if len(source) != len(destination):
         raise ValueError(
@@ -709,9 +709,7 @@ def expand_dims(a: APyArray, axis: int | tuple[int, ...]) -> APyArray:
         axis = (axis,)
 
     out_ndim = len(axis) + a.ndim
-    axes = set(_normalize_axis_sequence(axis, out_ndim))
-    if len(axes) != len(axis):
-        raise ValueError("repeated axis in expand_dims")
+    axes = set(_normalize_axis_sequence(axis, out_ndim, "expand_dims"))
 
     shape_it = iter(a.shape)
     shape = tuple(1 if ax in axes else next(shape_it) for ax in range(out_ndim))
@@ -887,6 +885,7 @@ def empty(
         fixed_type = APyCFixedArray if force_complex else APyFixedArray
         return fixed_type.empty(shape, int_bits, frac_bits, bits)
     if a_type is APyFloatArray:
+        exp_bits, man_bits = _require_float_bits(exp_bits, man_bits)
         float_type = APyCFloatArray if force_complex else APyFloatArray
         return float_type.empty(shape, exp_bits, man_bits, bias)
     raise ValueError("empty: could not determine array type from bit-specifiers")
@@ -1062,8 +1061,7 @@ def zeros(
         zeros = APyCFixedArray.zeros if force_complex else APyFixedArray.zeros
         return zeros(shape=shape, int_bits=int_bits, frac_bits=frac_bits, bits=bits)
     elif a_type is APyFloatArray:
-        assert man_bits is not None
-        assert exp_bits is not None
+        exp_bits, man_bits = _require_float_bits(exp_bits, man_bits)
         zeros = APyCFloatArray.zeros if force_complex else APyFloatArray.zeros
         return zeros(shape=shape, exp_bits=exp_bits, man_bits=man_bits, bias=bias)
     else:
@@ -1240,8 +1238,7 @@ def ones(
         ones = APyCFixedArray.ones if force_complex else APyFixedArray.ones
         return ones(shape=shape, int_bits=int_bits, frac_bits=frac_bits, bits=bits)
     elif a_type is APyFloatArray:
-        assert man_bits is not None
-        assert exp_bits is not None
+        exp_bits, man_bits = _require_float_bits(exp_bits, man_bits)
         ones = APyCFloatArray.ones if force_complex else APyFloatArray.ones
         return ones(shape=shape, exp_bits=exp_bits, man_bits=man_bits, bias=bias)
     else:
@@ -1432,8 +1429,7 @@ def eye(
         eye = APyCFixedArray.eye if force_complex else APyFixedArray.eye
         return eye(n=n, m=m, int_bits=int_bits, frac_bits=frac_bits, bits=bits)
     elif a_type is APyFloatArray:
-        assert man_bits is not None
-        assert exp_bits is not None
+        exp_bits, man_bits = _require_float_bits(exp_bits, man_bits)
         eye = APyCFloatArray.eye if force_complex else APyFloatArray.eye
         return eye(n=n, m=m, exp_bits=exp_bits, man_bits=man_bits, bias=bias)
     else:
@@ -1604,8 +1600,7 @@ def identity(
         return identity(n=n, int_bits=int_bits, frac_bits=frac_bits, bits=bits)
     elif a_type is APyFloatArray:
         identity = APyCFloatArray.identity if force_complex else APyFloatArray.identity
-        assert man_bits is not None
-        assert exp_bits is not None
+        exp_bits, man_bits = _require_float_bits(exp_bits, man_bits)
         return identity(n=n, exp_bits=exp_bits, man_bits=man_bits, bias=bias)
     else:
         raise ValueError("Only fixed-point and floating-point array types supported")
@@ -1742,7 +1737,9 @@ def full(
     :class:`APyFixedArray`, or specify both `exp_bits` and `man_bits` for
     :class:`APyFloatArray`. If `fill_value` is of type `APyFloat` or `APyFixed`, the
     array will use the provided word lengths only if specified, otherwise the word
-    lengths are inherited from `fill_value`.
+    lengths are inherited from `fill_value`. Fixed-point and floating-point
+    specifiers cannot be mixed and must match the numeric family of an
+    APyTypes fill value.
 
     Parameters
     ----------
@@ -1779,9 +1776,6 @@ def full(
         raise ValueError("fill_value cannot be an APy value when spec is provided")
     _validate_spec(spec, int_bits, frac_bits, bits, exp_bits, man_bits, bias)
     if spec is not None:
-        int_bits, frac_bits, bits, exp_bits, man_bits, bias, _force_complex = (
-            _specifiers_from_spec(spec)
-        )
         fill_value = _fill_value_for_spec(fill_value, spec)
     else:
         fill_value = _determine_fill_value(
@@ -1865,8 +1859,7 @@ def zeros_like(
     """
     Return an array of all zeros with the same shape and type as `a`.
 
-    The type and bit-specifiers of the returned array can be overwritten through the
-    bit-specifier arguments. To modify the type, either specify exactly two of three
+    To override the format without changing the array type, specify exactly two of three
     from `int_bits`, `frac_bits`, and `bits`, for :class:`APyFixedArray` and
     :class:`APyCFixedArray`, or specify both `exp_bits` and `man_bits` for
     :class:`APyFloatArray`.
@@ -1893,6 +1886,7 @@ def zeros_like(
     result : :class:`APyFloatArray` or :class:`APyFixedArray`
         The initialized array with all zeros.
     """
+    _validate_format_override(a, int_bits, frac_bits, bits, exp_bits, man_bits, bias)
     if isinstance(a, APyFixedArray | APyCFixedArray):
         if int_bits is None and frac_bits is None and bits is None:
             return a.zeros(a.shape, a.int_bits, a.frac_bits)
@@ -1902,8 +1896,7 @@ def zeros_like(
         if exp_bits is None and man_bits is None and bias is None:
             return a.zeros(a.shape, a.exp_bits, a.man_bits, a.bias)
         else:
-            assert exp_bits is not None
-            assert man_bits is not None
+            exp_bits, man_bits = _require_float_bits(exp_bits, man_bits)
             return a.zeros(a.shape, exp_bits, man_bits, bias)
     else:
         raise ValueError("Only fixed-point and floating-point array types supported")
@@ -1975,8 +1968,7 @@ def ones_like(
     """
     Return an array of all ones (stored value) with the same shape and type as `a`.
 
-    The type and bit-specifiers of the returned array can be overwritten through the
-    bit-specifier arguments. To modify the type, either specify exactly two of three
+    To override the format without changing the array type, specify exactly two of three
     from `int_bits`, `frac_bits`, and `bits`, for :class:`APyFixedArray`, or specify
     both `exp_bits` and `man_bits` for :class:`APyFloatArray`.
 
@@ -2002,6 +1994,7 @@ def ones_like(
     result : :class:`APyFloatArray` or :class:`APyFixedArray`
         The array initialized filled with all ones.
     """
+    _validate_format_override(a, int_bits, frac_bits, bits, exp_bits, man_bits, bias)
     if isinstance(a, APyFixedArray | APyCFixedArray):
         if int_bits is None and frac_bits is None and bits is None:
             return a.ones(a.shape, a.int_bits, a.frac_bits)
@@ -2011,8 +2004,7 @@ def ones_like(
         if exp_bits is None and man_bits is None and bias is None:
             return a.ones(a.shape, a.exp_bits, a.man_bits, a.bias)
         else:
-            assert exp_bits is not None
-            assert man_bits is not None
+            exp_bits, man_bits = _require_float_bits(exp_bits, man_bits)
             return a.ones(a.shape, exp_bits, man_bits, bias)
     else:
         raise ValueError("Only fixed-point and floating-point array types supported")
@@ -2142,13 +2134,14 @@ def full_like(
     ):
         return full(a.shape, _fill_value_for_spec(fill_value, a))
 
+    _validate_format_override(a, int_bits, frac_bits, bits, exp_bits, man_bits, bias)
     fill_value = _determine_fill_value(
         fill_value, int_bits, frac_bits, bits, exp_bits, man_bits, bias
     )
     if isinstance(fill_value, APyFixed) and isinstance(a, APyCFixedArray):
-        fill_value = APyCFixed.from_complex(fill_value, a.int_bits, a.frac_bits)
+        fill_value = APyCFixed.from_complex(fill_value, spec=fill_value)
     elif isinstance(fill_value, APyFloat) and isinstance(a, APyCFloatArray):
-        fill_value = APyCFloat.from_complex(fill_value, a.exp_bits, a.man_bits, a.bias)
+        fill_value = APyCFloat.from_complex(fill_value, spec=fill_value)
     return full(a.shape, fill_value)
 
 
@@ -3184,6 +3177,39 @@ def _determine_array_type(
         return None
 
 
+def _require_float_bits(exp_bits: int | None, man_bits: int | None) -> tuple[int, int]:
+    if exp_bits is None or man_bits is None:
+        raise ValueError("Floating-point format requires both exp_bits and man_bits")
+    return exp_bits, man_bits
+
+
+def _validate_format_override(
+    value: APyArray | APyScalar | int | float | complex,
+    int_bits: int | None,
+    frac_bits: int | None,
+    bits: int | None,
+    exp_bits: int | None,
+    man_bits: int | None,
+    bias: int | None,
+) -> None:
+    fixed = int_bits is not None or frac_bits is not None or bits is not None
+    floating = exp_bits is not None or man_bits is not None or bias is not None
+    if fixed and floating:
+        raise ValueError("Cannot mix fixed-point and floating-point specifiers")
+    if fixed and isinstance(
+        value, APyFloat | APyCFloat | APyFloatArray | APyCFloatArray
+    ):
+        raise ValueError(
+            "Cannot use fixed-point specifiers with a floating-point value"
+        )
+    if floating and isinstance(
+        value, APyFixed | APyCFixed | APyFixedArray | APyCFixedArray
+    ):
+        raise ValueError(
+            "Cannot use floating-point specifiers with a fixed-point value"
+        )
+
+
 def _determine_fill_value(
     fill_value: int | float | complex | APyScalar,
     int_bits: int | None = None,
@@ -3193,13 +3219,15 @@ def _determine_fill_value(
     man_bits: int | None = None,
     bias: int | None = None,
 ) -> APyScalar:
+    _validate_format_override(
+        fill_value, int_bits, frac_bits, bits, exp_bits, man_bits, bias
+    )
     if isinstance(fill_value, int | float | complex):
-        if man_bits is None and exp_bits is None:
+        if man_bits is None and exp_bits is None and bias is None:
             FixedType = APyCFixed if isinstance(fill_value, complex) else APyFixed
             return FixedType.from_float(fill_value, int_bits, frac_bits, bits)
         else:
-            assert exp_bits is not None
-            assert man_bits is not None
+            exp_bits, man_bits = _require_float_bits(exp_bits, man_bits)
             FloatType = APyCFloat if isinstance(fill_value, complex) else APyFloat
             return FloatType.from_float(fill_value, exp_bits, man_bits, bias)
     elif isinstance(fill_value, APyFixed | APyCFixed):
@@ -3229,9 +3257,12 @@ def _normalize_axis(axis: int, ndim: int) -> int:
 
 
 def _normalize_axis_sequence(
-    axis_sequence: int | tuple[int, ...], ndim: int
+    axis_sequence: int | Sequence[int], ndim: int, name: str
 ) -> tuple[int, ...]:
-    """Normalize a sequence of axes."""
+    """Normalize a sequence of axes and reject duplicate positions."""
     if isinstance(axis_sequence, int):
-        axis_sequence = (axis_sequence,)
-    return tuple(_normalize_axis(ax, ndim) for ax in axis_sequence)
+        return (_normalize_axis(axis_sequence, ndim),)
+    axes = tuple(_normalize_axis(ax, ndim) for ax in axis_sequence)
+    if len(set(axes)) != len(axes):
+        raise ValueError(f"repeated axis in {name}")
+    return axes

@@ -1,4 +1,6 @@
 import math
+import operator
+from itertools import permutations
 
 import pytest
 
@@ -276,6 +278,31 @@ def test_fn():
 
     with pytest.warns(UserWarning, match="Mix of APyFloat"):
         assert fn(math.atan2, b, a).is_identical(APyFloat(0, 4, 35, 4, 6))
+
+
+@pytest.mark.parametrize("value", [1, 256])
+def test_fn_mixed_bias(value):
+    a = fp(value, 4, 3, bias=5)
+    b = fp(0, 4, 3, bias=10)
+    expected = a + b
+    assert fn(operator.add, a, b).is_identical(expected)
+    assert fn(operator.add, b, a).is_identical(expected)
+
+
+def test_fn_mixed_exponent_widths():
+    pytest.importorskip("numpy")
+    args = (fp([1], 4, 5, bias=5), fp(2, 5, 3), fp([3], 6, 4, bias=33))
+    # At exponent width 6 the three biases are 23, 31 and 33.
+    expected = fp([6], 6, 5, bias=29)
+    for order in permutations(args):
+        assert fn(lambda x, y, z: x + y + z, *order).is_identical(expected)
+
+
+def test_fn_bias_overflow():
+    a = fp(0, 2, 2, bias=31)
+    b = fp(0, 30, 2)
+    with pytest.raises(OverflowError, match="exponent bias overflow"):
+        fn(operator.add, a, b)
 
 
 def test_fn_numpy():

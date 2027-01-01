@@ -368,12 +368,10 @@ def _process_args(
     args: tuple[APyFloat | APyFixed | APyFixedArray | APyFloatArray, ...],
 ) -> tuple[list[float], partial]:
     fargs = []
-    exp_bits = -math.inf
-    man_bits = -math.inf
+    float_args: list[APyFloat | APyFloatArray] = []
     frac_bits = -math.inf
     int_bits = -math.inf
     fn = None
-    bias = None
     for arg in args:
         if isinstance(arg, APyFixed):
             if fn == fp:
@@ -397,37 +395,31 @@ def _process_args(
             int_bits = max(arg.int_bits, int_bits)
             frac_bits = max(arg.frac_bits, frac_bits)
             fargs.append(arg.to_numpy())
-        elif isinstance(arg, APyFloat):
+        elif isinstance(arg, APyFloat | APyFloatArray):
             if fn == fx:
                 warnings.warn(
-                    "Mix of APyFixed(Array) and APyFloat arguments, will return APyFixed(Array).",
+                    f"Mix of APyFixed(Array) and {type(arg).__name__} arguments, "
+                    "will return APyFixed(Array).",
                     UserWarning,
                 )
             else:
                 fn = fp
-            man_bits = max(arg.man_bits, man_bits)
-            exp_bits = max(arg.exp_bits, exp_bits)
-            bias = arg.bias
-            fargs.append(float(arg))
-        elif isinstance(arg, APyFloatArray):
-            if fn == fx:
-                warnings.warn(
-                    "Mix of APyFixed(Array) and APyFloatArray arguments, will return APyFixed(Array).",
-                    UserWarning,
-                )
-            else:
-                fn = fp
-            man_bits = max(arg.man_bits, man_bits)
-            exp_bits = max(arg.exp_bits, exp_bits)
-            bias = arg.bias
-            fargs.append(arg.to_numpy())
+            float_args.append(arg)
+            fargs.append(float(arg) if isinstance(arg, APyFloat) else arg.to_numpy())
 
     if fn == fx:
         return fargs, partial(fx, int_bits=int(int_bits), frac_bits=int(frac_bits))
     elif fn == fp:
-        return fargs, partial(
-            fp, exp_bits=int(exp_bits), man_bits=int(man_bits), bias=bias
+        exp_bits = max(arg.exp_bits for arg in float_args)
+        man_bits = max(arg.man_bits for arg in float_args)
+        # Scale bias + 1 to the result width and round only after averaging.
+        bias_sum = sum(
+            (arg.bias + 1) << (exp_bits - arg.exp_bits) for arg in float_args
         )
+        bias = bias_sum // len(float_args) - 1
+        if bias >= 1 << 32:
+            raise OverflowError("fn(): exponent bias overflow")
+        return fargs, partial(fp, exp_bits=exp_bits, man_bits=man_bits, bias=bias)
     else:
         raise TypeError("Expected APyTypes arguments")
 
@@ -443,7 +435,13 @@ def fn(
 
     1. Convert argument(s) to float
     2. Evaluate function with float argument(s)
-    3. Convert result back to the same type as the argument
+    3. Convert the result back to the numeric type of the first argument
+
+    For floating-point arguments, the result uses the largest exponent and
+    mantissa widths. The exponent bias is the rounded-down average of the
+    biases scaled to the result exponent width, as in :class:`APyFloat`
+    arithmetic. Mixing fixed- and floating-point arguments emits a warning
+    and uses the format of the first argument's numeric family.
 
     Hence, there may be numerical issues, but it provides a simple way to
     perform, e.g., ``sin``, assuming that it is based on a look-up table.
