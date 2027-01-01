@@ -215,6 +215,17 @@ def test_signed_zero_comparison():
 
 
 @pytest.mark.float_comp
+def test_comparison_below_binary64_range():
+    # The smallest positive subnormal in this format is 2**-1083.
+    zero = APyFloat(0, 0, 0, 11, 61)
+    tiny = zero.next_up()
+    assert tiny != zero
+    assert zero < tiny
+    assert not tiny <= zero
+    assert not zero >= tiny
+
+
+@pytest.mark.float_comp
 @pytest.mark.parametrize("cls", [APyFloat, APyCFloat])
 def test_mixed_bias_normal_equals_subnormal(cls):
     x = cls(0, 2, 0, 4, 3, bias=9)

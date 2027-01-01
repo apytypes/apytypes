@@ -790,6 +790,19 @@ def test_reduction_rounding_order(mode, product):
 
 
 @pytest.mark.float_array
+def test_wide_product_rounding():
+    # With 31 mantissa bits, 1.5 * x is halfway between two values. Round to even.
+    x = 1 + 2**-31
+    rounded = 1.5 + 2**-30
+    a = APyFloatArray.from_float([[x, 1.5], [-1.5, x]], 5, 31)
+    assert a.prod(0).is_identical(APyFloatArray.from_float([-rounded, rounded], 5, 31))
+    assert a.prod(1).is_identical(APyFloatArray.from_float([rounded, -rounded], 5, 31))
+    assert a.cumprod(1).is_identical(
+        APyFloatArray.from_float([[x, rounded], [-1.5, -rounded]], 5, 31)
+    )
+
+
+@pytest.mark.float_array
 def test_product_identity_custom_bias():
     a = APyFloatArray.from_float([[1, 2], [3, 4]], 5, 4, bias=12)
     assert a.prod().is_identical(APyFloat.from_float(24, 5, 4, bias=12))

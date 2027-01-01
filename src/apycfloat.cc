@@ -173,16 +173,16 @@ APyCFloat APyCFloat::from_number(
     const nb::object& py_obj, int exp_bits, int man_bits, std::optional<exp_t> bias
 )
 {
-    exp_t res_bias = bias ? *bias : ieee_bias(exp_bits);
     if (auto integer = integer_scalar(py_obj)) {
-        return APyCFloat::from_integer(*integer, exp_bits, man_bits, res_bias);
+        return APyCFloat::from_integer(*integer, exp_bits, man_bits, bias);
     } else if (nb::isinstance<nb::float_>(py_obj)) {
         double val = static_cast<double>(nb::cast<nb::float_>(py_obj));
-        return APyCFloat::from_double(val, exp_bits, man_bits, res_bias);
+        return APyCFloat::from_double(val, exp_bits, man_bits, bias);
     } else if (nb::isinstance<std::complex<double>>(py_obj)) {
         std::complex<double> cplx = nb::cast<std::complex<double>>(py_obj);
-        return APyCFloat::from_complex(cplx, exp_bits, man_bits, res_bias);
+        return APyCFloat::from_complex(cplx, exp_bits, man_bits, bias);
     } else if (nb::isinstance<APyFloat>(py_obj)) {
+        const exp_t res_bias = bias ? *bias : ieee_bias(exp_bits);
         APyFloatSpec spec { std::uint8_t(exp_bits), std::uint8_t(man_bits), res_bias };
         APyFloat fp = nb::cast<APyFloat>(py_obj);
         if (spec != fp.spec()) {
@@ -191,44 +191,17 @@ APyCFloat APyCFloat::from_number(
         return APyCFloat(fp.get_data(), exp_bits, man_bits, res_bias);
     } else if (nb::isinstance<APyFixed>(py_obj)) {
         const APyFixed& fx = nb::cast<const APyFixed&>(py_obj);
-        const APyFloatData& data = floating_point_from_fixed_point(
-            std::begin(fx._data),
-            std::end(fx._data),
-            fx.bits(),
-            fx.int_bits(),
-            exp_bits,
-            man_bits,
-            res_bias
-        );
-        return APyCFloat(data, exp_bits, man_bits, res_bias);
+        return APyCFloat::from_fixed(fx, exp_bits, man_bits, bias);
     } else if (nb::isinstance<APyCFixed>(py_obj)) {
         const APyCFixed& fx = nb::cast<const APyCFixed&>(py_obj);
-        const APyFloatData& re_data = floating_point_from_fixed_point(
-            fx.real_cbegin(),
-            fx.real_cend(),
-            fx.bits(),
-            fx.int_bits(),
-            exp_bits,
-            man_bits,
-            res_bias
-        );
-        const APyFloatData& im_data = floating_point_from_fixed_point(
-            fx.imag_cbegin(),
-            fx.imag_cend(),
-            fx.bits(),
-            fx.int_bits(),
-            exp_bits,
-            man_bits,
-            res_bias
-        );
-        return APyCFloat(re_data, im_data, exp_bits, man_bits, res_bias);
+        return APyCFloat::from_fixed(fx, exp_bits, man_bits, bias);
     } else {
         // Last resort, try casting the Python object to a `std::complex`. This is
         // useful since the Python type `numpy.complex128` does not match any nanobind
         // type.
         std::complex<double> cplx;
         if (nb::try_cast<std::complex<double>>(py_obj, cplx)) {
-            return APyCFloat::from_complex(cplx, exp_bits, man_bits, res_bias);
+            return APyCFloat::from_complex(cplx, exp_bits, man_bits, bias);
         } else {
             const nb::type_object type = nb::cast<nb::type_object>(py_obj.type());
             const nb::str type_string = nb::str(type);

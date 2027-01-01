@@ -187,6 +187,18 @@ def test_add_overflow(apyfloat: type[APyCFloat]):
 
 
 @pytest.mark.float_add
+def test_add_wide_overflow():
+    # Doubling 2**15 overflows the exponent without discarding any mantissa bits.
+    x = APyFloat(0, 30, 0, 5, 61)
+    with APyFloatQuantizationContext(QuantizationMode.TO_ZERO):
+        assert (x + x).is_identical(APyFloat(0, 30, (1 << 61) - 1, 5, 61))
+
+    for mode in (QuantizationMode.STOCH_EQUAL, QuantizationMode.STOCH_WEIGHTED):
+        with APyFloatQuantizationContext(mode):
+            assert (x + x).is_identical(APyFloat(0, 31, 0, 5, 61))
+
+
+@pytest.mark.float_add
 @pytest.mark.parametrize("apyfloat", [APyFloat, APyCFloat])
 def test_add_subnormals(apyfloat: type[APyCFloat]):
     # Add two subnormal numbers
@@ -1297,6 +1309,25 @@ def test_div_overflow(apyfloat: type[APyCFloat]):
     """Test that a division can overflow to infinity."""
     assert real_is_inf(apyfloat(0, 30, 1, 5, 2) / apyfloat(0, 1, 3, 5, 2))
     assert real_is_inf(apyfloat(0, 30, 1, 5, 2) / apyfloat(0, 0, 3, 5, 2))
+
+
+@pytest.mark.float_div
+def test_div_overflow_rounding():
+    x = APyFloat(1, 14, 0, 4, 3)  # -128
+    half = APyFloat(0, 6, 0, 4, 3)
+    with APyFloatQuantizationContext(QuantizationMode.STOCH_WEIGHTED):
+        assert (x / half).is_identical(APyFloat(1, 15, 0, 4, 3))
+    with APyFloatQuantizationContext(QuantizationMode.TO_ZERO):
+        assert (x / half).is_identical(APyFloat(1, 14, 7, 4, 3))
+
+
+@pytest.mark.float_div
+def test_div_stoch_weighted_subnormal_promotion():
+    # The quotient is halfway between the largest subnormal and smallest normal.
+    x = APyFloat(0, 1, 7, 4, 3)
+    two = APyFloat(0, 8, 0, 4, 3)
+    with APyFloatQuantizationContext(QuantizationMode.STOCH_WEIGHTED, seed=42):
+        assert {(x / two).to_bits() for _ in range(64)} == {0x07, 0x08}
 
 
 @pytest.mark.float_div

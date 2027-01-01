@@ -105,6 +105,32 @@ def test_from_complex():
         assert a.is_identical(APyCFloat.from_complex(923.75, exp_bits=11, man_bits=52))
 
 
+@pytest.mark.parametrize(("bias", "exp"), [(None, 15), (12, 12)])
+def test_from_fixed(bias, exp):
+    # Preserve the low bit beyond binary64 precision and set the imaginary part to +0.
+    value = APyFixed(-(2**60 + 1), int_bits=5, frac_bits=60)
+    expected = APyCFloat((1, 0), (exp, 0), (1, 0), 5, 60, bias=bias)
+    assert APyCFloat.from_number(value, 5, 60, bias=bias).is_identical(expected)
+
+
+def test_from_cfixed():
+    # 1.0625 rounds to even at 1. The imaginary magnitude is one fixed-point
+    # step above the same tie, so it rounds up to 1.125.
+    tie = 2**80 + 2**76
+    value = APyCFixed((tie, -tie - 1), int_bits=3, frac_bits=80)
+    expected = APyCFloat((0, 1), (12, 12), (0, 1), 5, 3, bias=12)
+    assert APyCFloat.from_complex(value, 5, 3, bias=12).is_identical(expected)
+
+
+@pytest.mark.parametrize("cls", [APyFixed, APyCFixed])
+def test_from_fixed_invalid_format(cls):
+    value = cls(0, int_bits=4, frac_bits=4)
+    with pytest.raises(ValueError, match="exponent bits"):
+        APyCFloat.from_number(value, exp_bits=31, man_bits=3)
+    with pytest.raises(ValueError, match="mantissa bits"):
+        APyCFloat.from_number(value, exp_bits=5, man_bits=62)
+
+
 def test_from_float():
     np = pytest.importorskip("numpy")
     types = [
