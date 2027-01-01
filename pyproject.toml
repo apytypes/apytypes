@@ -63,6 +63,7 @@ comparison = [
     "numfi>=0.5",
     "numpy>=2",
     "matplotlib>=3.7",
+    "pympf>=1.0.5",
     "verifloat>=0.2.0",
 ]
 
