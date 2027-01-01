@@ -1780,6 +1780,39 @@ template <
     // Constexpr sign-flipping logic for conditionally performing subtraction
     constexpr auto GET_SIGN = [](bool sign, bool swap) { return sign ^ (SUB && swap); };
 
+    // Same-format finite operands need neither rebiasing nor widening.
+    if (qntz == QuantizationMode::RND_CONV && round && src1_spec == dst_spec
+        && src2_spec == dst_spec && src1->exp < RES_MAX_EXP && src2->exp < RES_MAX_EXP
+        && (src1->man | src2->man) < (man_t(1) << dst_spec.man_bits)) {
+        const bool swap = floating_point_less_than_abs_same_wl(*src1, *src2);
+        const auto& x = swap ? *src2 : *src1;
+        const auto& y = swap ? *src1 : *src2;
+        const bool sign = GET_SIGN(x.sign, swap);
+        const bool same_sign = sign == GET_SIGN(y.sign, !swap);
+        if (!same_sign && x.exp == y.exp && x.man == y.man) {
+            *dst = { false, 0, 0 };
+        } else if (is_zero(y)) {
+            *dst = { sign, x.exp, x.man };
+        } else {
+            // The smallest normal and all subnormals have the same scale.
+            const auto ex = x.exp + (x.exp == 0);
+            const auto ey = y.exp + (y.exp == 0);
+            *dst = add_wide_significands(
+                true_man(x, dst_spec),
+                true_man(y, dst_spec),
+                ex - ey,
+                ex,
+                dst_spec.man_bits,
+                RES_MAX_EXP,
+                sign,
+                same_sign,
+                qntz,
+                round
+            );
+        }
+        return;
+    }
+
     // Make sure `x` has a bigger absolute value than `y`
     const bool swap = floating_point_less_than_abs(*src1, src1_spec, *src2, src2_spec);
     const APyFloatSpec& x_spec = swap ? src2_spec : src1_spec;
@@ -2038,6 +2071,28 @@ template <
     return;
 }
 
+// Exact 64 x 64 product as (high, low), independent of the configured limb size.
+static APY_INLINE std::pair<man_t, man_t> wide_mantissa_product(man_t x, man_t y)
+{
+#if COMPILER_LIMB_SIZE == 64
+    const auto [hi, lo] = long_unsigned_mult(x, y);
+    return { hi, lo };
+#elif defined(__SIZEOF_INT128__)
+    const auto product = static_cast<unsigned __int128>(x) * y;
+    return { man_t(product >> 64), man_t(product) };
+#elif defined(_MSC_VER) && defined(_M_X64)
+    man_t hi;
+    const auto lo = _umul128(x, y, &hi);
+    return { hi, lo };
+#else
+    const apy_limb_t a[] = { UINT64_TO_LIMB(x) };
+    const apy_limb_t b[] = { UINT64_TO_LIMB(y) };
+    std::array<apy_limb_t, 4> product {};
+    unsigned_product<true>(product.data(), a, 2, b, 2);
+    return { limb_vector_to_uint64(product, 2), limb_vector_to_uint64(product, 0) };
+#endif
+}
+
 //! Floating-point multiplication of `src1` and `src2`. This is the most general
 //! low-level multiplication function to use only when others won't work.
 template <
@@ -2105,35 +2160,8 @@ template <
 
     constexpr auto MAN_LIMBS = 2 * POSIX_CHAR_BITS * sizeof(man_t) / COMPILER_LIMB_SIZE;
     APyFixedSpec man_spec = { 4 + src1_spec.man_bits + src2_spec.man_bits, 4 };
-    std::array<apy_limb_t, MAN_LIMBS> man {};
-
-#if (COMPILER_LIMB_SIZE == 64)
-    std::tie(man[1], man[0]) = long_unsigned_mult(mx, my);
-#elif (COMPILER_LIMB_SIZE == 32)
-#if defined(__SIZEOF_INT128__)
-    const unsigned __int128 product
-        = static_cast<unsigned __int128>(mx) * static_cast<unsigned __int128>(my);
-    for (std::size_t i = 0; i < MAN_LIMBS; i++) {
-        man[i] = apy_limb_t(product >> (i * COMPILER_LIMB_SIZE));
-    }
-#elif defined(_MSC_VER) && defined(_M_X64)
-    std::uint64_t high;
-    const std::uint64_t low = _umul128(mx, my, &high);
-    man[0] = apy_limb_t(low);
-    man[1] = apy_limb_t(low >> COMPILER_LIMB_SIZE);
-    man[2] = apy_limb_t(high);
-    man[3] = apy_limb_t(high >> COMPILER_LIMB_SIZE);
-#else
-    const APyFixed apy_mx(2 + src1_spec.man_bits, 2, { UINT64_TO_LIMB(mx) });
-    const APyFixed apy_my(2 + src2_spec.man_bits, 2, { UINT64_TO_LIMB(my) });
-    const APyFixed apy_res = (apy_mx * apy_my);
-    std::copy_n(
-        std::begin(apy_res.read_data()), apy_res.read_data().size(), std::begin(man)
-    );
-#endif
-#else
-    static_assert(false, "COMPILER_LIMB_SIZE must be 32 or 64");
-#endif
+    const auto [hi, lo] = wide_mantissa_product(mx, my);
+    std::array<apy_limb_t, MAN_LIMBS> man { UINT64_TO_LIMB(lo), UINT64_TO_LIMB(hi) };
 
     constexpr unsigned LIMB_SIZE = COMPILER_LIMB_SIZE;
 
@@ -2563,6 +2591,23 @@ static APY_INLINE void _floating_point_quotient_inner_array_scalar(
     divide(z, apy_mx, apy_my, new_exp, RES_MAX_EXP, sign, z_spec, qntz);
 }
 
+// For a normalized significand in [1, 2), biased exponent -m puts 1.0 at
+// half the smallest subnormal. Leave that boundary to exact ties-to-even
+// rounding: any larger significand there rounds to the smallest subnormal.
+static APY_FORCE_INLINE bool
+try_extreme_rne(std::int64_t exp, bool sign, int m, exp_t max_exp, APyFloatData& z)
+{
+    if (exp >= max_exp) {
+        z = { sign, max_exp, 0 };
+        return true;
+    }
+    if (exp < -m) {
+        z = { sign, 0, 0 };
+        return true;
+    }
+    return false;
+}
+
 // Multiplication or division by a signed power of two needs no rounding
 // while the input and result are normal and the fraction only widens.
 template <
@@ -2582,19 +2627,25 @@ static APY_INLINE void scale_by_power_of_two(
     Fallback fallback
 )
 {
-    const auto src_max = (exp_t(1) << src_spec.exp_bits) - 1;
-    const auto dst_max = (exp_t(1) << dst_spec.exp_bits) - 1;
+    const auto src_max = exp_t((1ULL << src_spec.exp_bits) - 1);
+    const auto dst_max = exp_t((1ULL << dst_spec.exp_bits) - 1);
     const auto one = man_t(1) << src_spec.man_bits;
     const unsigned shift = dst_spec.man_bits - src_spec.man_bits;
     for (std::size_t i = 0; i < nitems; ++i) {
         const auto& x = src[SRC_INC * i];
         auto& z = dst[DST_INC * i];
         const auto exp = x.exp + exp_offset;
-        if (x.exp && x.exp < src_max && x.man < one && exp > 0 && exp < dst_max) {
-            z = { x.sign != negate, exp_t(exp), x.man << shift };
-        } else {
-            fallback(x, z);
+        if (x.exp && x.exp < src_max && x.man < one) {
+            const bool sign = x.sign != negate;
+            if (exp > 0 && exp < dst_max) {
+                z = { sign, exp_t(exp), x.man << shift };
+                continue;
+            }
+            if (try_extreme_rne(exp, sign, dst_spec.man_bits, dst_max, z)) {
+                continue;
+            }
         }
+        fallback(x, z);
     }
 }
 
@@ -2823,6 +2874,112 @@ static APY_INLINE void floating_point_quotients(
  * **********************************************************************************
  */
 
+// Round a normal product once. Even for a two-word product all discarded
+// bits are in lo: the shift is at most 61 fraction bits plus one carry bit.
+template <bool Wide = false, typename Word>
+static APY_FORCE_INLINE bool try_round_product(
+    [[maybe_unused]] Word hi,
+    Word lo,
+    unsigned shift,
+    std::int64_t exp,
+    bool sign,
+    Word one,
+    int man_bits,
+    exp_t max_exp,
+    APyFloatData& z
+)
+{
+    if (exp <= 0 || exp >= max_exp) {
+        return try_extreme_rne(exp, sign, man_bits, max_exp, z);
+    }
+    const Word half = Word(1) << (shift - 1);
+    Word rounded;
+    if constexpr (Wide) {
+        const Word retained = (hi << (64 - shift)) | (lo >> shift);
+        const Word remainder = lo & (2 * half - 1);
+        // At exactly half an ulp, increment only an odd retained significand.
+        rounded = retained + (remainder > half - (retained & 1));
+    } else {
+        // For p- and q-bit significands the largest product leaves
+        // 2^p + 2^q - 1 units of headroom, enough for half an ulp.
+        rounded = (lo + (half - 1) + ((lo >> shift) & 1)) >> shift;
+    }
+    // Rounding up to 2.0 clears the fraction, including overflow to infinity.
+    z = { sign, exp_t(exp + (rounded == 2 * one)), rounded & (one - 1) };
+    return true;
+}
+
+// Prepare the format-dependent constants once per array or broadcast row.
+// Multiplying the original significands avoids a potentially inexact rebias
+// or cast of either operand to the result format.
+template <typename Word, bool Wide = false> class NormalProduct {
+public:
+    NormalProduct(const APyFloatSpec& a, const APyFloatSpec& b, const APyFloatSpec& dst)
+        : a_max(exp_t((1ULL << a.exp_bits) - 1))
+        , b_max(exp_t((1ULL << b.exp_bits) - 1))
+        , dst_max(exp_t((1ULL << dst.exp_bits) - 1))
+        , a_one(Word(1) << a.man_bits)
+        , b_one(Word(1) << b.man_bits)
+        , dst_one(Word(1) << dst.man_bits)
+        , dst_bits(dst.man_bits)
+        , bias_term(std::int64_t(dst.bias) - a.bias - b.bias)
+    {
+        const unsigned sum = a.man_bits + b.man_bits;
+        APY_ASSERT(dst.man_bits == std::max(a.man_bits, b.man_bits));
+        APY_ASSERT(Wide ? sum >= 63 : sum + 2 <= std::numeric_limits<Word>::digits);
+        carry_bit = Word(1) << (sum + 1 - (Wide ? 64 : 0));
+        discard = sum - dst.man_bits;
+    }
+
+    APY_FORCE_INLINE bool
+    operator()(const APyFloatData& x, const APyFloatData& y, APyFloatData& z) const
+    {
+        const bool sign = x.sign != y.sign;
+        // Unsigned subtraction also rejects exponent zero.
+        if (x.exp - 1 >= a_max - 1 || y.exp - 1 >= b_max - 1 || x.man >= a_one
+            || y.man >= b_one) {
+            if (x.exp < a_max && y.exp < b_max && (is_zero(x) || is_zero(y))) {
+                z = { sign, 0, 0 };
+                return true;
+            }
+            return false;
+        }
+
+        const auto exp = std::int64_t(x.exp) + y.exp + bias_term;
+        if constexpr (!Wide) {
+            if (!discard) {
+                // At least one factor is a power of two. The other fraction is exact.
+                if (exp <= 0 || exp >= dst_max) {
+                    return try_extreme_rne(exp, sign, dst_bits, dst_max, z);
+                }
+                z = { sign, exp_t(exp), x.man | y.man };
+                return true;
+            }
+        }
+        const Word mx = a_one | Word(x.man);
+        const Word my = b_one | Word(y.man);
+        Word hi = 0, lo;
+        bool carry;
+        if constexpr (Wide) {
+            std::tie(hi, lo) = wide_mantissa_product(mx, my);
+            carry = hi >= carry_bit;
+        } else {
+            lo = mx * my;
+            carry = lo >= carry_bit;
+        }
+        return try_round_product<Wide>(
+            hi, lo, discard + carry, exp + carry, sign, dst_one, dst_bits, dst_max, z
+        );
+    }
+
+private:
+    exp_t a_max, b_max, dst_max;
+    Word a_one, b_one, dst_one, carry_bit;
+    int dst_bits;
+    std::int64_t bias_term;
+    unsigned discard;
+};
+
 //! Short floating-point multiplication functor. Available when:
 //! `src1_spec.man_bits + src2_spec.man_bits <=_MAN_LIMIT_BITS`
 class _FloatingPointMultiplierShort {
@@ -2883,28 +3040,17 @@ public:
         multiply(src1, src2, dst, Q, round);
     }
 
-    // Same format, ties to even, 1..15 fraction bits. The largest product
-    // including the rounding increment is 65535^2 + 32768, which fits in 32 bits.
+    auto product_specs() const { return std::tie(src1_spec, src2_spec, dst_spec); }
+
+    // Same-format short products in reductions and dot products.
     APY_FORCE_INLINE void multiply_short_rne(
         const APyFloatData& x, const APyFloatData& y, APyFloatData& z
     ) const
     {
-        const auto one = std::uint32_t(TWO_RES);
-        if (x.exp && y.exp && x.exp < RES_MAX_EXP && y.exp < RES_MAX_EXP
-            && (x.man | y.man) < one) {
-            const std::uint32_t product
-                = (one | std::uint32_t(x.man)) * (one | std::uint32_t(y.man));
-            if (try_product(
-                    product,
-                    dst_spec.man_bits,
-                    std::int64_t(x.exp) + y.exp + BIAS_TERM,
-                    x.sign != y.sign,
-                    z
-                )) {
-                return;
-            }
+        const NormalProduct<std::uint32_t> product(src1_spec, src2_spec, dst_spec);
+        if (!product(x, y, z)) {
+            multiply_rounded<QuantizationMode::RND_CONV>(&x, &y, &z);
         }
-        multiply_rounded<QuantizationMode::RND_CONV>(&x, &y, &z);
     }
 
     template <bool LEFT, std::size_t SRC_INC, std::size_t DST_INC>
@@ -2926,6 +3072,16 @@ public:
                 LEFT ? &scalar : &x, LEFT ? &x : &scalar, &z
             );
         };
+        if (is_zero(scalar)) {
+            for (std::size_t i = 0; i < nitems; ++i) {
+                const auto& x = src[SRC_INC * i];
+                // 0 * infinity and 0 * NaN both yield NaN.
+                dst[DST_INC * i] = { x.sign != scalar.sign,
+                                     x.exp == src_max ? RES_MAX_EXP : 0,
+                                     man_t(x.exp == src_max) };
+            }
+            return;
+        }
         if (!scalar.exp || scalar.exp >= scalar_max || scalar.man >= scalar_one) {
             for (std::size_t i = 0; i < nitems; ++i) {
                 fallback(src[SRC_INC * i], dst[DST_INC * i]);
@@ -2943,20 +3099,34 @@ public:
         }
 
         const auto factor = scalar_one | std::uint32_t(scalar.man);
+        const auto carry_bit = std::uint32_t(TWO_BEFORE);
+        const auto dst_one = std::uint32_t(TWO_RES);
+        const auto dst_bits = dst_spec.man_bits;
+        const auto dst_max = RES_MAX_EXP;
         // The product has the sum of the two fraction widths. The result
         // retains the larger width, so at least one rounding bit remains.
-        const unsigned discard = SUM_MAN_BITS - dst_spec.man_bits;
+        const unsigned discard = SUM_MAN_BITS - dst_bits;
         for (std::size_t i = 0; i < nitems; ++i) {
             const auto& x = src[SRC_INC * i];
             auto& z = dst[DST_INC * i];
-            if (x.exp && x.exp < src_max && x.man < one
-                && try_product(
-                    (one | std::uint32_t(x.man)) * factor,
-                    discard,
-                    x.exp + offset,
-                    x.sign != negate,
-                    z
-                )) {
+            if (x.exp && x.exp < src_max && x.man < one) {
+                const auto product = (one | std::uint32_t(x.man)) * factor;
+                const bool carry = product >= carry_bit;
+                if (try_round_product(
+                        std::uint32_t(0),
+                        product,
+                        discard + carry,
+                        x.exp + offset + carry,
+                        x.sign != negate,
+                        dst_one,
+                        dst_bits,
+                        dst_max,
+                        z
+                    )) {
+                    continue;
+                }
+            } else if (is_zero(x)) {
+                z = { x.sign != negate, 0, 0 };
                 continue;
             }
             fallback(x, z);
@@ -2964,30 +3134,6 @@ public:
     }
 
 private:
-    APY_INLINE bool try_product(
-        std::uint32_t product,
-        unsigned discard,
-        std::int64_t exp,
-        bool sign,
-        APyFloatData& z
-    ) const
-    {
-        const auto one = std::uint32_t(TWO_RES);
-        const bool carry = product >= TWO_BEFORE;
-        exp += carry;
-        if (exp <= 0 || exp >= RES_MAX_EXP) {
-            return false;
-        }
-
-        // Add just below half an ulp, plus one if the retained bit is odd.
-        const unsigned shift = discard + carry;
-        const auto half = std::uint32_t(1) << (shift - 1);
-        const auto rounded = (product + (half - 1) + ((product >> shift) & 1)) >> shift;
-        // Rounding up to 2.0 clears the fraction, including overflow to infinity.
-        z = { sign, exp_t(exp + (rounded == 2 * one)), rounded & (one - 1) };
-        return true;
-    }
-
     template <typename Round>
     APY_INLINE void multiply(
         const APyFloatData* src1,
@@ -3087,6 +3233,8 @@ public:
         );
     }
 
+    auto product_specs() const { return std::tie(src1_spec, src2_spec, dst_spec); }
+
 private:
     // Set first during functor initialization
     APyFloatSpec src1_spec, src2_spec, dst_spec;
@@ -3101,35 +3249,38 @@ private:
     exp_t RES_MAX_EXP;
 };
 
+template <typename Word = std::uint32_t>
 static APY_INLINE bool
 supports_packed_add(const APyFloatSpec& spec, QuantizationMode qntz)
 {
+    constexpr int width = std::numeric_limits<Word>::digits;
     return qntz == QuantizationMode::RND_CONV && spec.man_bits > 0
-        && spec.man_bits + 5 <= 32 && spec.exp_bits + spec.man_bits <= 32;
+        && spec.man_bits + 5 <= width && spec.exp_bits + spec.man_bits <= width;
 }
 
 // x and y are the unsigned packed magnitudes in the result format.
-template <bool IS_SUBTRACT>
+template <bool IS_SUBTRACT, typename Word>
 static APY_FORCE_INLINE APyFloatData add_packed_normals(
     const APyFloatData& a,
     const APyFloatData& b,
-    std::uint32_t x,
-    std::uint32_t y,
+    Word x,
+    Word y,
     unsigned m,
     exp_t max_exp
 )
 {
-    const auto one = std::uint32_t(1) << m;
+    constexpr unsigned width = std::numeric_limits<Word>::digits;
+    const auto one = Word(1) << m;
     const auto hi = std::max(x, y);
     const auto lo = std::min(x, y);
     const bool b_sign = b.sign != IS_SUBTRACT;
     const bool sign = x < y ? b_sign : a.sign;
     const auto exp = std::max(a.exp, b.exp);
-    const auto delta = std::min(exp - std::min(a.exp, b.exp), 31U);
+    const auto delta = std::min(exp - std::min(a.exp, b.exp), width - 1);
     const auto mx = ((hi & (one - 1)) | one) << 3;
     const auto my = ((lo & (one - 1)) | one) << 3;
-    // my has at most 31 bits. Larger shifts also leave only a sticky bit.
-    const auto sticky = (my & ((1U << delta) - 1)) != 0;
+    // my uses at most width - 1 bits. Larger shifts also leave only sticky.
+    const auto sticky = (my & ((Word(1) << delta) - 1)) != 0;
     const auto aligned = (my >> delta) | sticky;
     const auto sum = a.sign == b_sign ? mx + aligned : mx - aligned;
     if (!sum) {
@@ -3137,7 +3288,7 @@ static APY_FORCE_INLINE APyFloatData add_packed_normals(
     }
 
     // Normalize to the carry position, stopping at the subnormal boundary.
-    const unsigned shift = unsigned(leading_zeros(sum)) - (32 - (m + 5));
+    const unsigned shift = unsigned(leading_zeros(sum)) - (width - (m + 5));
     auto result_exp = exp >= shift ? exp + 1 - shift : 0;
     const auto fraction = (sum << std::min(shift, exp)) & ((one << 4) - 1);
     // Four low bits remain. Round halfway up only for odd retained values.
@@ -3149,6 +3300,7 @@ static APY_FORCE_INLINE APyFloatData add_packed_normals(
 // Packed ties-to-even loop. Prepare each normal operand exactly in the result
 // format, once per row for a broadcast scalar. Keep originals for the fallback.
 template <
+    typename Word,
     bool IS_SUBTRACT,
     std::size_t SRC1_INC,
     std::size_t SRC2_INC,
@@ -3170,7 +3322,7 @@ static APY_INLINE void add_packed_loop(
         return;
     }
     auto magnitude
-        = [m](const APyFloatData& v) { return (v.exp << m) | std::uint32_t(v.man); };
+        = [m](const APyFloatData& v) { return (Word(v.exp) << m) | Word(v.man); };
     constexpr bool left = SRC1_INC == 0;
     constexpr bool right = !left && SRC2_INC == 0;
     APyFloatData scalar {};
@@ -3249,6 +3401,20 @@ public:
         const APyFloatData* src1, const APyFloatData* src2, APyFloatData* dst
     ) const
     {
+        // A finite operand in the same format is already exact, including
+        // subnormals. Two zeros yield -0 only if both effective signs are -.
+        if constexpr (Q == QuantizationMode::RND_CONV) {
+            if (is_zero(*src2) && src1->exp < RES_MAX_EXP && src1->man < FINAL_RES_LO) {
+                const bool sign
+                    = src1->sign && (!is_zero(*src1) || (src2->sign != IS_SUBTRACT));
+                *dst = { sign, src1->exp, src1->man };
+                return;
+            }
+            if (is_zero(*src1) && src2->exp < RES_MAX_EXP && src2->man < FINAL_RES_LO) {
+                *dst = { src2->sign != IS_SUBTRACT, src2->exp, src2->man };
+                return;
+            }
+        }
         constexpr auto round = [](auto&&... args) { _qntz_func<Q>(args...); };
         add(src1, src2, dst, Q, round);
     }
@@ -3269,7 +3435,11 @@ public:
         sum = add_packed_normals<IS_SUBTRACT>(sum, term, x, y, m, RES_MAX_EXP);
     }
 
-    template <std::size_t SRC1_INC, std::size_t SRC2_INC, std::size_t DST_INC>
+    template <
+        typename Word,
+        std::size_t SRC1_INC,
+        std::size_t SRC2_INC,
+        std::size_t DST_INC>
     void add_packed(
         const APyFloatData* src1,
         const APyFloatData* src2,
@@ -3280,7 +3450,7 @@ public:
         auto normal = [&](const APyFloatData& v, bool) {
             return v.exp && v.exp < RES_MAX_EXP && v.man < FINAL_RES_LO;
         };
-        add_packed_loop<IS_SUBTRACT, SRC1_INC, SRC2_INC, DST_INC>(
+        add_packed_loop<Word, IS_SUBTRACT, SRC1_INC, SRC2_INC, DST_INC>(
             src1, src2, dst, nitems, dst_spec.man_bits, RES_MAX_EXP, normal, *this
         );
     }
@@ -3354,7 +3524,7 @@ template <bool IS_SUBTRACT> class _FloatingPointAddSubDiffWl {
                 return false;
             }
             value.exp = exp_t(exp);
-            value.man = std::uint32_t(value.man) << shift;
+            value.man <<= shift;
             return true;
         }
     };
@@ -3403,7 +3573,11 @@ public:
         add(src1, src2, dst, Q, round);
     }
 
-    template <std::size_t SRC1_INC, std::size_t SRC2_INC, std::size_t DST_INC>
+    template <
+        typename Word,
+        std::size_t SRC1_INC,
+        std::size_t SRC2_INC,
+        std::size_t DST_INC>
     void add_packed(
         const APyFloatData* src1,
         const APyFloatData* src2,
@@ -3416,7 +3590,7 @@ public:
         auto widen = [&](APyFloatData& v, bool right) {
             return (right ? rhs : lhs).widen(v, RES_MAX_EXP);
         };
-        add_packed_loop<IS_SUBTRACT, SRC1_INC, SRC2_INC, DST_INC>(
+        add_packed_loop<Word, IS_SUBTRACT, SRC1_INC, SRC2_INC, DST_INC>(
             src1, src2, dst, nitems, dst_spec.man_bits, RES_MAX_EXP, widen, *this
         );
     }
@@ -3538,13 +3712,15 @@ public:
             const unsigned MAX_MAN_BITS = dst_spec.man_bits + 5;
             if (MAX_MAN_BITS <= _MAN_T_SIZE_BITS) {
                 // Select the rounded loop once, even when broadcasting many rows.
-                const bool packed = supports_packed_add(dst_spec, qntz);
+                const bool packed = supports_packed_add<man_t>(dst_spec, qntz);
                 if (src1_spec == src2_spec) {
                     _add_same_wl = _FloatingPointAddSubSameWl<IS_SUBTRACT>(
                         src1_spec, src2_spec, dst_spec, qntz
                     );
                     if (packed && src1_spec == dst_spec) {
-                        f = &F::add_packed<&F::_add_same_wl>;
+                        f = supports_packed_add(dst_spec, qntz)
+                            ? &F::add_packed<&F::_add_same_wl, std::uint32_t>
+                            : &F::add_packed<&F::_add_same_wl, man_t>;
                     } else {
                         dispatch_quantization_mode(qntz, [&](auto mode) {
                             f = &F::add_rounded<
@@ -3558,7 +3734,9 @@ public:
                     );
                     if (packed && src1_spec.man_bits <= dst_spec.man_bits
                         && src2_spec.man_bits <= dst_spec.man_bits) {
-                        f = &F::add_packed<&F::_add_diff_wl>;
+                        f = supports_packed_add(dst_spec, qntz)
+                            ? &F::add_packed<&F::_add_diff_wl, std::uint32_t>
+                            : &F::add_packed<&F::_add_diff_wl, man_t>;
                     } else {
                         dispatch_quantization_mode(qntz, [&](auto mode) {
                             f = &F::add_rounded<
@@ -3621,7 +3799,7 @@ private:
         }
     }
 
-    template <auto Adder>
+    template <auto Adder, typename Word>
     void add_packed(
         const APyFloatData* src1,
         const APyFloatData* src2,
@@ -3630,7 +3808,9 @@ private:
     ) const
     {
         (this->*Adder)
-            .template add_packed<SRC1_INC, SRC2_INC, DST_INC>(src1, src2, dst, nitems);
+            .template add_packed<Word, SRC1_INC, SRC2_INC, DST_INC>(
+                src1, src2, dst, nitems
+            );
     }
 
     template <auto Adder, QuantizationMode Q>
@@ -3662,23 +3842,23 @@ public:
     {
         using F = FloatingPointMultiplier<SRC1_INC, SRC2_INC, DST_INC>;
         unsigned SUM_MAN_BITS = unsigned(src1_spec.man_bits + src2_spec.man_bits);
+        const bool elementwise_rne = qntz == QuantizationMode::RND_CONV
+            && dst_spec.man_bits == std::max(src1_spec.man_bits, src2_spec.man_bits);
         if (SUM_MAN_BITS <= _MAN_LIMIT_BITS) {
             _mul_short
                 = _FloatingPointMultiplierShort(src1_spec, src2_spec, dst_spec, qntz);
             if constexpr ((SRC1_INC == 0) != (SRC2_INC == 0)) {
-                if (qntz == QuantizationMode::RND_CONV && dst_spec.man_bits <= 15
-                    && dst_spec.man_bits
-                        == std::max(src1_spec.man_bits, src2_spec.man_bits)
+                if (elementwise_rne && SUM_MAN_BITS + 2 <= 32
                     && SUM_MAN_BITS > dst_spec.man_bits) {
                     f = &F::mul_scalar;
                     return;
                 }
             }
             APY_ASSERT(!_mul_short.needs_widening_support());
-            if (qntz == QuantizationMode::RND_CONV && dst_spec.man_bits > 0
-                && dst_spec.man_bits <= 15 && src1_spec == dst_spec
-                && src2_spec == dst_spec) {
-                f = &F::mul_short<QuantizationMode::RND_CONV, true>;
+            if (elementwise_rne) {
+                // Each input contributes one hidden bit to the product width.
+                f = SUM_MAN_BITS + 2 <= 32 ? &F::mul_rne<std::uint32_t, true>
+                                           : &F::mul_rne<man_t, true>;
             } else {
                 dispatch_quantization_mode(qntz, [&](auto mode) {
                     f = &F::mul_short<decltype(mode)::value>;
@@ -3687,7 +3867,14 @@ public:
         } else {
             _mul_general
                 = _FloatingPointMultiplierGeneral(src1_spec, src2_spec, dst_spec, qntz);
-            f = &F::mul_general;
+            // With 62 fraction bits the raw product fits in 64 bits, but the fallback
+            // needs two more alignment bits, so it must use the general kernel.
+            if (elementwise_rne) {
+                f = SUM_MAN_BITS + 2 <= 64 ? &F::mul_rne<man_t, false>
+                                           : &F::mul_rne<man_t, false, true>;
+            } else {
+                f = &F::mul_general;
+            }
         }
     }
 
@@ -3738,7 +3925,7 @@ private:
         }
     }
 
-    template <QuantizationMode Q, bool TRY_NORMAL = false>
+    template <QuantizationMode Q>
     void mul_short(
         const APyFloatData* src1,
         const APyFloatData* src2,
@@ -3747,14 +3934,9 @@ private:
     ) const
     {
         for (std::size_t i = 0; i < nitems; i++) {
-            const auto& x = src1[SRC1_INC * i];
-            const auto& y = src2[SRC2_INC * i];
-            auto& z = dst[DST_INC * i];
-            if constexpr (TRY_NORMAL) {
-                _mul_short.multiply_short_rne(x, y, z);
-            } else {
-                _mul_short.multiply_rounded<Q>(&x, &y, &z);
-            }
+            _mul_short.multiply_rounded<Q>(
+                src1 + SRC1_INC * i, src2 + SRC2_INC * i, dst + DST_INC * i
+            );
         }
     }
 
@@ -3767,6 +3949,66 @@ private:
     {
         for (std::size_t i = 0; i < nitems; i++) {
             _mul_general(src1 + SRC1_INC * i, src2 + SRC2_INC * i, dst + DST_INC * i);
+        }
+    }
+
+    template <typename Word, bool Short, bool Wide = false>
+    void mul_rne(
+        const APyFloatData* src1,
+        const APyFloatData* src2,
+        APyFloatData* dst,
+        std::size_t nitems
+    ) const
+    {
+        const auto [a, b, out] = [&]() {
+            if constexpr (Short) {
+                return _mul_short.product_specs();
+            } else {
+                return _mul_general.product_specs();
+            }
+        }();
+        auto fallback =
+            [&](const APyFloatData& x, const APyFloatData& y, APyFloatData& z) {
+                if constexpr (Short) {
+                    _mul_short.multiply_rounded<QuantizationMode::RND_CONV>(&x, &y, &z);
+                } else {
+                    _mul_general(&x, &y, &z);
+                }
+            };
+        if constexpr ((SRC1_INC == 0) != (SRC2_INC == 0)) {
+            if (!nitems) {
+                return;
+            }
+            constexpr bool left = SRC1_INC == 0;
+            const auto& scalar = *(left ? src1 : src2);
+            const auto& s = left ? a : b;
+            const auto& v = left ? b : a;
+            if (!scalar.man && scalar.exp && scalar.exp < (1ULL << s.exp_bits) - 1) {
+                const auto offset
+                    = std::int64_t(scalar.exp) + out.bias - s.bias - v.bias;
+                scale_by_power_of_two<left ? SRC2_INC : SRC1_INC, DST_INC>(
+                    left ? src2 : src1,
+                    dst,
+                    nitems,
+                    v,
+                    out,
+                    offset,
+                    scalar.sign,
+                    [&](const APyFloatData& x, APyFloatData& z) {
+                        fallback(left ? scalar : x, left ? x : scalar, z);
+                    }
+                );
+                return;
+            }
+        }
+        const NormalProduct<Word, Wide> product(a, b, out);
+        for (std::size_t i = 0; i < nitems; ++i) {
+            const auto& x = src1[SRC1_INC * i];
+            const auto& y = src2[SRC2_INC * i];
+            auto& z = dst[DST_INC * i];
+            if (!product(x, y, z)) {
+                fallback(x, y, z);
+            }
         }
     }
 };

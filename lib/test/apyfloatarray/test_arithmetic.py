@@ -386,9 +386,24 @@ def test_mixed_packed_custom_bias(op):
 
 @pytest.mark.float_array
 @pytest.mark.parametrize("op", [operator.add, operator.sub])
-@pytest.mark.parametrize(("e", "m"), [(5, 27), (4, 28), (8, 24), (8, 25), (30, 2)])
+@pytest.mark.parametrize(
+    ("e", "m"),
+    [
+        (5, 27),
+        (4, 28),
+        (8, 24),
+        (8, 25),
+        (30, 2),
+        (11, 52),
+        (11, 53),
+        (11, 54),
+        (5, 59),
+        (4, 60),
+        (11, 61),
+    ],
+)
 def test_packed_add_sub_boundaries(op, e, m):
-    # Exercise both 32-bit limits (m + 5 and e + m), and shifts beyond a word.
+    # Exercise both word sizes, their m + 5 and e + m limits, and large shifts.
     one = 1 << m
     sign = 1 << (e + m)
     inf = sign - one
@@ -412,12 +427,28 @@ def test_packed_add_sub_boundaries(op, e, m):
     result = op(row.reshape((len(bits), 1)), row)
     expected = [[op(x, y).to_bits() for y in row] for x in row]
     assert result.to_bits() == expected
+    assert op(row, row[::-1]).to_bits() == [
+        values[-i - 1] for i, values in enumerate(expected)
+    ]
 
 
 @pytest.mark.float_array
-@pytest.mark.parametrize("m", [4, 10, 15, 16])
-def test_short_normal_mul_rounding(m):
-    # At 15 fraction bits the largest significand product nearly fills uint32_t.
+@pytest.mark.parametrize("op", [operator.add, operator.sub])
+def test_packed_add_sub_wide_mixed(op):
+    # Widen by more than 32 bits and rebias before comparing magnitudes.
+    a = APyFloatArray.from_float([1.5, -1.5, 2.25, 0.0, -0.0], 5, 3, 14)
+    b = APyFloatArray.from_float([2**-53, 1.5, -2.25, -0.0, 2**-100], 11, 52)
+    for lhs, rhs in [(a, b), (b, a)]:
+        expected = [[op(x, y).to_bits() for y in rhs] for x in lhs]
+        assert op(lhs.reshape((len(lhs), 1)), rhs).to_bits() == expected
+        assert op(lhs, rhs).to_bits() == [row[i] for i, row in enumerate(expected)]
+        assert op(lhs, rhs[0]).to_bits() == [row[0] for row in expected]
+
+
+@pytest.mark.float_array
+@pytest.mark.parametrize("m", [4, 10, 15, 16, 23, 30, 31, 32, 52, 61])
+def test_normal_mul_rounding(m):
+    # At 15 and 31 fraction bits the largest product nearly fills its word.
     # The first two products are halfway cases with odd and even retained bits.
     one = 1 << m
     half = one // 2
@@ -432,6 +463,128 @@ def test_short_normal_mul_rounding(m):
     )
     assert (a * b).is_identical(expected)
     assert (a[:2] * b[0]).is_identical(expected[:2])
+
+
+@pytest.mark.float_array
+@pytest.mark.parametrize("m", [7, 16, 31, 32, 52, 61])
+def test_normal_mul_boundaries(m):
+    # Include underflow, overflow, normalized products with a carry, signed
+    # zeros and 0 * infinity in the same row. Compare every bit, including signs.
+    one = 1 << m
+    bits = [
+        0,
+        1,
+        one - 1,
+        one,
+        12 * one + 1,
+        13 * one - 1,
+        31 * one - 1,
+        31 * one,
+        31 * one + 1,
+    ]
+    bits += [v | (1 << (5 + m)) for v in bits]
+    a = APyFloatArray.from_bits(bits, 5, m, bias=12)
+    expected = [[(x * y).to_bits() for y in a] for x in a]
+    assert (a.reshape((len(a), 1)) * a).to_bits() == expected
+    for i, x in enumerate(a):
+        repeated = APyFloatArray.from_bits([bits[i]] * len(a), 5, m, bias=12)
+        assert (repeated * a).to_bits() == expected[i]
+        assert (a * x).to_bits() == expected[i]
+
+
+@pytest.mark.float_array
+@pytest.mark.parametrize(
+    ("m", "n"),
+    [
+        (0, 0),
+        (0, 61),
+        (3, 2),
+        (23, 7),  # Last 32-bit product
+        (23, 8),
+        (23, 23),  # Different exponents and biases only
+        (31, 30),  # Last short fallback
+        (52, 10),  # Last 64-bit product
+        (52, 11),
+        (52, 23),
+        (61, 60),
+    ],
+)
+def test_mixed_mul_boundaries(m, n):
+    def values(e, m, bias):
+        one = 1 << m
+        unit = bias * one
+        inf = ((1 << e) - 1) * one
+        bits = [
+            0,
+            1,
+            one - 1,
+            one,
+            unit,
+            unit + 1,
+            unit + 3,
+            unit + one // 2,
+            unit + one - 1,
+            inf - 1,
+            inf,
+            inf + int(m > 0),
+        ]
+        bits += [x | (1 << (e + m)) for x in bits]
+        return APyFloatArray.from_bits(bits, e, m, bias)
+
+    a = values(5, m, 12)
+    b = values(6, n, 33)
+    for lhs, rhs in [(a, b), (b, a)]:
+        expected = [[(x * y).to_bits() for y in rhs] for x in lhs]
+        assert (lhs.reshape((len(lhs), 1)) * rhs).to_bits() == expected
+        for i, x in enumerate(lhs):
+            repeated = APyFloatArray.from_bits(
+                [x.to_bits()] * len(rhs), lhs.exp_bits, lhs.man_bits, lhs.bias
+            )
+            assert (repeated * rhs).to_bits() == expected[i]
+            assert (x * rhs).to_bits() == expected[i]
+            assert (rhs * x).to_bits() == expected[i]
+
+
+@pytest.mark.float_array
+@pytest.mark.parametrize("m", [10, 23, 31, 32, 52, 61])
+def test_mul_extreme_exponents(m):
+    one = 1 << m
+    half = one // 2
+    sign = 1 << (8 + m)
+    inf = 255 * one
+    # Multiplying the smallest normal by this factor gives exactly half
+    # the smallest subnormal. Test both sides of that tie and a carry into it.
+    tie = (100 - m - 1) * one
+    x = APyFloatArray.from_bits(
+        [2 * one - 1, one, one + 1, one + half, 254 * one, 254 * one + half],
+        8,
+        m,
+        100,
+    )
+    factors = [tie - one, tie, tie, tie - one + half, 101 * one, 100 * one + half]
+    y = APyFloatArray.from_bits([sign | f for f in factors], 8, m, 100)
+    assert (x * y).to_bits() == [sign, sign, sign | 1, sign | 1, sign | inf, sign | inf]
+    assert (x[:3] * y[1]).to_bits() == [sign | 1, sign, sign | 1]
+    assert (y[0] * x[:3]).to_bits() == [sign] * 3
+    assert (x[-2:] * y[4]).to_bits() == [sign | inf] * 2
+
+
+@pytest.mark.float_array
+@pytest.mark.parametrize(("m", "n"), [(0, 61), (23, 23), (10, 52), (52, 10), (61, 60)])
+def test_mul_power_of_two_broadcast(m, n):
+    one = 1 << m
+    inf = 255 * one
+    bits = [0, 1, one, 100 * one + one // 2, inf - 1, inf, inf + int(m > 0)]
+    bits += [x | (1 << (8 + m)) for x in bits]
+    x = APyFloatArray.from_bits(bits, 8, m, 100)
+    factors = APyFloatArray.from_float([1.0, -1.0, -0.5, 2.0], 7, n, 60)
+    expected = [[(v * f).to_bits() for v in x] for f in factors]
+    column = factors.reshape((len(factors), 1))
+    assert (column * x).to_bits() == expected
+    assert (x * column).to_bits() == expected
+    for f, row in zip(factors, expected):
+        assert (f * x).to_bits() == row
+        assert (x * f).to_bits() == row
 
 
 @pytest.mark.float_array
