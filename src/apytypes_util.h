@@ -942,24 +942,6 @@ template <LimbWidth WIDTH = LimbWidth::MULTI_LIMB, class RANDOM_ACCESS_ITERATOR>
     return mask & limb;
 }
 
-//! Set the `n` -th bit (zero indexed) of a limb vector to `bit`. Undefined behaviour if
-//! bit `n` is located outside the limb vector.
-template <class RANDOM_ACCESS_ITERATOR>
-[[maybe_unused]] static APY_INLINE void limb_vector_set_bit(
-    RANDOM_ACCESS_ITERATOR begin_it, RANDOM_ACCESS_ITERATOR end_it, unsigned n, bool bit
-)
-{
-    (void)end_it;
-    APY_ASSERT(begin_it < end_it);
-
-    unsigned bit_idx = n % APY_LIMB_SIZE_BITS;
-    unsigned limb_idx = n / APY_LIMB_SIZE_BITS;
-    apy_limb_t bit_mask = apy_limb_t(1) << bit_idx;
-    apy_limb_t bit_unmask = ~bit_mask;
-    begin_it[limb_idx]
-        = (begin_it[limb_idx] & bit_unmask) | (apy_limb_t(bit) << bit_idx);
-}
-
 //! Compute two's complement negative value and place onto `res_out`
 template <class RANDOM_ACCESS_ITERATOR_IN, class RANDOM_ACCESS_ITERATOR_OUT>
 [[maybe_unused]] static APY_INLINE apy_limb_t limb_vector_negate(
