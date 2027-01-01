@@ -5,7 +5,66 @@
 // Python object access through Pybind
 #include <nanobind/nanobind.h>
 #include <nanobind/stl/function.h>
+#include <stdexcept>
+#include <vector>
 namespace nb = nanobind;
+
+namespace {
+
+// Each entry needs its own snapshot, even when the same context object is
+// nested or shared between threads. The active settings are thread-local too.
+template <typename State> class ContextStack {
+    std::vector<std::pair<const ContextManager*, State>> entries;
+
+public:
+    void push(const ContextManager* owner, const State& state)
+    {
+        entries.emplace_back(owner, state);
+    }
+
+    State pop(const ContextManager* owner)
+    {
+        if (entries.empty() || entries.back().first != owner) {
+            throw std::runtime_error("Context is not active or exited out of order");
+        }
+        auto state = entries.back().second;
+        entries.pop_back();
+        return state;
+    }
+};
+
+template <typename Mode> struct FloatState {
+    Mode mode;
+    std::uint64_t seed = get_rnd64_fp_seed();
+    std::mt19937_64 engine = get_rnd64_fp_engine();
+
+    void restore_rng() const
+    {
+        set_rnd64_fp_seed(seed);
+        set_rnd64_fp_engine(engine);
+    }
+};
+
+thread_local ContextStack<ComplexDivisionMode> division_stack;
+thread_local ContextStack<APyFixedCastOption> cast_stack;
+thread_local ContextStack<FloatState<QuantizationMode>> quantization_stack;
+thread_local ContextStack<std::optional<APyFixedAccumulatorOption>>
+    fixed_accumulator_stack;
+thread_local ContextStack<FloatState<std::optional<APyFloatAccumulatorOption>>>
+    float_accumulator_stack;
+
+} // namespace
+
+void APyCFloatDivisionContext::enter_context()
+{
+    division_stack.push(this, get_complex_division_mode());
+    set_complex_division_mode(mode);
+}
+
+void APyCFloatDivisionContext::exit_context()
+{
+    set_complex_division_mode(division_stack.pop(this));
+}
 
 /* ********************************************************************************** *
  * *                      Floating-point quantization context                       * *
@@ -18,17 +77,11 @@ APyFloatQuantizationContext::APyFloatQuantizationContext(
     , context_seed { seed ? *seed : std::random_device {}() }
     , context_engine { context_seed }
 {
-    // Previous state must be captured on `enter_context()`
 }
 
 void APyFloatQuantizationContext::enter_context()
 {
-    // Copy old state
-    prev_mode = get_float_quantization_mode();
-    prev_seed = get_rnd64_fp_seed();
-    prev_engine = get_rnd64_fp_engine();
-
-    // Set new state
+    quantization_stack.push(this, { get_float_quantization_mode() });
     set_float_quantization_mode(context_mode);
     set_rnd64_fp_seed(context_seed);
     set_rnd64_fp_engine(context_engine);
@@ -36,9 +89,9 @@ void APyFloatQuantizationContext::enter_context()
 
 void APyFloatQuantizationContext::exit_context()
 {
-    set_float_quantization_mode(prev_mode);
-    set_rnd64_fp_seed(prev_seed);
-    set_rnd64_fp_engine(prev_engine);
+    const auto previous = quantization_stack.pop(this);
+    set_float_quantization_mode(previous.mode);
+    previous.restore_rng();
 }
 
 /* ********************************************************************************** *
@@ -55,14 +108,12 @@ APyFixedCastContext::APyFixedCastContext(
         std::string msg = "Quantization mode or overflow mode must be specified";
         throw nb::value_error(msg.c_str());
     }
-
-    // Previous state must be captured on `enter_context()`
 }
 
 void APyFixedCastContext::enter_context()
 {
-    // Capture the previous cast mode
-    previous_mode = get_fixed_cast_mode();
+    const auto previous_mode = get_fixed_cast_mode();
+    cast_stack.push(this, previous_mode);
 
     // Setup the new cast context which *may* be dependent on the current cast mode
     APyFixedCastOption context_mode {
@@ -71,7 +122,8 @@ void APyFixedCastContext::enter_context()
     };
     set_fixed_cast_mode(context_mode);
 }
-void APyFixedCastContext::exit_context() { set_fixed_cast_mode(previous_mode); }
+
+void APyFixedCastContext::exit_context() { set_fixed_cast_mode(cast_stack.pop(this)); }
 
 /* ********************************************************************************** *
  * *                       Floating-point accumulator context                       * *
@@ -88,10 +140,8 @@ APyFloatAccumulatorContext::APyFloatAccumulatorContext(
     AccumulatorDistribution distribution,
     AccumulatorReduction reduction
 )
+    : inherit_quantization(!quantization)
 {
-    // Extract the input
-    APyFloatAccumulatorOption new_mode;
-
     if (!exp_bits.has_value() || !man_bits.has_value()) {
         throw nb::value_error(
             "Both the exponent bits and mantissa bits must be specified."
@@ -106,40 +156,35 @@ APyFloatAccumulatorContext::APyFloatAccumulatorContext(
         throw nb::value_error("accumulators must be positive");
     }
 
-    new_mode.dot_size = dot_size;
-    new_mode.accumulators = accumulators;
-    new_mode.distribution = distribution;
-    new_mode.reduction = reduction;
-    new_mode.exp_bits = exp_bits.value();
-    new_mode.man_bits = man_bits.value();
-    new_mode.bias = bias;
-    new_mode.quantization
-        = quantization ? *quantization : get_float_quantization_mode();
-    new_mode.seed = seed ? *seed : std::random_device {}();
-    new_mode.rng_engine = std::mt19937_64(new_mode.seed);
-
-    // Setup the context mode
-    context_mode = new_mode;
-
-    // Previous mode must be captured on `enter_context()`
+    context_mode.dot_size = dot_size;
+    context_mode.accumulators = accumulators;
+    context_mode.distribution = distribution;
+    context_mode.reduction = reduction;
+    context_mode.exp_bits = exp_bits.value();
+    context_mode.man_bits = man_bits.value();
+    context_mode.bias = bias;
+    context_mode.quantization = quantization.value_or(QuantizationMode::RND_CONV);
+    context_mode.seed = seed ? *seed : std::random_device {}();
+    context_mode.rng_engine.seed(context_mode.seed);
 }
 
 void APyFloatAccumulatorContext::enter_context()
 {
-    previous_mode = get_accumulator_mode_float();
-    previous_seed = get_rnd64_fp_seed();
-    previous_engine = get_rnd64_fp_engine();
-    set_accumulator_mode_float(context_mode);
-    // Apply seed
-    set_rnd64_fp_seed(context_mode.value().seed);
-    set_rnd64_fp_engine(context_mode.value().rng_engine);
+    float_accumulator_stack.push(this, { get_accumulator_mode_float() });
+    auto active = context_mode;
+    if (inherit_quantization) {
+        active.quantization = get_float_quantization_mode();
+    }
+    set_accumulator_mode_float(active);
+    set_rnd64_fp_seed(active.seed);
+    set_rnd64_fp_engine(active.rng_engine);
 }
+
 void APyFloatAccumulatorContext::exit_context()
 {
-    set_accumulator_mode_float(previous_mode);
-    // Apply seed
-    set_rnd64_fp_seed(previous_seed);
-    set_rnd64_fp_engine(previous_engine);
+    const auto previous = float_accumulator_stack.pop(this);
+    set_accumulator_mode_float(previous.mode);
+    previous.restore_rng();
 }
 
 /* ********************************************************************************** *
@@ -154,25 +199,19 @@ APyFixedAccumulatorContext::APyFixedAccumulatorContext(
     std::optional<int> bits
 )
 {
-    APyFixedAccumulatorOption new_mode {};
-    new_mode.bits = bits_from_optional(bits, int_bits, frac_bits);
-    new_mode.int_bits = int_bits.has_value() ? *int_bits : *bits - *frac_bits;
-    new_mode.quantization = quantization.value_or(QuantizationMode::TRN);
-    new_mode.overflow = overflow.value_or(OverflowMode::WRAP);
-
-    // Set the current mode
-    context_mode = new_mode;
-
-    // Previous mode must be captured on `enter_context()`
+    context_mode.bits = bits_from_optional(bits, int_bits, frac_bits);
+    context_mode.int_bits = int_bits.has_value() ? *int_bits : *bits - *frac_bits;
+    context_mode.quantization = quantization.value_or(QuantizationMode::TRN);
+    context_mode.overflow = overflow.value_or(OverflowMode::WRAP);
 }
 
 void APyFixedAccumulatorContext::enter_context()
 {
-    previous_mode = get_accumulator_mode_fixed();
+    fixed_accumulator_stack.push(this, get_accumulator_mode_fixed());
     set_accumulator_mode_fixed(context_mode);
 }
 
 void APyFixedAccumulatorContext::exit_context()
 {
-    set_accumulator_mode_fixed(previous_mode);
+    set_accumulator_mode_fixed(fixed_accumulator_stack.pop(this));
 }

@@ -4,8 +4,6 @@
 #include "apytypes_common.h"
 
 #include <optional>
-#include <stdexcept>
-#include <vector>
 
 //! Base class defining the interface for contexts
 class ContextManager {
@@ -22,24 +20,11 @@ public:
     {
     }
 
-    void enter_context() override
-    {
-        previous.push_back(get_complex_division_mode());
-        set_complex_division_mode(mode);
-    }
-
-    void exit_context() override
-    {
-        if (previous.empty()) {
-            throw std::runtime_error("Division context has not been entered");
-        }
-        set_complex_division_mode(previous.back());
-        previous.pop_back();
-    }
+    void enter_context() override;
+    void exit_context() override;
 
 private:
     ComplexDivisionMode mode;
-    std::vector<ComplexDivisionMode> previous;
 };
 
 /* ********************************************************************************** *
@@ -56,9 +41,9 @@ public:
     void exit_context() override;
 
 private:
-    QuantizationMode prev_mode, context_mode;
-    std::uint64_t prev_seed, context_seed;
-    std::mt19937_64 prev_engine, context_engine;
+    QuantizationMode context_mode;
+    std::uint64_t context_seed;
+    std::mt19937_64 context_engine;
 };
 
 /* ********************************************************************************** *
@@ -79,14 +64,13 @@ public:
         AccumulatorDistribution distribution = AccumulatorDistribution::INTERLEAVED,
         AccumulatorReduction reduction = AccumulatorReduction::SEQUENTIAL
     );
-    const APyFloatAccumulatorOption& options() const { return context_mode.value(); }
+    const APyFloatAccumulatorOption& options() const { return context_mode; }
     void enter_context() override;
     void exit_context() override;
 
 private:
-    std::optional<APyFloatAccumulatorOption> previous_mode, context_mode;
-    std::uint64_t previous_seed;
-    std::mt19937_64 previous_engine;
+    APyFloatAccumulatorOption context_mode;
+    bool inherit_quantization;
 };
 
 /* ********************************************************************************** *
@@ -105,7 +89,6 @@ public:
 private:
     std::optional<QuantizationMode> context_qntz_mode;
     std::optional<OverflowMode> context_overflow_mode;
-    APyFixedCastOption previous_mode;
 };
 
 /* ********************************************************************************** *
@@ -126,7 +109,7 @@ public:
     void exit_context() override;
 
 private:
-    std::optional<APyFixedAccumulatorOption> previous_mode, context_mode;
+    APyFixedAccumulatorOption context_mode;
 };
 
 #endif // _APYTYPES_CONTEXT_H

@@ -1,6 +1,15 @@
 Context handling
 ================
 
+Contexts save the current thread's settings on entry and restore them on
+exit, even if an exception is raised. You can create a context in advance,
+reuse it, or nest the same instance. Each entry saves its own state.
+
+For :class:`~apytypes.APyFixedCastContext`, an omitted quantization or
+overflow mode inherits the mode active on entry. Similarly, an
+:class:`~apytypes.APyFloatAccumulatorContext` without an explicit quantization
+mode uses the floating-point quantization mode active on entry.
+
 .. autoclass:: apytypes.APyFixedCastContext
 
    .. automethod:: __init__

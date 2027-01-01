@@ -1,3 +1,5 @@
+from concurrent.futures import ThreadPoolExecutor
+
 import pytest
 
 from apytypes import (
@@ -286,6 +288,81 @@ class TestFxCastContext:
         assert a.cast(int_bits=3, frac_bits=0).is_identical(fx(1.0, 3, 0))
         assert b.cast(int_bits=3, frac_bits=0).is_identical(fx(-2.0, 3, 0))
 
+    @pytest.mark.parametrize(
+        ("outer", "inner", "outer_bits", "inner_bits"),
+        [
+            (
+                {"quantization": QuantizationMode.RND_CONV},
+                {"overflow": OverflowMode.SAT},
+                (2, 6),
+                (2, 3),
+            ),
+            (
+                {"quantization": QuantizationMode.RND_CONV},
+                {
+                    "quantization": QuantizationMode.RND_CONV,
+                    "overflow": OverflowMode.SAT,
+                },
+                (2, 6),
+                (2, 3),
+            ),
+            (
+                {"overflow": OverflowMode.SAT},
+                {"quantization": QuantizationMode.TRN},
+                (1, 3),
+                (1, 3),
+            ),
+        ],
+    )
+    def test_saved_cast_context(self, outer, inner, outer_bits, inner_bits):
+        saved = APyFixedCastContext(**inner)
+        halfway = APyFixed(3, int_bits=3, frac_bits=2)
+        large = APyFixed(12, int_bits=3, frac_bits=2)
+
+        def check_casts(rounded, limited):
+            for value, raw in ((halfway, rounded), (large, limited)):
+                assert value.cast(int_bits=2, frac_bits=1).is_identical(
+                    APyFixed(raw, int_bits=2, frac_bits=1)
+                )
+
+        # With one fractional bit, raw 2 is 1.0, 3 is 1.5, and 6 is -1.0.
+        with APyFixedCastContext(**outer):
+            check_casts(*outer_bits)
+            with saved:
+                check_casts(*inner_bits)
+            check_casts(*outer_bits)
+        check_casts(1, 6)
+
+    def test_reentrant_cast_context(self):
+        saved = APyFixedCastContext(overflow=OverflowMode.SAT)
+        with saved:
+            with APyFixedCastContext(QuantizationMode.RND_CONV, OverflowMode.WRAP):
+                with pytest.raises(ArithmeticError), saved:
+                    raise ArithmeticError
+                assert get_fixed_quantization_mode() is QuantizationMode.RND_CONV
+                assert get_fixed_overflow_mode() is OverflowMode.WRAP
+            assert get_fixed_overflow_mode() is OverflowMode.SAT
+        assert get_fixed_quantization_mode() is QuantizationMode.TRN
+        assert get_fixed_overflow_mode() is OverflowMode.WRAP
+
+    def test_shared_cast_context_across_threads(self):
+        saved = APyFixedCastContext(overflow=OverflowMode.SAT)
+        # Overlap two entries without nesting their exits across threads.
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with APyFixedCastContext(quantization=QuantizationMode.RND_CONV):
+                with saved:
+                    pool.submit(saved.__enter__).result()
+                assert get_fixed_quantization_mode() is QuantizationMode.RND_CONV
+                assert get_fixed_overflow_mode() is OverflowMode.WRAP
+                pool.submit(saved.__exit__).result()
+                assert (
+                    pool.submit(get_fixed_quantization_mode).result()
+                    is QuantizationMode.TRN
+                )
+                assert (
+                    pool.submit(get_fixed_overflow_mode).result() is OverflowMode.WRAP
+                )
+
     def test_get_fixed_cast_modes(self):
         assert get_fixed_quantization_mode() is QuantizationMode.TRN
         assert get_fixed_overflow_mode() is OverflowMode.WRAP
@@ -491,6 +568,40 @@ class TestAccumulatorContext:
         ):
             _ = APyFloatAccumulatorContext(exp_bits=5, man_bits=-300)
 
+    def test_saved_accumulator_quantization(self):
+        a = fp([1.5], 5, 3)
+        saved = APyFloatAccumulatorContext(5, 1)
+        explicit = APyFloatAccumulatorContext(
+            5, 1, quantization=QuantizationMode.TO_NEG
+        )
+        # The exact product 2.25 lies between 2 and 3 in E5M1.
+        with APyFloatQuantizationContext(QuantizationMode.TO_POS):
+            with saved:
+                assert float(a @ a) == 3
+            with explicit:
+                assert float(a @ a) == 2
+        with APyFloatQuantizationContext(QuantizationMode.TO_NEG), saved:
+            assert float(a @ a) == 2
+
+    @pytest.mark.parametrize("floating", [False, True])
+    def test_reentrant_accumulator_context(self, floating):
+        if floating:
+            a = fp([1.5], 5, 3)
+            saved = APyFloatAccumulatorContext(6, 2, seed=13)
+        else:
+            a = fx([0.75], 2, 2)
+            saved = APyFixedAccumulatorContext(4, 1)
+        before = a @ a
+        seed = get_float_quantization_seed()
+        with saved:
+            outer = a @ a
+            assert not outer.is_identical(before)
+            with saved:
+                assert (a @ a).is_identical(outer)
+            assert (a @ a).is_identical(outer)
+        assert (a @ a).is_identical(before)
+        assert get_float_quantization_seed() == seed
+
     def test_with_quantization_context(self):
         """Test that the APyFloatAccumulatorContext interacts correctly with the APyFloatQuanizationContext."""
         with APyFloatQuantizationContext(QuantizationMode.TO_POS):
@@ -693,6 +804,22 @@ class TestFpQuantizationContext:
             assert get_float_quantization_seed() == 456
         assert get_float_quantization_mode() == QuantizationMode.TO_POS
         assert get_float_quantization_seed() == 123
+
+    def test_reentrant_quantization_context(self):
+        saved = APyFloatQuantizationContext(QuantizationMode.STOCH_EQUAL, seed=456)
+        mode = get_float_quantization_mode()
+        seed = get_float_quantization_seed()
+        a = fp([1.125] * 32, 5, 3)
+        with saved:
+            first = a.cast(man_bits=2)
+            second = a.cast(man_bits=2)
+        with saved:
+            assert a.cast(man_bits=2).is_identical(first)
+            with saved:
+                assert a.cast(man_bits=2).is_identical(first)
+            assert a.cast(man_bits=2).is_identical(second)
+        assert get_float_quantization_mode() == mode
+        assert get_float_quantization_seed() == seed
 
     def test_no_exception(self):
         """Make sure no exception is raised if a seed is given for APyFloatQuantizationContext with a non-stochastic quantization mode."""
