@@ -3,7 +3,7 @@ import math
 
 import pytest
 
-from apytypes import APyCFixed, APyFixed, APyFixedArray, APyFloat
+from apytypes import APyCFixed, APyCFixedArray, APyFixed, APyFixedArray, APyFloat
 
 
 def test_to_bits():
@@ -444,31 +444,33 @@ def test_round_trip_conversion():
         assert (APyFixed.from_float(float(a), bits=8, int_bits=4)).is_identical(a)
 
 
-def test_fixed_cast_throws():
-    # Only specifying `bits` in a cast raises
-    with pytest.raises(ValueError, match="Fixed-point casting bit specification needs"):
-        APyFixed(0, int_bits=10, frac_bits=5).cast(bits=7)
+@pytest.mark.parametrize(
+    ("cls", "value"),
+    [
+        (APyFixed, 1.75),
+        (APyCFixed, 1.75 - 0.25j),
+        (APyFixedArray, [1.75, -0.25]),
+        (APyCFixedArray, [1.75 - 0.25j]),
+    ],
+)
+def test_fixed_cast_bit_specifiers(cls, value):
+    x = cls.from_float(value, int_bits=4, frac_bits=3)
 
-    # Specifying `bits`, `int_bits` and `frac_bits` in a cast raises
-    with pytest.raises(ValueError, match="Fixed-point casting bit specification needs"):
-        APyFixed(0, int_bits=10, frac_bits=5).cast(bits=7, int_bits=2, frac_bits=5)
+    assert x.cast(2).is_identical(x.cast(int_bits=2, frac_bits=3))
+    assert x.cast(int_bits=2).is_identical(x.cast(int_bits=2, frac_bits=3))
+    assert x.cast(frac_bits=0).is_identical(x.cast(int_bits=4, frac_bits=0))
 
-    # Casting `bits` to zero or less raises exception
-    for i in range(-5, 0 + 1):
+    expected = x.cast(int_bits=2, frac_bits=2)
+    assert x.cast(bits=4, int_bits=2).is_identical(expected)
+    assert x.cast(bits=4, frac_bits=2).is_identical(expected)
+
+    with pytest.raises(ValueError, match="Fixed-point casting bit specification"):
+        x.cast(bits=7)
+    with pytest.raises(ValueError, match="Fixed-point casting bit specification"):
+        x.cast(bits=7, int_bits=4, frac_bits=3)
+    for bits in (-1, 0):
         with pytest.raises(ValueError, match="Fixed-point casting bit specification"):
-            APyFixed(0, int_bits=10, frac_bits=5).cast(bits=0, int_bits=0)
-
-    # Only specifying `int_bits` or `frac_bits` does *not* throw
-    APyFixed(0, int_bits=10, frac_bits=5).cast(7)
-    APyFixed(0, int_bits=10, frac_bits=5).cast(int_bits=7)
-    APyFixed(0, int_bits=10, frac_bits=5).cast(frac_bits=7)
-
-    # Any two-combination of bit-specifiers does not throw
-    APyFixed(0, int_bits=10, frac_bits=5).cast(bits=5, int_bits=2)
-    APyFixed(0, int_bits=10, frac_bits=5).cast(bits=5, frac_bits=2)
-    APyFixed(0, int_bits=10, frac_bits=5).cast(int_bits=5, frac_bits=2)
-
-    # Casting to a negative number of `bits` casts
+            x.cast(bits=bits, int_bits=0)
 
 
 def test_from_float_with_non_floats():

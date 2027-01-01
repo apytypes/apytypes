@@ -726,8 +726,9 @@ void bind_cfixed_array(nb::module_& m)
             This is the primary method for performing quantization and
             overflowing/saturation when dealing with APyTypes fixed-point arrays.
 
-            Exactly two of three bit-specifiers (`bits`, `int_bits`, `frac_bits`) must
-            be set.
+            Specify only `int_bits` to keep the current `frac_bits`, or only
+            `frac_bits` to keep the current `int_bits`. You can also specify any
+            two of `bits`, `int_bits`, and `frac_bits`. `bits` alone is not enough.
 
             Parameters
             ----------
