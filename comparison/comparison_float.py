@@ -8,6 +8,8 @@ from statistics import median
 import arpfloat
 import numpy as np
 import verifloat
+from mpf import floats as mpf
+from mpf.rationals import Rational
 
 from apytypes import APyFloat, APyFloatArray
 
@@ -16,7 +18,7 @@ from comparison_plot import plot_timings
 from plot_theme import THEMES
 
 FORMATS = [(4, 5), (10, 33), (13, 56)]
-LIBRARIES = ("APyTypes", "arpfloat", "VeriFloat")
+LIBRARIES = ("APyTypes", "arpfloat", "PyMPF", "VeriFloat")
 
 
 def measure(library, exp_bits, man_bits, operations, namespace, setup="pass"):
@@ -35,14 +37,19 @@ def measure(library, exp_bits, man_bits, operations, namespace, setup="pass"):
 
 
 def benchmark_scalars(exp_bits, man_bits):
-    # arpfloat counts the implicit leading bit in its precision.
+    # arpfloat and PyMPF count the implicit leading bit in their precision.
+    precision = man_bits + 1
     namespace = {
         "APyFloat": APyFloat,
         "exp_bits": exp_bits,
         "man_bits": man_bits,
         "fmt": verifloat.FPFormat(exp_bits, man_bits),
         "fp64": arpfloat.fp64,
-        "sem": arpfloat.Semantics(exp_bits, man_bits + 1, "NearestTiesToEven"),
+        "sem": arpfloat.Semantics(exp_bits, precision, "NearestTiesToEven"),
+        "mpf": mpf,
+        "precision": precision,
+        "rne": mpf.RM_RNE,
+        "Rational": Rational,
     }
     # Time each library's native calls without adding a Python wrapper.
     libraries = {
@@ -70,6 +77,28 @@ def benchmark_scalars(exp_bits, man_bits):
         results[library] = measure(
             library, exp_bits, man_bits, operations, namespace, setup
         )
+
+    # PyMPF's fp_from_float casts another MPF, not a Python float.
+    # from_rational sets the value in place, so allocate a fresh MPF each time.
+    create = "mpf.MPF(exp_bits, precision)"
+    convert = "from_rational(rne, Rational(*({}).as_integer_ratio()))"
+    setup = (
+        f"a = {create}; a.{convert.format(0.37)}; "
+        f"b = {create}; b.{convert.format(-1.54)}"
+    )
+    operations = {
+        "From float": f"{create}.{convert.format(0.37)}",
+        "Addition": "mpf.fp_add(rne, a, b)",
+        "Subtraction": "mpf.fp_sub(rne, a, b)",
+        "Multiplication": "mpf.fp_mul(rne, a, b)",
+        "Division": "mpf.fp_div(rne, a, b)",
+        "Absolute value": "abs(b)",
+        "Negation": "-a",
+        "To float": "a.to_python_float()",
+    }
+    results["PyMPF"] = measure(
+        "PyMPF", exp_bits, man_bits, operations, namespace, setup
+    )
     return results
 
 
@@ -111,7 +140,7 @@ def benchmark_arrays(exp_bits, man_bits):
     results = {library: dict.fromkeys(operations, np.nan) for library in LIBRARIES}
     results["APyTypes"] = measure("APyTypes", exp_bits, man_bits, operations, namespace)
 
-    # arpfloat has no native arrays. VeriFloat stores array elements in 64 bits.
+    # arpfloat and PyMPF have no native arrays. VeriFloat uses 64-bit storage.
     if 1 + exp_bits + man_bits <= 64:
         fmt = verifloat.FPFormat(exp_bits, man_bits)
         a, b = fmt.array(x), fmt.array(y)
@@ -142,7 +171,12 @@ def benchmark_arrays(exp_bits, man_bits):
 
 
 def plot(results, theme, *, relative, arrays=False):
-    colors = {"APyTypes": theme.blue, "arpfloat": theme.red, "VeriFloat": theme.green}
+    colors = {
+        "APyTypes": theme.blue,
+        "arpfloat": theme.red,
+        "PyMPF": theme.gold,
+        "VeriFloat": theme.green,
+    }
     panels = {
         f"{1 + exp + man}-bit (E{exp}M{man})": timings
         for (exp, man), timings in results.items()

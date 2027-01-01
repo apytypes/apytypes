@@ -378,7 +378,7 @@ Floating-point performance
 The benchmarks use three floating-point formats: **10-bit** (E4M5),
 **44-bit** (E10M33), and **70-bit** (E13M56). Each has one sign bit.
 E denotes the number of exponent bits and M the number of stored mantissa
-bits. All three libraries round to nearest, ties to even.
+bits. All four libraries round to nearest, ties to even.
 
 The charts show the median time per operation over three timed runs after
 ``timeit`` selects the loop count. The time axis is logarithmic. In the
@@ -387,12 +387,13 @@ Unsupported operations are recorded as ``NaN`` and leave an empty bar position.
 
 .. rubric:: Scalars
 
-The scalar benchmarks compare APyTypes, arpfloat and VeriFloat.
+The scalar benchmarks compare APyTypes, arpfloat, PyMPF and VeriFloat.
 The inputs are the Python floats ``0.37`` and ``-1.54``. Arithmetic uses
 operands already rounded to the target format. Conversion to and from Python
 ``float`` is timed separately, excluding format setup. For arpfloat, converting
 from a Python float includes creating a binary64 value and casting it to the
-target format.
+target format. For PyMPF, it includes converting the Python float to an
+exact integer ratio and rounding the resulting rational to the target format.
 
 .. themed-plot:: comparison_float
     :alt: Time per floating-point scalar operation for E4M5, E10M33, and E13M56.
@@ -412,8 +413,8 @@ uses ``verifloat.matmul`` with a sequential accumulator. Both round each
 product and each running sum to the input format in index order.
 
 Only APyTypes supports all three array formats. VeriFloat arrays are limited to
-64 bits per element, and arpfloat has no native array type. The E13M56
-panel of the relative chart therefore shows only the APyTypes baseline.
+64 bits per element, and neither arpfloat nor PyMPF has a native array type.
+The E13M56 panel of the relative chart therefore shows only the APyTypes baseline.
 
 .. themed-plot:: comparison_float_array
     :alt: Array operation times for APyTypes and VeriFloat in E4M5 and E10M33, and APyTypes alone in E13M56.
