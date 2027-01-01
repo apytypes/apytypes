@@ -742,8 +742,9 @@ class APyCFixed:
         The specified quantization and overflow are applied piecewise to the real and
         imaginary part.
 
-        Exactly two of three bit-specifiers (`bits`, `int_bits`, `frac_bits`)
-        needs to be set.
+        Specify only `int_bits` to keep the current `frac_bits`, or only
+        `frac_bits` to keep the current `int_bits`. You can also specify any
+        two of `bits`, `int_bits`, and `frac_bits`. `bits` alone is not enough.
 
         Parameters
         ----------
@@ -771,17 +772,17 @@ class APyCFixed:
 
         Truncation: 2.0 + 1.5j
 
-        >>> fx.cast(int_bits=3, frac_bits=2, quantization=apy.QuantizationMode.TRN)
+        >>> fx.cast(frac_bits=2, quantization=apy.QuantizationMode.TRN)
         APyCFixed((8, 6), int_bits=3, frac_bits=2)
 
         Fixed-point rounding: 2.25 + 1.75j
 
-        >>> fx.cast(int_bits=3, frac_bits=2, quantization=apy.QuantizationMode.RND)
+        >>> fx.cast(frac_bits=2, quantization=apy.QuantizationMode.RND)
         APyCFixed((9, 7), int_bits=3, frac_bits=2)
 
         Two's complement overflowing: -1.875 + 1.625j
 
-        >>> fx.cast(int_bits=2, frac_bits=3, overflow=apy.OverflowMode.WRAP)
+        >>> fx.cast(int_bits=2, overflow=apy.OverflowMode.WRAP)
         APyCFixed((17, 13), int_bits=2, frac_bits=3)
 
         Returns
@@ -1494,8 +1495,9 @@ class APyCFixedArray:
         This is the primary method for performing quantization and
         overflowing/saturation when dealing with APyTypes fixed-point arrays.
 
-        Exactly two of three bit-specifiers (`bits`, `int_bits`, `frac_bits`) must
-        be set.
+        Specify only `int_bits` to keep the current `frac_bits`, or only
+        `frac_bits` to keep the current `int_bits`. You can also specify any
+        two of `bits`, `int_bits`, and `frac_bits`. `bits` alone is not enough.
 
         Parameters
         ----------
@@ -5157,8 +5159,9 @@ class APyFixed:
         This is the primary method for performing quantization and
         overflowing/saturation when dealing with APyTypes fixed-point numbers.
 
-        Exactly two of three bit-specifiers (`bits`, `int_bits`, `frac_bits`) needs
-        to be set.
+        Specify only `int_bits` to keep the current `frac_bits`, or only
+        `frac_bits` to keep the current `int_bits`. You can also specify any
+        two of `bits`, `int_bits`, and `frac_bits`. `bits` alone is not enough.
 
         Parameters
         ----------
@@ -5186,17 +5189,17 @@ class APyFixed:
 
         Truncation (2.0)
 
-        >>> fx.cast(int_bits=3, frac_bits=2, quantization=apy.QuantizationMode.TRN)
+        >>> fx.cast(frac_bits=2, quantization=apy.QuantizationMode.TRN)
         APyFixed(8, int_bits=3, frac_bits=2)
 
         Rounding (2.25)
 
-        >>> fx.cast(int_bits=3, frac_bits=2, quantization=apy.QuantizationMode.RND)
+        >>> fx.cast(frac_bits=2, quantization=apy.QuantizationMode.RND)
         APyFixed(9, int_bits=3, frac_bits=2)
 
         Two's complement overflowing (-1.875)
 
-        >>> fx.cast(int_bits=2, frac_bits=3, overflow=apy.OverflowMode.WRAP)
+        >>> fx.cast(int_bits=2, overflow=apy.OverflowMode.WRAP)
         APyFixed(17, int_bits=2, frac_bits=3)
 
         Returns
@@ -6088,8 +6091,9 @@ class APyFixedArray:
         This is the primary method for performing quantization and
         overflowing/saturation when dealing with APyTypes fixed-point arrays.
 
-        Exactly two of three bit-specifiers (`bits`, `int_bits`, `frac_bits`) must
-        be set.
+        Specify only `int_bits` to keep the current `frac_bits`, or only
+        `frac_bits` to keep the current `int_bits`. You can also specify any
+        two of `bits`, `int_bits`, and `frac_bits`. `bits` alone is not enough.
 
         Parameters
         ----------
