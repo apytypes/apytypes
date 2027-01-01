@@ -353,29 +353,19 @@ private:
     }
 
     // Round and overflow each combined component, not the partial products.
-    template <typename Cast>
+    template <typename Accumulate>
     APY_INLINE void accumulate_quantized(
-        It acc, It term, std::size_t term_width, std::size_t acc_width, Cast cast
+        It acc,
+        It term,
+        std::size_t term_width,
+        std::size_t acc_width,
+        Accumulate accumulate
     ) const
     {
         for (std::size_t j = 0; j < 2; ++j) {
-            auto* component = term + j * term_width;
-            cast(component, component + term_width);
-            accumulate_fixed_product(
-                acc + j * acc_width, component, acc_width, *acc_mode
+            accumulate(
+                acc + j * acc_width, term + j * term_width, term_width, acc_width
             );
-        }
-    }
-
-    // Wrapping can wait until the sum is complete. Sign-extend each component
-    // at the accumulator width, which may be narrower than the product.
-    APY_INLINE void wrap_accumulator(It acc) const
-    {
-        if (acc_mode->overflow == OverflowMode::WRAP) {
-            with_fixed_wrap(acc_mode->bits, [&](auto wrap) {
-                wrap(acc, acc + dst_limbs);
-                wrap(acc + dst_limbs, acc + 2 * dst_limbs);
-            });
         }
     }
 
@@ -383,8 +373,11 @@ private:
         CIt src1, CIt src2, It dst, std::size_t N, std::size_t M, std::size_t DST_STEP
     ) const
     {
-        with_fixed_product_cast<LimbWidth::SINGLE_LIMB>(
-            product_bits, product_left_shift, *acc_mode, [&](auto cast) {
+        with_fixed_product_accumulator<LimbWidth::SINGLE_LIMB>(
+            product_bits,
+            product_left_shift,
+            *acc_mode,
+            [&](auto accumulate, auto finish) {
                 for (std::size_t m = 0; m < M; ++m) {
                     const auto row = src1 + 2 * N * m;
                     apy_limb_t acc[2] {};
@@ -396,9 +389,10 @@ private:
                             term[0] -= x[1] * y[1];
                             term[1] += x[0] * y[1];
                         }
-                        accumulate_quantized(acc, term, 1, 1, cast);
+                        accumulate_quantized(acc, term, 1, 1, accumulate);
                     }
-                    wrap_accumulator(acc);
+                    finish(acc, acc + 1);
+                    finish(acc + 1, acc + 2);
                     std::copy_n(acc, 2, dst + m * 2 * DST_STEP);
                 }
             }
@@ -410,8 +404,11 @@ private:
         CIt src1, CIt src2, It dst, std::size_t N, std::size_t M, std::size_t DST_STEP
     ) const
     {
-        with_fixed_product_cast<LimbWidth::DOUBLE_LIMB>(
-            product_bits, product_left_shift, *acc_mode, [&](auto cast) {
+        with_fixed_product_accumulator<LimbWidth::DOUBLE_LIMB>(
+            product_bits,
+            product_left_shift,
+            *acc_mode,
+            [&](auto accumulate, auto finish) {
                 for (std::size_t m = 0; m < M; ++m) {
                     const auto row = src1 + 2 * lhs_width * N * m;
                     apy_limb_t acc[4] {};
@@ -422,9 +419,10 @@ private:
                             &src2[rhs_components * rhs_width * i]
                         )
                             .store(term);
-                        accumulate_quantized(acc, term, 2, dst_limbs, cast);
+                        accumulate_quantized(acc, term, 2, dst_limbs, accumulate);
                     }
-                    wrap_accumulator(acc);
+                    finish(acc, acc + dst_limbs);
+                    finish(acc + dst_limbs, acc + 2 * dst_limbs);
                     std::copy_n(acc, 2 * dst_limbs, dst + m * 2 * dst_limbs * DST_STEP);
                 }
             }
@@ -435,8 +433,11 @@ private:
         CIt src1, CIt src2, It dst, std::size_t N, std::size_t M, std::size_t DST_STEP
     ) const
     {
-        with_fixed_product_cast<LimbWidth::MULTI_LIMB>(
-            product_bits, product_left_shift, *acc_mode, [&](auto cast) {
+        with_fixed_product_accumulator<LimbWidth::MULTI_LIMB>(
+            product_bits,
+            product_left_shift,
+            *acc_mode,
+            [&](auto accumulate, auto finish) {
                 for (std::size_t m = 0; m < M; ++m) {
                     const auto row = src1 + m * N * 2 * src1_limbs;
                     auto* acc = dst + m * 2 * dst_limbs * DST_STEP;
@@ -464,10 +465,11 @@ private:
                             );
                         }
                         accumulate_quantized(
-                            acc, product.data(), product_limbs, dst_limbs, cast
+                            acc, product.data(), product_limbs, dst_limbs, accumulate
                         );
                     }
-                    wrap_accumulator(acc);
+                    finish(acc, acc + dst_limbs);
+                    finish(acc + dst_limbs, acc + 2 * dst_limbs);
                 }
             }
         );
