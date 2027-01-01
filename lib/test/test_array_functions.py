@@ -1275,6 +1275,12 @@ def test_full_like(shape: tuple[int, int]):
     check_full_like(APyCFloatArray, shape[0] + shape[1], exp_bits=16, man_bits=0)
 
 
+@pytest.mark.parametrize("factory", [arange, fullrange])
+def test_range_mantissa_width(factory):
+    with pytest.raises(ValueError, match="mantissa bits"):
+        factory(0, 1, exp_bits=5, man_bits=256)  # Would wrap to zero.
+
+
 def test_arange():
     # Test raises
     with pytest.raises(ValueError, match="Step size cannot be zero"):

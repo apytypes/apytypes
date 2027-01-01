@@ -754,6 +754,7 @@ void APyFloat::python_unpickle(
     auto&& [sign, exp, man] = data;
     auto&& [exp_bits, man_bits, bias] = spec;
     check_exponent_format(exp_bits, "APyFloat.__setstate__");
+    check_mantissa_format(man_bits, "APyFloat.__setstate__");
     new (apyfloat_ptr) APyFloat(sign, exp, man, exp_bits, man_bits, bias);
 }
 

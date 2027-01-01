@@ -771,6 +771,7 @@ void bind_float_array(nb::module_& m)
                 apply_float_spec(spec, exp_bits, man_bits, bias);
                 require_float_bit_spec(exp_bits, man_bits);
                 check_exponent_format(*exp_bits, "APyFloatArray.empty");
+                check_mantissa_format(*man_bits, "APyFloatArray.empty");
                 return APyFloatArray::empty(shape, *exp_bits, *man_bits, bias);
             },
             nb::arg("shape"),
@@ -798,6 +799,7 @@ void bind_float_array(nb::module_& m)
                 apply_float_spec(spec, exp_bits, man_bits, bias);
                 require_float_bit_spec(exp_bits, man_bits);
                 check_exponent_format(*exp_bits, "APyFloatArray.zeros");
+                check_mantissa_format(*man_bits, "APyFloatArray.zeros");
                 return APyFloatArray::zeros(
                     shape,
                     static_cast<std::uint8_t>(*exp_bits),
@@ -846,6 +848,7 @@ void bind_float_array(nb::module_& m)
                 apply_float_spec(spec, exp_bits, man_bits, bias);
                 require_float_bit_spec(exp_bits, man_bits);
                 check_exponent_format(*exp_bits, "APyFloatArray.ones");
+                check_mantissa_format(*man_bits, "APyFloatArray.ones");
                 return APyFloatArray::ones(
                     shape,
                     static_cast<std::uint8_t>(*exp_bits),
@@ -895,6 +898,7 @@ void bind_float_array(nb::module_& m)
                 apply_float_spec(spec, exp_bits, man_bits, bias);
                 require_float_bit_spec(exp_bits, man_bits);
                 check_exponent_format(*exp_bits, "APyFloatArray.eye");
+                check_mantissa_format(*man_bits, "APyFloatArray.eye");
                 return APyFloatArray::eye(
                     n,
                     static_cast<std::uint8_t>(*exp_bits),
@@ -947,6 +951,7 @@ void bind_float_array(nb::module_& m)
                 apply_float_spec(spec, exp_bits, man_bits, bias);
                 require_float_bit_spec(exp_bits, man_bits);
                 check_exponent_format(*exp_bits, "APyFloatArray.identity");
+                check_mantissa_format(*man_bits, "APyFloatArray.identity");
                 return APyFloatArray::identity(
                     n,
                     static_cast<std::uint8_t>(*exp_bits),
@@ -1018,6 +1023,7 @@ void bind_float_array(nb::module_& m)
                 apply_float_spec(spec, exp_bits, man_bits, bias);
                 require_float_bit_spec(exp_bits, man_bits);
                 check_exponent_format(*exp_bits, "APyFloatArray.arange");
+                check_mantissa_format(*man_bits, "APyFloatArray.arange");
                 return APyFloatArray::arange(
                     start,
                     stop,
@@ -1084,6 +1090,7 @@ void bind_float_array(nb::module_& m)
                 apply_float_spec(spec, exp_bits, man_bits, bias);
                 require_float_bit_spec(exp_bits, man_bits);
                 check_exponent_format(*exp_bits, "APyFloatArray.fullrange");
+                check_mantissa_format(*man_bits, "APyFloatArray.fullrange");
                 return APyFloatArray::fullrange(
                     start,
                     stop,

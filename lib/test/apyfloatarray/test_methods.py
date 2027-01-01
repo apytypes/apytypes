@@ -16,13 +16,21 @@ from apytypes import (
 @pytest.mark.float_array
 @pytest.mark.parametrize("cls", [APyFloatArray, APyCFloatArray])
 @pytest.mark.parametrize("method", ["empty", "zeros", "ones", "eye", "identity"])
-def test_array_factory_exponent_width(cls, method):
+def test_array_factory_bit_widths(cls, method):
     factory = getattr(cls, method)
     assert factory(2, exp_bits=1, man_bits=3).bias == 0
     with pytest.raises(ValueError, match="exponent bits"):
         factory(2, exp_bits=0, man_bits=3, bias=0)
     with pytest.raises(ValueError, match="exponent bits"):
         factory(2, exp_bits=-255, man_bits=3)  # Would wrap to 1 in an unsigned byte.
+
+    for man_bits in (0, 61):
+        assert factory(2, exp_bits=5, man_bits=man_bits).man_bits == man_bits
+    for man_bits in (-1, 62, 256):
+        with pytest.raises(
+            ValueError, match=rf"mantissa bits .*but {man_bits} was given"
+        ):
+            factory(2, exp_bits=5, man_bits=man_bits)
 
 
 @pytest.mark.float_array
