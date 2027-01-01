@@ -6,14 +6,13 @@ from pathlib import Path
 from statistics import median
 
 import arpfloat
-import matplotlib.pyplot as plt
 import numpy as np
 import verifloat
-from matplotlib.ticker import EngFormatter, LogLocator, NullFormatter
 
 from apytypes import APyFloat, APyFloatArray
 
 sys.path.append(str(Path(__file__).resolve().parents[1] / "docs" / "_plots"))
+from comparison_plot import plot_timings
 from plot_theme import THEMES
 
 FORMATS = [(4, 5), (10, 33), (13, 56)]
@@ -144,57 +143,18 @@ def benchmark_arrays(exp_bits, man_bits):
 
 def plot(results, theme, *, relative, arrays=False):
     colors = {"APyTypes": theme.blue, "arpfloat": theme.red, "VeriFloat": theme.green}
-    fig, axes = plt.subplots(
-        1,
-        len(results),
-        sharey=True,
-        figsize=(3.5 * len(results), 6),
-        layout="constrained",
-        squeeze=False,
+    panels = {
+        f"{1 + exp + man}-bit (E{exp}M{man})": timings
+        for (exp, man), timings in results.items()
+    }
+    plot_timings(
+        panels,
+        theme,
+        colors,
+        "comparison_float_array" if arrays else "comparison_float",
+        relative=relative,
+        dense_ticks=relative or not arrays,
     )
-    for ax, ((exp_bits, man_bits), timings) in zip(
-        axes[0], results.items(), strict=True
-    ):
-        baseline = timings["APyTypes"]
-        scale = np.array(list(baseline.values())) if relative else 1
-        x = np.arange(len(baseline))
-        ax.set_title(f"{1 + exp_bits + man_bits}-bit (E{exp_bits}M{man_bits})")
-        ax.set_yscale("log")
-        if relative or not arrays:
-            ax.yaxis.set_major_locator(LogLocator(subs=(1, 2, 5)))
-        ax.yaxis.set_major_formatter("{x:g}" if relative else EngFormatter(unit="s"))
-        ax.yaxis.set_minor_formatter(NullFormatter())
-        ax.grid(axis="y")
-        bars = sorted(timings, key=str.casefold)
-        if relative:
-            bars.remove("APyTypes")
-            ax.axhline(1, color=theme.blue, lw=2, label="APyTypes")
-        width = 0.8 / len(bars)
-        bottom = 1 if relative else 0
-        for i, library in enumerate(bars):
-            values = np.array([timings[library][op] for op in baseline]) / scale
-            offset = (i - (len(bars) - 1) / 2) * width
-            ax.bar(
-                x + offset,
-                values - bottom,
-                width,
-                bottom=bottom,
-                color=colors[library],
-                label=library,
-            )
-        ax.set_xticks(x, baseline.keys(), rotation=90)
-        ax.set_xlim(-0.5, len(x) - 0.5)
-        ax.margins(y=0.1)
-    fig.legend(
-        *axes[0, 0].get_legend_handles_labels(),
-        loc="outside upper center",
-        ncols=3,
-        frameon=False,
-    )
-    fig.supylabel("Time relative to APyTypes" if relative else "Time per operation")
-    kind = "_array" if arrays else ""
-    suffix = "_relative" if relative else ""
-    theme.save(fig, f"comparison_float{kind}{suffix}")
 
 
 if __name__ == "__main__":

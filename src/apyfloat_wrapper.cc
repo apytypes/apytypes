@@ -158,17 +158,6 @@ void bind_float(nb::module_& m)
         }
     );
 
-    // Private scalar entry points for testing explicit destination formats.
-    m.def("_mul", [](const APyFloat& a, const APyFloat& b, const APyFloat& dst) {
-        const auto spec = dst.spec();
-        const FloatingPointMultiplier<> mul(
-            a.spec(), b.spec(), spec, get_float_quantization_mode()
-        );
-        APyFloatData result;
-        mul(a.get_data(), b.get_data(), result);
-        return APyFloat(result, spec.exp_bits, spec.man_bits, spec.bias);
-    });
-
     m.def(
         "_fma",
         [](
