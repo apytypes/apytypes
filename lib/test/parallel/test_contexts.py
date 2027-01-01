@@ -4,6 +4,7 @@
 
 import sys
 import threading
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -16,11 +17,33 @@ from apytypes import (
     APyFloatAccumulatorContext,
     APyFloatArray,
     APyFloatQuantizationContext,
+    ComplexDivisionMode,
     OverflowMode,
     QuantizationMode,
+    get_complex_division_mode,
     get_fixed_overflow_mode,
     get_fixed_quantization_mode,
+    set_complex_division_mode,
 )
+
+pytestmark = pytest.mark.skipif(
+    "pyodide" in sys.modules, reason="Threading is unavailable in Pyodide"
+)
+
+
+@pytest.mark.float_div
+def test_division_mode_is_thread_local():
+    previous = get_complex_division_mode()
+    try:
+        set_complex_division_mode(ComplexDivisionMode.GCC)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            assert (
+                pool.submit(get_complex_division_mode).result()
+                == ComplexDivisionMode.SMITH
+            )
+    finally:
+        set_complex_division_mode(previous)
+
 
 # #################################################################################### #
 # #                          Quantization context for APyFloat                       # #
@@ -43,7 +66,6 @@ def _test_apyfloat_quantization_context(success: list[bool] | None = None):
         success[0] = True
 
 
-@pytest.mark.skipif("pyodide" in sys.modules, reason="Can not use threading in Pyodide")
 def test_apyfloat_quantization_context():
     # Run test on main Python thread first
     _test_apyfloat_quantization_context()
@@ -96,7 +118,6 @@ def _test_apyfixed_cast_context(success: list[bool] | None = None):
         success[0] = True
 
 
-@pytest.mark.skipif("pyodide" in sys.modules, reason="Can not use threading in Pyodide")
 def test_apyfixed_cast_context():
     # Run test on main Python thread first
     _test_apyfixed_cast_context()
@@ -110,6 +131,23 @@ def test_apyfixed_cast_context():
         assert success[0]
         assert get_fixed_quantization_mode() == QuantizationMode.RND
         assert get_fixed_overflow_mode() == OverflowMode.SAT
+
+
+def test_shared_cast_context_across_threads():
+    saved = APyFixedCastContext(overflow=OverflowMode.SAT)
+    # Overlap two entries without nesting their exits across threads.
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with APyFixedCastContext(quantization=QuantizationMode.RND_CONV):
+            with saved:
+                pool.submit(saved.__enter__).result()
+            assert get_fixed_quantization_mode() is QuantizationMode.RND_CONV
+            assert get_fixed_overflow_mode() is OverflowMode.WRAP
+            pool.submit(saved.__exit__).result()
+            assert (
+                pool.submit(get_fixed_quantization_mode).result()
+                is QuantizationMode.TRN
+            )
+            assert pool.submit(get_fixed_overflow_mode).result() is OverflowMode.WRAP
 
 
 # #################################################################################### #
@@ -136,7 +174,6 @@ def _test_apyfixedarray_accumulator_context(success: list[bool] | None = None):
         success[0] = True
 
 
-@pytest.mark.skipif("pyodide" in sys.modules, reason="Can not use threading in Pyodide")
 def test_apyfixedarray_accumulator_context():
     # Run test on main Python thread first
     _test_apyfixedarray_accumulator_context()
@@ -171,7 +208,6 @@ def _test_apyfloatarray_accumulator_context(success: list[bool] | None = None):
         success[0] = True
 
 
-@pytest.mark.skipif("pyodide" in sys.modules, reason="Can not use threading in Pyodide")
 def test_apyfloatarray_accumulator_context():
     # Run test on main Python thread first
     _test_apyfloatarray_accumulator_context()

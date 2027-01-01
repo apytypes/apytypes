@@ -1,4 +1,3 @@
-from concurrent.futures import ThreadPoolExecutor
 from fractions import Fraction
 
 import pytest
@@ -22,11 +21,6 @@ def test_division_mode_scope():
     ctx = APyCFloatDivisionContext(ComplexDivisionMode.EXACT)
     try:
         set_complex_division_mode(ComplexDivisionMode.GCC)
-        with ThreadPoolExecutor(max_workers=1) as pool:
-            assert (
-                pool.submit(get_complex_division_mode).result()
-                == ComplexDivisionMode.SMITH
-            )
         with ctx:
             assert get_complex_division_mode() == ComplexDivisionMode.EXACT
             with APyCFloatDivisionContext(ComplexDivisionMode.LLVM):
