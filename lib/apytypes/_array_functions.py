@@ -661,6 +661,7 @@ def expand_dims(a: APyArray, axis: int | tuple[int, ...]) -> APyArray:
         The array whose axes should be reordered.
     axis : :class:`int` or tuple of ints
         Position in the expanded axes where the new axis (or axes) is placed.
+        Each axis must refer to a distinct position in the expanded array.
 
     Examples
     --------
@@ -708,10 +709,12 @@ def expand_dims(a: APyArray, axis: int | tuple[int, ...]) -> APyArray:
         axis = (axis,)
 
     out_ndim = len(axis) + a.ndim
-    axis = _normalize_axis_sequence(axis, out_ndim)
+    axes = set(_normalize_axis_sequence(axis, out_ndim))
+    if len(axes) != len(axis):
+        raise ValueError("repeated axis in expand_dims")
 
     shape_it = iter(a.shape)
-    shape = tuple([1 if ax in axis else next(shape_it) for ax in range(out_ndim)])
+    shape = tuple(1 if ax in axes else next(shape_it) for ax in range(out_ndim))
 
     return a.reshape(shape)
 

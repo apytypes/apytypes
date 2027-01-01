@@ -274,6 +274,11 @@ def test_expanddims(array_type: type[APyArray]):
     b = _Arrange(array_type, 10).reshape((1, 2, 5))
     c = expand_dims(a, 0)
     assert c.is_identical(b)
+    assert expand_dims(a, (-1, 0)).shape == (1, 2, 5, 1)
+
+    for axis in ((0, 0), (-1, -1), (1, -3)):
+        with pytest.raises(ValueError, match="repeated axis"):
+            expand_dims(a, axis)
 
 
 @pytest.mark.parametrize(
