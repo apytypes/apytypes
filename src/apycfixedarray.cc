@@ -2369,7 +2369,7 @@ APyCFixedArray::rmatmul(const APyFixedArray& lhs) const
             const bool use_threadpool
                 = is_mac_with_threadpool_justified(M * N * res_cols);
             const std::size_t n_threads
-                = use_threadpool ? thread_pool.get_thread_count() : 1;
+                = use_threadpool ? get_thread_pool().get_thread_count() : 1;
 
             APyCFixedArray res(
                 APyBufferForOverwrite {},
@@ -2641,7 +2641,8 @@ APyCFixedArray APyCFixedArray::checked_2d_matmul(
     }
 
     const bool use_threadpool = is_mac_with_threadpool_justified(M * N * res_cols);
-    const std::size_t n_threads = use_threadpool ? thread_pool.get_thread_count() : 1;
+    const std::size_t n_threads
+        = use_threadpool ? get_thread_pool().get_thread_count() : 1;
 
     // Resulting tensor
     APyCFixedArray res(
@@ -2717,7 +2718,8 @@ APyCFixedArray APyCFixedArray::checked_2d_matmul(
     }
 
     const bool use_threadpool = is_mac_with_threadpool_justified(M * N * res_cols);
-    const std::size_t n_threads = use_threadpool ? thread_pool.get_thread_count() : 1;
+    const std::size_t n_threads
+        = use_threadpool ? get_thread_pool().get_thread_count() : 1;
 
     APyCFixedArray res(
         APyBufferForOverwrite {}, res_shape, { int(res_bits), int(res_int_bits) }

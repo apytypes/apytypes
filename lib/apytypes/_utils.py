@@ -1,6 +1,6 @@
 import math
 import warnings
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from functools import partial
 from typing import Any, Literal, overload
 
@@ -176,6 +176,9 @@ def fx(
         if force_complex:
             return APyCFixedArray.from_complex(value, int_bits, frac_bits, bits)
         else:
+            # The complex fallback must see items consumed by the real conversion.
+            if isinstance(value, Iterator):
+                value = list(value)
             try:
                 return APyFixedArray.from_float(value, int_bits, frac_bits, bits)
             except TypeError:
@@ -344,6 +347,9 @@ def fp(
         if force_complex:
             return APyCFloatArray.from_complex(value, exp_bits, man_bits, bias)
         else:
+            # The complex fallback must see items consumed by the real conversion.
+            if isinstance(value, Iterator):
+                value = list(value)
             try:
                 return APyFloatArray.from_float(value, exp_bits, man_bits, bias)
             except TypeError:

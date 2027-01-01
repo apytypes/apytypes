@@ -237,8 +237,9 @@ ThirdPartyArray<NB_ARGS...> make_third_party_ndarray(
  * *                Threadpool for submitting parallel job tasks to                 * *
  * ********************************************************************************** */
 
-//! The global APyTypes threadpool
-extern ThreadPool thread_pool;
+//! Initialize the shared pool at module import and release it at Python shutdown.
+void initialize_thread_pool();
+ThreadPool& get_thread_pool();
 
 //! Array-specific thread settings class
 struct ArrayThreadSetting {

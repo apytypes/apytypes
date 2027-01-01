@@ -54,6 +54,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Python could hang on exit after importing APyTypes on Windows with MinGW.
 - `APyFixedAccumulatorContext` now applies `OverflowMode.SAT` and
   `OverflowMode.NUMERIC_STD` after each addition in dot products, matrix
   multiplication, and convolution.

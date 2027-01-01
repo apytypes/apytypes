@@ -1845,6 +1845,7 @@ APyFloatArray APyFloatArray::checked_2d_matmul(const APyFloatArray& rhs) const
     }
 
     const bool use_threadpool = is_mac_with_threadpool_justified(M * N * res_cols);
+    auto& thread_pool = get_thread_pool();
     const std::size_t n_threads = use_threadpool ? thread_pool.get_thread_count() : 1;
     FloatingPointInnerProduct* inner_prod_ptr = &inner_prod;
 

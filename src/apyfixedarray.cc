@@ -2126,7 +2126,8 @@ APyFixedArray APyFixedArray::_checked_2d_matmul(
 
     // Determine if threadpool should be used or not.
     const bool use_threadpool = is_mac_with_threadpool_justified(M * N * res_cols);
-    const std::size_t n_threads = use_threadpool ? thread_pool.get_thread_count() : 1;
+    const std::size_t n_threads
+        = use_threadpool ? get_thread_pool().get_thread_count() : 1;
 
     // Resulting tensor
     APyFixedArray res(
