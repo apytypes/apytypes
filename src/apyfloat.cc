@@ -272,19 +272,6 @@ APyFloat APyFloat::checked_cast(
     return res;
 }
 
-// Simplified version of cast_mantissa when it is known that new_man_bits is shorter
-// than man_bits
-void APyFloat::cast_mantissa_shorter(
-    std::uint8_t new_man_bits, QuantizationMode quantization
-)
-{
-    auto man_bits_delta = man_bits - new_man_bits;
-    man_bits = new_man_bits;
-    auto qntz_func = get_qntz_func(quantization);
-    auto sticky = (1ULL << (man_bits_delta - 1)) - 1;
-    qntz_func(man, exp, max_exponent(), man_bits_delta, sign, leading_one(), sticky);
-}
-
 APyFloat APyFloat::cast_from_double(
     std::uint8_t new_exp_bits, std::uint8_t new_man_bits, exp_t new_bias
 ) const
@@ -293,17 +280,6 @@ APyFloat APyFloat::cast_from_double(
     APyFloatData data;
     floating_point_from_double_fields(sign, exp, man, dst, data);
     return APyFloat(data, dst.exp_bits, dst.man_bits, dst.bias);
-}
-
-APyFloat APyFloat::cast_no_quant(
-    std::uint8_t new_exp_bits, std::uint8_t new_man_bits, exp_t new_bias
-) const
-{
-    APyFloatSpec src_spec = { exp_bits, man_bits, bias };
-    APyFloatSpec dst_spec = { new_exp_bits, new_man_bits, new_bias };
-    APyFloatData res_data
-        = floating_point_cast_no_quant(get_data(), src_spec, dst_spec);
-    return APyFloat(res_data, new_exp_bits, new_man_bits, new_bias);
 }
 
 double APyFloat::to_double() const

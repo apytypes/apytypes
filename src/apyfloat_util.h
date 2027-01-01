@@ -793,49 +793,6 @@ template <typename QNTZ_FUNC_SIGNATURE>
     return res;
 }
 
-//! Cast a floating-point number when it is known that no quantization happens
-[[maybe_unused]] static APY_INLINE APyFloatData floating_point_cast_no_quant(
-    const APyFloatData& src, const APyFloatSpec& src_spec, const APyFloatSpec& dst_spec
-)
-{
-    // Handle special values first
-    if (is_max_exponent(src, src_spec.exp_bits)) {
-        return { src.sign,
-                 exp_t((1ULL << dst_spec.exp_bits) - 1),
-                 src.man }; // Inf or NaN
-    }
-
-    // Initial value for exponent
-    std::int64_t new_exp = std::int64_t(dst_spec.bias) - std::int64_t(src_spec.bias);
-
-    // Adjust the exponent and mantissa if converting from a subnormal
-    man_t new_man;
-    if (src.exp == 0) {
-        if (src.man == 0) {
-            return { src.sign, 0, 0 };
-        }
-        const exp_t subn_adjustment = count_trailing_bits(src.man);
-        const exp_t left_shift_amount = src_spec.man_bits - subn_adjustment;
-        new_exp++;
-        if (new_exp <= left_shift_amount) {
-            // The result remains subnormal
-            new_man = src.man << (new_exp - 1);
-            new_exp = 0;
-        } else {
-            // The result becomes normal
-            new_man = src.man << left_shift_amount;
-            new_man &= (1ULL << src_spec.man_bits) - 1;
-            new_exp -= left_shift_amount;
-        }
-    } else {
-        new_man = src.man;
-        new_exp += std::int64_t(src.exp);
-    }
-
-    new_man <<= dst_spec.man_bits - src_spec.man_bits;
-    return { src.sign, exp_t(new_exp), new_man };
-}
-
 //! Combine raw fields after converting both operands to a common format.
 //! A change of bias can move a value into or out of the subnormal range.
 template <auto Op> struct FloatingPointLogic {
