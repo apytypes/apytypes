@@ -56,25 +56,68 @@ def test_weighted_accumulator_exact_products(
 @pytest.mark.parametrize(
     ("complex_lhs", "complex_rhs"), [(False, False), (True, False), (True, True)]
 )
-@pytest.mark.parametrize(
-    "mode", [QuantizationMode.STOCH_EQUAL, QuantizationMode.STOCH_WEIGHTED]
-)
-def test_single_limb_accumulator_draw_order(complex_lhs, complex_rhs, mode):
-    a = APyCFixedArray([(3, -5), (-7, 1), (5, 6), (9, -3)], bits=6, frac_bits=3)
-    b = APyCFixedArray([(5, 2), (3, -5), (-3, 7), (1, 3)], bits=6, frac_bits=3)
+@pytest.mark.parametrize("bits", [6, 24, 48, 80])
+@pytest.mark.parametrize("mode", list(QuantizationMode))
+@pytest.mark.parametrize("overflow", list(OverflowMode))
+def test_accumulator_product_quantization(
+    complex_lhs, complex_rhs, bits, mode, overflow
+):
+    # Exercise one-, two- and multi-limb products, including shifts across limbs.
+    scale = 1 << (bits - 6)
+    a = APyCFixedArray(
+        [(x * scale, y * scale) for x, y in [(3, -5), (-7, 1), (5, 6), (9, -3)]],
+        bits=bits,
+        frac_bits=bits - 3,
+    )
+    b = APyCFixedArray([(5, 2), (3, -5), (-3, 7), (1, 3)], bits=bits, frac_bits=3)
     lhs = a if complex_lhs else a.real
     rhs = b if complex_rhs else b.real
+    # Force product and partial-sum overflow, except when it would stop the dot.
+    acc_bits = 12 if overflow == OverflowMode.ERROR else 4
+    fmt = {"bits": acc_bits, "frac_bits": 3, "overflow": overflow}
     # Round each combined product in order, real component before imaginary.
     previous_seed = get_fixed_quantization_seed()
     try:
         set_fixed_quantization_seed(17)
-        products = (lhs * rhs).cast(bits=12, frac_bits=3, quantization=mode)
-        expected = products.sum().cast(bits=12, frac_bits=3)
+        products = (lhs * rhs).cast(quantization=mode, **fmt)
+        expected = products[0]
+        for term in products[1:]:
+            expected = (expected + term).cast(**fmt)
         set_fixed_quantization_seed(17)
-        with APyFixedAccumulatorContext(bits=12, frac_bits=3, quantization=mode):
+        with APyFixedAccumulatorContext(quantization=mode, **fmt):
             assert (lhs @ rhs).is_identical(expected)
     finally:
         set_fixed_quantization_seed(previous_seed)
+
+
+@pytest.mark.parametrize("wide_bits", [37, 69])
+@pytest.mark.parametrize("narrow_acc", [False, True])
+def test_mixed_width_quantized_matmul(wide_bits, narrow_acc):
+    # One two-limb operand on either side, with a one- or two-limb result.
+    limit = 1 << (wide_bits - 1)
+    rows = [[-limit, limit - 1, -3], [limit // 2, 1, -limit + 1]]
+    cols = [[-128, -1, 63], [7, 126, -3]]
+    x = APyFixedArray(rows, bits=wide_bits, frac_bits=wide_bits - 2)
+    y = APyFixedArray(cols, bits=8, frac_bits=3)
+    bits = 16 if narrow_acc else wide_bits + 3
+    shift = wide_bits + 1 - (bits - 8)
+    half = 1 << (shift - 1)
+    expected = APyFixedArray(
+        [
+            [sum((a * b + half) >> shift for a, b in zip(row, col)) for col in cols]
+            for row in rows
+        ],
+        bits=bits,
+        int_bits=8,
+    )
+    with APyFixedAccumulatorContext(
+        bits=bits,
+        int_bits=8,
+        quantization=QuantizationMode.RND,
+        overflow=OverflowMode.WRAP,
+    ):
+        assert (x @ y.T).is_identical(expected)
+        assert (y @ x.T).is_identical(expected.T)
 
 
 @pytest.mark.parametrize("bits", [8, 32, 64, 65, 128, 129])
@@ -193,6 +236,26 @@ def test_saturating_dot_product():
     assert result.is_identical(APyFixed(3, bits=3, int_bits=3))
 
 
+@pytest.mark.parametrize("bits", [12, 16, 24, 32, 48, 56, 64, 80, 112, 128])
+def test_saturating_exact_products(bits):
+    # Each product fits. The first three terms saturate the sum, then the
+    # fourth brings it back in range. Include both full and partial top limbs.
+    x = 1 << (bits - 1)
+    limit = 2 * x * x
+    rows = [[-x, -x, -x, 1], [x - 1, x - 1, x - 1, -1]]
+    lhs = APyFixedArray(rows, bits=bits, frac_bits=0)
+    z = APyCFixedArray(list(zip(*rows)), bits=bits, frac_bits=0)
+    rhs = APyFixedArray([-x] * 4, bits=bits, frac_bits=0)
+    expected = (limit - 1 - x, -limit + x)
+    with APyFixedAccumulatorContext(
+        bits=2 * bits, frac_bits=0, overflow=OverflowMode.SAT
+    ):
+        assert (lhs @ rhs).is_identical(
+            APyFixedArray(list(expected), bits=2 * bits, frac_bits=0)
+        )
+        assert (z @ rhs).is_identical(APyCFixed(expected, bits=2 * bits, frac_bits=0))
+
+
 @pytest.mark.parametrize("bits", [3, 32, 33, 64, 65, 128, 129])
 def test_saturating_accumulator_partial_sums(bits):
     # After overflowing in either direction, the last term moves the sum back
@@ -210,6 +273,13 @@ def test_saturating_accumulator_partial_sums(bits):
         result = APyCFixed((limit - 2, -limit + 1), bits=bits, frac_bits=0)
         assert (z @ rhs).is_identical(result)
         assert (z @ APyCFixedArray([1, 1, 1], bits=2, frac_bits=0)).is_identical(result)
+
+        # Clamp the overflowing second product before adding the opposite-signed
+        # first term. Clamping only the sum would leave both components at a limit.
+        pair = APyCFixedArray([(-1, 1), (-limit, limit - 1)], bits=bits, frac_bits=0)
+        factors = APyCFixedArray([(1, 0), (-2, 0)], bits=2, frac_bits=0)
+        assert (pair @ factors.real).is_identical(result)
+        assert (pair @ factors).is_identical(result)
 
 
 @pytest.mark.parametrize("bits", [3, 31, 32, 33, 63, 64, 65, 127, 128, 129])

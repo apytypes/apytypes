@@ -145,7 +145,9 @@ static APY_INLINE void with_fixed_quantizer(
                 return apply([=](auto begin, auto) {
                     const apy_limb_t retained = apy_limb_signed_t(*begin) >> shift;
                     const apy_limb_t low = *begin & mask;
-                    *begin = retained + (low > half || (low == half && (retained & 1)));
+                    // Bias an exact tie upward only when the retained bit is odd.
+                    const auto bias = (half - 1) + (retained & 1);
+                    *begin = retained + ((low + bias) >> shift);
                 });
             }
         }
@@ -153,9 +155,13 @@ static APY_INLINE void with_fixed_quantizer(
     case QuantizationMode::RND_CONV_ODD:
         return nearest([=](auto begin, auto end) { return !odd(begin, end); });
     case QuantizationMode::JAM:
+        return apply([=](auto begin, auto end) {
+            limb_vector_asr<WIDTH>(begin, end, shift);
+            *begin |= 1;
+        });
     case QuantizationMode::JAM_UNBIASED:
         return apply([=](auto begin, auto end) {
-            const bool jam = mode == QuantizationMode::JAM || discarded(begin, end);
+            const bool jam = discarded(begin, end);
             limb_vector_asr<WIDTH>(begin, end, shift);
             *begin |= apy_limb_t(jam);
         });
@@ -238,20 +244,23 @@ static APY_INLINE void _overflow_twos_complement(It begin, It end, int bits, int
     with_fixed_wrap(bits, [&](auto wrap) { wrap(begin, end); });
 }
 
-template <LimbWidth WIDTH, typename Apply>
-static APY_INLINE void with_fixed_overflow(int bits, OverflowMode mode, Apply apply)
-{
-    if (mode == OverflowMode::WRAP) {
-        return with_fixed_wrap<WIDTH>(bits, apply);
-    }
+template <OverflowMode MODE>
+static constexpr std::integral_constant<OverflowMode, MODE> fixed_overflow_tag {};
 
+//! Supply both the cast operation and its mode so a MAC can specialize the sum too.
+template <LimbWidth WIDTH, typename Apply>
+static APY_INLINE void
+with_fixed_nonwrap_overflow(int bits, OverflowMode mode, Apply apply)
+{
     const auto ms = WIDTH == LimbWidth::SINGLE_LIMB ? 0 : bits_to_limbs(bits) - 1;
     const unsigned sign_bit = (bits - 1) % APY_LIMB_SIZE_BITS;
     const apy_limb_t mask = (apy_limb_t(1) << sign_bit) - 1;
     if (mode == OverflowMode::NUMERIC_STD) {
-        return apply([=](auto begin, auto end) {
-            begin[ms] = (begin[ms] & mask) | (fixed_sign_extension(end) & ~mask);
-        });
+        return apply(
+            fixed_overflow_tag<OverflowMode::NUMERIC_STD>, [=](auto begin, auto end) {
+                begin[ms] = (begin[ms] & mask) | (fixed_sign_extension(end) & ~mask);
+            }
+        );
     }
     // Complement negative values so both signs use the same bound. All
     // limbs above the destination must be copies of the original sign.
@@ -262,19 +271,22 @@ static APY_INLINE void with_fixed_overflow(int bits, OverflowMode mode, Apply ap
             || !std::all_of(begin + top + 1, end, matches_sign);
     };
     if (mode == OverflowMode::ERROR) {
-        return apply([=](auto begin, auto end) {
-            if (exceeds_range(begin, end, ms)) {
-                throw std::overflow_error("Fixed-point overflow during cast");
+        return apply(
+            fixed_overflow_tag<OverflowMode::ERROR>, [=](auto begin, auto end) {
+                if (exceeds_range(begin, end, ms)) {
+                    throw std::overflow_error("Fixed-point overflow during cast");
+                }
             }
-        });
+        );
     }
     if (mode != OverflowMode::SAT) {
         throw NotImplementedException("Unknown fixed-point overflow mode");
     }
 
+    constexpr auto sat = fixed_overflow_tag<OverflowMode::SAT>;
     if constexpr (WIDTH == LimbWidth::SINGLE_LIMB) {
         const auto limit = apy_limb_signed_t(mask);
-        return apply([=](auto begin, auto) {
+        return apply(sat, [=](auto begin, auto) {
             *begin = std::clamp(apy_limb_signed_t(*begin), ~limit, limit);
         });
     } else {
@@ -288,11 +300,13 @@ static APY_INLINE void with_fixed_overflow(int bits, OverflowMode mode, Apply ap
         if constexpr (WIDTH == LimbWidth::DOUBLE_LIMB) {
             // Constant bounds eliminate the scan and fill loops in both cases.
             if (ms == 1) {
-                return apply([=](auto begin, auto) { saturate(begin, begin + 2, 1); });
+                return apply(sat, [=](auto begin, auto) {
+                    saturate(begin, begin + 2, 1);
+                });
             }
-            return apply([=](auto begin, auto) { saturate(begin, begin + 2, 0); });
+            return apply(sat, [=](auto begin, auto) { saturate(begin, begin + 2, 0); });
         } else {
-            return apply([=](auto begin, auto end) { saturate(begin, end, ms); });
+            return apply(sat, [=](auto begin, auto end) { saturate(begin, end, ms); });
         }
     }
 }
@@ -321,8 +335,16 @@ saturating_word_left_shift(int bits, unsigned shift, QuantizationMode mode)
     };
 }
 
-//! Select overflow once per batch. For small loops, also select the quantizer
-//! up front so the loop body can inline the chosen rounding mode.
+//! Reserve a carry bit when rounding right. Even a shift past the sign
+//! bit may produce +1 (e.g. JAM), which needs two signed bits.
+static APY_INLINE bool fixed_cast_fits(int src_bits, int left_shift, int dst_bits)
+{
+    const int growth = left_shift + int(left_shift < 0);
+    return dst_bits >= 2 && dst_bits - src_bits >= growth;
+}
+
+//! Select overflow once per batch. Batched casts also specialize the loop
+//! on the quantizer; one-off conversions can dispatch at the point of use.
 template <LimbWidth WIDTH, bool SPECIALIZE_QUANTIZATION = false, typename Apply>
 static APY_INLINE void with_fixed_cast(
     int src_bits,
@@ -354,10 +376,7 @@ static APY_INLINE void with_fixed_cast(
         }
     };
 
-    // Reserve a carry bit when rounding right. Even a shift past the sign
-    // bit may produce +1 (e.g. JAM), which needs two signed bits.
-    const int growth = left_shift + int(left_shift < 0);
-    if (dst_bits >= 2 && dst_bits - src_bits >= growth) {
+    if (fixed_cast_fits(src_bits, left_shift, dst_bits)) {
         return use(no_fixed_overflow);
     }
     if constexpr (WIDTH == LimbWidth::SINGLE_LIMB) {
@@ -366,19 +385,12 @@ static APY_INLINE void with_fixed_cast(
             return apply([=](auto begin, auto) { *begin = sat(*begin); });
         }
     }
-    with_fixed_overflow<WIDTH>(dst_bits, v_mode, use);
-}
-
-template <LimbWidth WIDTH, typename Apply>
-static APY_INLINE void with_fixed_product_cast(
-    int bits, int left_shift, const APyFixedAccumulatorOption& acc, Apply apply
-)
-{
-    // Avoid instantiating the larger multiply-accumulate kernels for every
-    // rounding mode. The single-limb real and complex loops are small enough.
-    with_fixed_cast<WIDTH, WIDTH == LimbWidth::SINGLE_LIMB>(
-        bits, left_shift, acc.bits, acc.quantization, acc.overflow, apply
-    );
+    if (v_mode == OverflowMode::WRAP) {
+        return with_fixed_wrap<WIDTH>(dst_bits, use);
+    }
+    with_fixed_nonwrap_overflow<WIDTH>(dst_bits, v_mode, [&](auto, auto overflow) {
+        use(overflow);
+    });
 }
 
 //! Cast contiguous real values (or the interleaved components of complex values).
@@ -855,37 +867,148 @@ static APY_INLINE void signed_component_product(
 }
 
 //! Add an already cast product to the accumulator, without rounding it again.
+template <OverflowMode MODE>
 static APY_INLINE void accumulate_fixed_product(
-    apy_limb_t* acc,
-    const apy_limb_t* term,
-    std::size_t limbs,
-    const APyFixedAccumulatorOption& mode
+    apy_limb_t* acc, const apy_limb_t* term, std::size_t limbs, apy_limb_t sign_bit
 )
 {
+    static_assert(MODE != OverflowMode::WRAP);
     const auto top = limbs - 1;
     const auto previous = acc[top];
     apy_inplace_addition_same_length(acc, term, limbs);
-    if (mode.overflow == OverflowMode::WRAP) {
-        return;
-    }
 
     // Equal-sign operands overflow when the sum changes sign at the configured
     // width. This also works when there is no spare bit in the top limb.
-    const auto sign_bit = apy_limb_t(1) << ((mode.bits - 1) % APY_LIMB_SIZE_BITS);
     if ((previous ^ acc[top]) & (term[top] ^ acc[top]) & sign_bit) {
-        if (mode.overflow == OverflowMode::ERROR) {
+        if constexpr (MODE == OverflowMode::ERROR) {
             throw std::overflow_error("Fixed-point overflow during accumulation");
-        }
-        const auto sign = fixed_sign_extension(term + limbs);
-        const auto mask = sign_bit - 1;
-        if (mode.overflow == OverflowMode::NUMERIC_STD) {
-            // Restore the exact sum's sign without changing its low bits.
-            acc[top] = (acc[top] & mask) | (sign & ~mask);
         } else {
-            std::fill_n(acc, top, ~sign);
-            acc[top] = mask ^ sign;
+            const auto sign = fixed_sign_extension(term + limbs);
+            const auto mask = sign_bit - 1;
+            if constexpr (MODE == OverflowMode::NUMERIC_STD) {
+                // Restore the exact sum's sign without changing its low bits.
+                acc[top] = (acc[top] & mask) | (sign & ~mask);
+            } else {
+                std::fill_n(acc, top, ~sign);
+                acc[top] = mask ^ sign;
+            }
         }
     }
+}
+
+//! Select both modes before the MAC loop. Each component is rounded once, then
+//! added at the accumulator width, which can be narrower than the product.
+template <LimbWidth WIDTH, OverflowMode MODE, typename Overflow, typename Apply>
+static APY_INLINE void with_fixed_product_accumulator(
+    int bits,
+    int left_shift,
+    const APyFixedAccumulatorOption& mode,
+    Overflow overflow,
+    Apply apply
+)
+{
+    const bool exact = left_shift == 0 && mode.quantization != QuantizationMode::JAM;
+    const bool check = !fixed_cast_fits(bits, left_shift, mode.bits);
+    const auto sign_bit = apy_limb_t(1) << ((mode.bits - 1) % APY_LIMB_SIZE_BITS);
+
+    const auto use = [&](auto cast) {
+        if constexpr (MODE == OverflowMode::WRAP) {
+            // Addition modulo 2^bits only needs wrapping at the end.
+            apply(
+                [&](auto acc, auto term, auto width, auto limbs) {
+                    cast(term, term + width);
+                    apy_inplace_addition_same_length(acc, term, limbs);
+                },
+                [&](auto begin, auto end) {
+                    with_fixed_wrap<WIDTH>(mode.bits, [&](auto wrap) {
+                        wrap(begin, end);
+                    });
+                }
+            );
+        } else {
+            apply(
+                [&](auto acc, auto term, auto width, auto limbs) {
+                    cast(term, term + width);
+                    accumulate_fixed_product<MODE>(acc, term, limbs, sign_bit);
+                },
+                no_fixed_overflow
+            );
+        }
+    };
+
+    if (exact) {
+        if constexpr (MODE == OverflowMode::SAT) {
+            // With a spare sign bit the sum fits the working limbs. Clamp it
+            // directly, after saturating the product if it can exceed the range.
+            if (mode.bits % APY_LIMB_SIZE_BITS
+                && bits_to_limbs(bits) <= bits_to_limbs(mode.bits)) {
+                const auto clamp = [&](auto value, auto width) {
+                    if constexpr (WIDTH == LimbWidth::SINGLE_LIMB) {
+                        overflow(value, value + width);
+                    } else {
+                        // The top limb alone determines whether the value
+                        // lies outside [-sign_bit, sign_bit).
+                        if (value[width - 1] + sign_bit >= 2 * sign_bit) {
+                            const auto sign = fixed_sign_extension(value + width);
+                            std::fill_n(value, width - 1, ~sign);
+                            value[width - 1] = (sign_bit - 1) ^ sign;
+                        }
+                    }
+                };
+                const auto saturating_add = [&](auto cast) {
+                    apply(
+                        [&](auto acc, auto term, auto width, auto) {
+                            cast(term, width);
+                            apy_inplace_addition_same_length(acc, term, width);
+                            clamp(acc, width);
+                        },
+                        no_fixed_overflow
+                    );
+                };
+                if (check) {
+                    return saturating_add(clamp);
+                }
+                return saturating_add(no_fixed_overflow);
+            }
+        }
+        if (!check) {
+            return use(no_fixed_overflow);
+        }
+        return use(overflow);
+    }
+    if constexpr (WIDTH == LimbWidth::SINGLE_LIMB && MODE == OverflowMode::SAT) {
+        if (left_shift > 0 && check) {
+            const auto sat
+                = saturating_word_left_shift(mode.bits, left_shift, mode.quantization);
+            return use([=](auto begin, auto) { *begin = sat(*begin); });
+        }
+    }
+    with_fixed_quantizer<WIDTH>(
+        bits, left_shift, mode.quantization, rnd64_fx, [&](auto quantizer) {
+            use([&](auto begin, auto end) {
+                quantizer(begin, end);
+                if (check) {
+                    overflow(begin, end);
+                }
+            });
+        }
+    );
+}
+
+template <LimbWidth WIDTH, typename Apply>
+static APY_INLINE void with_fixed_product_accumulator(
+    int bits, int left_shift, const APyFixedAccumulatorOption& mode, Apply apply
+)
+{
+    const auto select = [&](auto tag, auto overflow) {
+        with_fixed_product_accumulator<WIDTH, decltype(tag)::value>(
+            bits, left_shift, mode, overflow, apply
+        );
+    };
+    if (mode.overflow == OverflowMode::WRAP) {
+        return select(fixed_overflow_tag<OverflowMode::WRAP>, no_fixed_overflow);
+    }
+    with_fixed_nonwrap_overflow<WIDTH>(mode.bits, mode.overflow, select);
 }
 
 template <typename Task>
@@ -964,12 +1087,24 @@ struct FixedPointInnerProduct {
         ));
         if (product_limbs == 1) {
             f = &FixedPointInnerProduct::inner_product_one_limb_quantized;
+        } else if (product_limbs == 2) {
+            // Two wide operands would already require at least three limbs.
+            f = src1_limbs == src2_limbs
+                ? &FixedPointInnerProduct::inner_product_two_limb_quantized<false>
+                : &FixedPointInnerProduct::inner_product_two_limb_quantized<true>;
+        } else if (
+            acc_mode->overflow == OverflowMode::SAT && product_left_shift == 0
+            && acc_mode->quantization != QuantizationMode::JAM
+            && product_bits <= dst_spec.bits && src1_limbs == 2 && src2_limbs == 2
+            && dst_limbs <= 4
+        ) {
+            // Short exact products need no cast or scratch buffer. Only the
+            // partial sum can saturate, even when it fills the top limb.
+            f = dst_limbs == 3 ? &FixedPointInnerProduct::inner_product_saturating<3>
+                               : &FixedPointInnerProduct::inner_product_saturating<4>;
         } else {
             product = ScratchVector<apy_limb_t, 16>(product_limbs);
-            f = product_limbs == 2 ? &FixedPointInnerProduct::inner_product_quantized<
-                                         LimbWidth::DOUBLE_LIMB>
-                                   : &FixedPointInnerProduct::inner_product_quantized<
-                                         LimbWidth::MULTI_LIMB>;
+            f = &FixedPointInnerProduct::inner_product_quantized;
         }
     }
 
@@ -1084,39 +1219,89 @@ private:
         }
     }
 
+    template <std::size_t DST>
+    void inner_product_saturating(
+        CIt src1, CIt src2, It dst, std::size_t N, std::size_t M, std::size_t DST_STEP
+    ) const
+    {
+        const auto sign_bit = apy_limb_t(1)
+            << ((acc_mode->bits - 1) % APY_LIMB_SIZE_BITS);
+        for (std::size_t m = 0; m < M; ++m) {
+            const auto row = src1 + m * N * 2;
+            apy_limb_t acc[DST] {};
+            for (std::size_t i = 0; i < N; ++i) {
+                apy_limb_t term[DST];
+                apy_signed_multiplication(term, DST, &row[2 * i], 2, &src2[2 * i], 2);
+                accumulate_fixed_product<OverflowMode::SAT>(acc, term, DST, sign_bit);
+            }
+            std::copy_n(acc, DST, dst + m * DST * DST_STEP);
+        }
+    }
+
     void inner_product_one_limb_quantized(
         CIt src1, CIt src2, It dst, std::size_t N, std::size_t M, std::size_t DST_STEP
     ) const
     {
-        with_fixed_product_cast<LimbWidth::SINGLE_LIMB>(
-            product_bits, product_left_shift, *acc_mode, [&](auto cast) {
+        with_fixed_product_accumulator<LimbWidth::SINGLE_LIMB>(
+            product_bits,
+            product_left_shift,
+            *acc_mode,
+            [&](auto accumulate, auto finish) {
                 for (std::size_t m = 0; m < M; ++m) {
                     auto row = src1 + m * N;
                     apy_limb_t acc = 0;
                     for (std::size_t i = 0; i < N; ++i) {
                         apy_limb_t term = row[i] * src2[i];
-                        cast(&term, &term + 1);
-                        accumulate_fixed_product(&acc, &term, 1, *acc_mode);
+                        accumulate(&acc, &term, 1, 1);
                     }
-                    if (acc_mode->overflow == OverflowMode::WRAP) {
-                        with_fixed_wrap<LimbWidth::SINGLE_LIMB>(
-                            acc_mode->bits, [&](auto wrap) { wrap(&acc, &acc + 1); }
-                        );
-                    }
+                    finish(&acc, &acc + 1);
                     dst[m * DST_STEP] = acc;
                 }
             }
         );
     }
 
-    template <LimbWidth WIDTH>
+    template <bool MIXED>
+    void inner_product_two_limb_quantized(
+        CIt src1, CIt src2, It dst, std::size_t N, std::size_t M, std::size_t DST_STEP
+    ) const
+    {
+        // Put the two-limb operand first once per row. The product always
+        // needs two working limbs, even when the accumulator uses only one.
+        const bool swap = MIXED && src2_limbs == 2;
+        with_fixed_product_accumulator<LimbWidth::DOUBLE_LIMB>(
+            product_bits,
+            product_left_shift,
+            *acc_mode,
+            [&](auto accumulate, auto finish) {
+                for (std::size_t m = 0; m < M; ++m) {
+                    const auto row = src1 + m * N * src1_limbs;
+                    const auto x = swap ? src2 : row;
+                    const auto y = swap ? row : src2;
+                    apy_limb_t acc[2] {};
+                    for (std::size_t i = 0; i < N; ++i) {
+                        const auto [hi, lo] = MIXED
+                            ? apy_mixed_product_low_two(&x[2 * i], y[i])
+                            : long_signed_mult(x[i], y[i]);
+                        apy_limb_t term[] = { lo, hi };
+                        accumulate(acc, term, 2, dst_limbs);
+                    }
+                    finish(acc, acc + dst_limbs);
+                    std::copy_n(acc, dst_limbs, dst + m * dst_limbs * DST_STEP);
+                }
+            }
+        );
+    }
+
     void inner_product_quantized(
         CIt src1, CIt src2, It dst, std::size_t N, std::size_t M, std::size_t DST_STEP
     ) const
     {
-        const auto limbs = WIDTH == LimbWidth::DOUBLE_LIMB ? 2 : product_limbs;
-        with_fixed_product_cast<WIDTH>(
-            product_bits, product_left_shift, *acc_mode, [&](auto cast) {
+        with_fixed_product_accumulator<LimbWidth::MULTI_LIMB>(
+            product_bits,
+            product_left_shift,
+            *acc_mode,
+            [&](auto accumulate, auto finish) {
                 for (std::size_t m = 0; m < M; m++) {
                     auto A_it = src1 + src1_limbs * N * m;
                     auto acc = dst + m * dst_limbs * DST_STEP;
@@ -1124,23 +1309,16 @@ private:
                     for (std::size_t n = 0; n < N; n++) {
                         signed_component_product(
                             product.data(),
-                            limbs,
+                            product_limbs,
                             &A_it[n * src1_limbs],
                             src1_limbs,
                             &src2[n * src2_limbs],
                             src2_limbs
                         );
 
-                        cast(product.data(), product.data() + limbs);
-                        accumulate_fixed_product(
-                            &*acc, product.data(), dst_limbs, *acc_mode
-                        );
+                        accumulate(&*acc, product.data(), product_limbs, dst_limbs);
                     }
-                    if (acc_mode->overflow == OverflowMode::WRAP) {
-                        with_fixed_wrap<WIDTH>(acc_mode->bits, [&](auto wrap) {
-                            wrap(acc, acc + dst_limbs);
-                        });
-                    }
+                    finish(acc, acc + dst_limbs);
                 }
             }
         );
