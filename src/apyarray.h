@@ -875,7 +875,8 @@ public:
 
     template <
         template <std::size_t, std::size_t, std::size_t> class Kernel,
-        std::size_t Components = 1>
+        std::size_t Components = 1,
+        template <std::size_t, std::size_t, std::size_t> class RepeatedKernel = Kernel>
     ARRAY_TYPE broadcast_float(const ARRAY_TYPE& rhs, std::string_view name) const
     {
         const auto lhs_spec = static_cast<const ARRAY_TYPE*>(this)->spec();
@@ -886,7 +887,7 @@ public:
             promoted_float_spec(lhs_spec, rhs_spec)
         );
         const auto qntz = get_float_quantization_mode();
-        auto run = [&](const auto& kernel) {
+        auto run = [&](const auto& kernel, std::size_t components) {
             broadcast_rows(
                 rhs,
                 result,
@@ -897,30 +898,31 @@ public:
                     [[maybe_unused]] auto lhs_inc,
                     [[maybe_unused]] auto rhs_inc) {
                     if constexpr (Components > 1) {
-                        // Complex add/sub must round real then imaginary, even when
-                        // one of the interleaved pairs repeats (stochastic modes).
-                        if (!lhs_inc || !rhs_inc) {
+                        // Preserve real-then-imaginary draw order for each pair.
+                        if ((!lhs_inc || !rhs_inc)
+                            && (qntz == QuantizationMode::STOCH_EQUAL
+                                || qntz == QuantizationMode::STOCH_WEIGHTED)) {
                             for (std::size_t i = 0; i < n; ++i) {
                                 kernel(
                                     lhs + i * Components * lhs_inc,
                                     right + i * Components * rhs_inc,
                                     dst + i * Components,
-                                    Components
+                                    1
                                 );
                             }
                             return;
                         }
                     }
-                    kernel(lhs, right, dst, n * Components);
+                    kernel(lhs, right, dst, n * components);
                 }
             );
         };
-        if (Components == 1 && _shape.back() == 1) {
-            run(Kernel<0, 1, 1>(lhs_spec, rhs_spec, result.spec(), qntz));
-        } else if (Components == 1 && rhs._shape.back() == 1) {
-            run(Kernel<1, 0, 1>(lhs_spec, rhs_spec, result.spec(), qntz));
+        if (_shape.back() == 1) {
+            run(RepeatedKernel<0, 1, 1>(lhs_spec, rhs_spec, result.spec(), qntz), 1);
+        } else if (rhs._shape.back() == 1) {
+            run(RepeatedKernel<1, 0, 1>(lhs_spec, rhs_spec, result.spec(), qntz), 1);
         } else {
-            run(Kernel<1, 1, 1>(lhs_spec, rhs_spec, result.spec(), qntz));
+            run(Kernel<1, 1, 1>(lhs_spec, rhs_spec, result.spec(), qntz), Components);
         }
         return result;
     }
@@ -2067,15 +2069,10 @@ public:
         }
     }
 
-    /*!
-     * Convert array into a nanobind `ndarray`
-     */
-    template <typename CXX_TYPE, typename CONVERTER_FUNCTOR>
-    nb::ndarray<CXX_TYPE> to_ndarray(
-        CONVERTER_FUNCTOR converter,
-        std::string_view raises_func_name = "to_ndarray",
-        std::optional<bool> copy = std::nullopt
-    ) const
+    //! Allocate an owned output buffer for scalar or bulk conversion.
+    template <typename CXX_TYPE>
+    nb::ndarray<CXX_TYPE>
+    allocate_ndarray(std::string_view raises_func_name, std::optional<bool> copy) const
     {
         if (!copy.value_or(true)) {
             std::string err_msg = fmt::format(
@@ -2089,16 +2086,26 @@ public:
         // Dynamically allocate data to be passed to Python
         CXX_TYPE* data = new CXX_TYPE[_nitems];
 
-        // Convert all internal data and copy to ndarray
-        for (std::size_t i = 0; i < _nitems; i++) {
-            auto it = std::begin(_data) + i * _itemsize;
-            data[i] = converter(it, it + _itemsize);
-        }
-
         // Delete `data` when the owner Python capsule expires
         nb::capsule owner(data, [](void* p) noexcept { delete[] (CXX_TYPE*)p; });
 
         return nb::ndarray<CXX_TYPE>(data, _ndim, _shape.data(), owner);
+    }
+
+    template <typename CXX_TYPE, typename CONVERTER_FUNCTOR>
+    nb::ndarray<CXX_TYPE> to_ndarray(
+        CONVERTER_FUNCTOR converter,
+        std::string_view raises_func_name = "to_ndarray",
+        std::optional<bool> copy = std::nullopt
+    ) const
+    {
+        auto result = allocate_ndarray<CXX_TYPE>(raises_func_name, copy);
+        auto* data = result.data();
+        for (std::size_t i = 0; i < _nitems; i++) {
+            auto it = std::begin(_data) + i * _itemsize;
+            data[i] = converter(it, it + _itemsize);
+        }
+        return result;
     }
 
     //! Copy array

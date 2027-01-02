@@ -1177,10 +1177,15 @@ void bind_cfixed_array(nb::module_& m)
                std::optional<int> int_bits,
                std::optional<int> frac_bits,
                std::optional<int> bits,
-               const nb::object& spec) {
+               const nb::object& spec,
+               std::optional<OverflowMode> overflow_mode) {
                 apply_fixed_spec(spec, int_bits, frac_bits, bits);
                 return APyCFixedArray::from_numbers(
-                    complex_sequence, int_bits, frac_bits, bits
+                    complex_sequence,
+                    int_bits,
+                    frac_bits,
+                    bits,
+                    overflow_mode.value_or(get_fixed_conversion_overflow_mode())
                 );
             },
             nb::arg("complex_sequence"),
@@ -1189,12 +1194,13 @@ void bind_cfixed_array(nb::module_& m)
             nb::arg("bits") = nb::none(),
             nb::kw_only(),
             nb::arg("spec") = nb::none(),
+            nb::arg("overflow_mode") = nb::none(),
             R"pbdoc(
             Create an :class:`APyCFixedArray` from iterable sequence of numbers.
 
-            The input is quantized using :class:`QuantizationMode.RND_INF` and overflow
-            is handled using the :class:`OverflowMode.WRAP` mode. Exactly two of the
-            three bit-specifiers (`bits`, `int_bits`, `frac_bits`) must be set.
+            The input is rounded to nearest, ties away from zero
+            (:class:`QuantizationMode.RND_INF`), before handling overflow.
+            Specify two of `bits`, `int_bits`, `frac_bits`, or supply `spec`.
 
             Using NumPy arrays as input is in general faster than using e.g. lists.
 
@@ -1209,6 +1215,12 @@ void bind_cfixed_array(nb::module_& m)
                 Number of fractional bits in the created fixed-point tensor.
             bits : :class:`int`, optional
                 Total number of bits in the created fixed-point tensor.
+            overflow_mode : :class:`OverflowMode`, optional
+                Override the current fixed-point conversion overflow mode
+                (initially :class:`OverflowMode.WRAP`). Use :class:`OverflowMode.SAT`
+                to saturate or :class:`OverflowMode.ERROR` to raise :exc:`OverflowError`.
+
+                .. versionadded:: 0.6
             spec : fixed-point scalar or array, optional
                 Use its bit-specifiers as the output format. Real and complex types are
                 both accepted; only bit-specifiers are used.
@@ -1251,10 +1263,15 @@ void bind_cfixed_array(nb::module_& m)
                std::optional<int> int_bits,
                std::optional<int> frac_bits,
                std::optional<int> bits,
-               const nb::object& spec) {
+               const nb::object& spec,
+               std::optional<OverflowMode> overflow_mode) {
                 apply_fixed_spec(spec, int_bits, frac_bits, bits);
                 return APyCFixedArray::from_numbers(
-                    number_seq, int_bits, frac_bits, bits
+                    number_seq,
+                    int_bits,
+                    frac_bits,
+                    bits,
+                    overflow_mode.value_or(get_fixed_conversion_overflow_mode())
                 );
             },
             nb::arg("number_seq"),
@@ -1263,6 +1280,7 @@ void bind_cfixed_array(nb::module_& m)
             nb::arg("bits") = nb::none(),
             nb::kw_only(),
             nb::arg("spec") = nb::none(),
+            nb::arg("overflow_mode") = nb::none(),
             R"pbdoc(
             Create an :class:`APyCFixedArray` from iterable sequence of numbers.
 
@@ -1280,6 +1298,12 @@ void bind_cfixed_array(nb::module_& m)
                 Number of fractional bits in the created fixed-point tensor.
             bits : :class:`int`, optional
                 Total number of bits in the created fixed-point tensor.
+            overflow_mode : :class:`OverflowMode`, optional
+                Override the current fixed-point conversion overflow mode
+                (initially :class:`OverflowMode.WRAP`). Use :class:`OverflowMode.SAT`
+                to saturate or :class:`OverflowMode.ERROR` to raise :exc:`OverflowError`.
+
+                .. versionadded:: 0.6
             spec : fixed-point scalar or array, optional
                 Use its bit-specifiers as the output format. Real and complex types are
                 both accepted; only bit-specifiers are used.
@@ -1298,13 +1322,20 @@ void bind_cfixed_array(nb::module_& m)
                std::optional<int> int_bits,
                std::optional<int> frac_bits,
                std::optional<int> bits,
-               const nb::object& spec) {
+               const nb::object& spec,
+               std::optional<OverflowMode> overflow_mode) {
                 apply_fixed_spec(spec, int_bits, frac_bits, bits);
                 nb::ndarray<nb::c_contig> ndarray;
                 if (!try_float_ndarray(input, ndarray)) {
                     throw nb::next_overload();
                 }
-                return APyCFixedArray::from_array(ndarray, int_bits, frac_bits, bits);
+                return APyCFixedArray::from_array(
+                    ndarray,
+                    int_bits,
+                    frac_bits,
+                    bits,
+                    overflow_mode.value_or(get_fixed_conversion_overflow_mode())
+                );
             },
             nb::arg("ndarray"),
             nb::arg("int_bits") = nb::none(),
@@ -1312,6 +1343,7 @@ void bind_cfixed_array(nb::module_& m)
             nb::arg("bits") = nb::none(),
             nb::kw_only(),
             nb::arg("spec") = nb::none(),
+            nb::arg("overflow_mode") = nb::none(),
             R"pbdoc(
             Create an :class:`APyCFixedArray` object from an ndarray.
 
@@ -1336,6 +1368,12 @@ void bind_cfixed_array(nb::module_& m)
                 Number of fractional bits in the created fixed-point tensor.
             bits : :class:`int`, optional
                 Total number of bits in the created fixed-point tensor.
+            overflow_mode : :class:`OverflowMode`, optional
+                Override the current fixed-point conversion overflow mode
+                (initially :class:`OverflowMode.WRAP`). Use :class:`OverflowMode.SAT`
+                to saturate or :class:`OverflowMode.ERROR` to raise :exc:`OverflowError`.
+
+                .. versionadded:: 0.6
             spec : fixed-point scalar or array, optional
                 Use its bit-specifiers as the output format. Real and complex types are
                 both accepted; only bit-specifiers are used.

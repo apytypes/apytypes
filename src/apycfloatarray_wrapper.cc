@@ -16,7 +16,7 @@ namespace nb = nanobind;
 
 /*
  * Binding function of a custom R-operator (e.g., `__rmul__`) with non APyCFloatArray
- * type by first promotong the left-hand side.
+ * type by first promoting the left-hand side.
  */
 template <auto FUNC, typename L_TYPE>
 static auto R_OP(const APyCFloatArray& rhs, const L_TYPE& lhs) -> APyCFloatArray
@@ -68,7 +68,7 @@ static auto R_OP(const APyCFloatArray& rhs, const L_TYPE& lhs) -> APyCFloatArray
 
 /*
  * Binding function of a custom L-operator (e.g., `__sub__`) with non APyCFloatArray
- * type by first promotong the left-hand side.
+ * type, promoting the right-hand side only when needed.
  */
 template <typename L_FUNC, typename R_TYPE>
 static auto L_OP(const APyCFloatArray& lhs, const R_TYPE& rhs)
@@ -80,7 +80,14 @@ static auto L_OP(const APyCFloatArray& lhs, const R_TYPE& rhs)
     [[maybe_unused]] exp_t bias = lhs.get_bias();
     [[maybe_unused]] const bool subnormals = lhs.get_subnormals();
     constexpr bool compare = is_same_v<L_FUNC, STD_EQ<>> || is_same_v<L_FUNC, STD_NE<>>;
-    if constexpr (compare && is_same_v<R_TYPE, nb::int_>) {
+    constexpr bool multiply = is_same_v<L_FUNC, STD_MUL<>>;
+    if constexpr (multiply && is_same_v<R_TYPE, APyFloat>) {
+        return lhs * rhs;
+    } else if constexpr (multiply && is_same_v<R_TYPE, double>) {
+        return lhs * APyFloat::from_double(rhs, exp_bits, man_bits, bias, subnormals);
+    } else if constexpr (multiply && is_same_v<R_TYPE, nb::int_>) {
+        return lhs * APyFloat::from_integer(rhs, exp_bits, man_bits, bias, subnormals);
+    } else if constexpr (compare && is_same_v<R_TYPE, nb::int_>) {
         return L_OP<L_FUNC>(lhs, APyFloat::comparison_integer(rhs));
     } else if constexpr (
         compare

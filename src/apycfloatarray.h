@@ -153,6 +153,7 @@ public:
     APyCFloatArray operator-() const;
     APyCFloatArray operator*(const APyCFloatArray& rhs) const;
     APyCFloatArray operator*(const APyCFloat& rhs) const;
+    APyCFloatArray operator*(const APyFloat& rhs) const;
     APyCFloatArray operator/(const APyCFloatArray& rhs) const;
     APyCFloatArray operator/(const APyCFloat& rhs) const;
     APyCFloatArray operator<<(const int shift_val) const;

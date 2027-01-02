@@ -1,3 +1,5 @@
+import operator
+
 import pytest
 
 from apytypes import (
@@ -9,6 +11,42 @@ from apytypes import (
     APyFloatQuantizationContext,
     QuantizationMode,
 )
+
+
+@pytest.mark.parametrize("op", [operator.add, operator.sub])
+@pytest.mark.parametrize("mode", list(QuantizationMode))
+@pytest.mark.parametrize("m", [7, 29, 30, 52, 61])
+def test_complex_add_sub_repeated_pair(op, mode, m):
+    # Distinct signs, exponents and mantissas in the two broadcast lanes.
+    # Include a special-value block and an odd final element for scalar cleanup.
+    half = 2.0 ** (-m - 1)
+    z = complex(half, -3 * half)
+    values = [1 + 1j, -1.5 + 2j, z, -z, complex(-0.0, 0.0)] * 7
+    values[16] = complex(float("inf"), -1.25)
+    row = APyCFloatArray.from_complex(values, 8, m)
+    column = APyCFloatArray.from_complex([[z], [-2.5 + 1.75j]], 8, m)
+    scalar = column[0, 0]
+    for reverse in (False, True):
+
+        def apply(a, b):
+            return op(b, a) if reverse else op(a, b)
+
+        with APyFloatQuantizationContext(mode, seed=42):
+            actual = apply(row, scalar)
+        # Scalar operations draw for all real parts, then all imaginary parts.
+        with APyFloatQuantizationContext(mode, seed=42):
+            real = [apply(x.real, scalar.real).to_bits() for x in row]
+            imag = [apply(x.imag, scalar.imag).to_bits() for x in row]
+        assert actual.to_bits() == list(zip(real, imag, strict=True))
+
+        with APyFloatQuantizationContext(mode, seed=42):
+            actual = apply(row, column)
+        # Array broadcasting instead draws in interleaved order.
+        with APyFloatQuantizationContext(mode, seed=42):
+            expected = [
+                [apply(x, column[i, 0]).to_bits() for x in row] for i in range(2)
+            ]
+        assert actual.to_bits() == expected
 
 
 @pytest.mark.parametrize("mode", list(QuantizationMode))
@@ -28,6 +66,63 @@ def test_short_complex_products(mode, scalar_rhs):
             bc, bd = x.imag * y.real, x.imag * y.imag
             expected.append(((ac - bd).to_bits(), (ad + bc).to_bits()))
     assert actual.to_bits() == expected
+
+
+@pytest.mark.parametrize("mode", list(QuantizationMode))
+@pytest.mark.parametrize("m", [0, 7, 15, 16, 31, 32, 52, 61])
+def test_complex_product_interleaved(mode, m):
+    # Distinct lanes, cancellation, subnormals, exceptional blocks and a short tail.
+    values = [
+        1.3 - 0.9j,
+        -1.7 + 2.1j,
+        1 + 1j,
+        complex(-0.0, 0.0),
+        complex(2.0**-130, -(2.0**-129)),
+    ] * 7
+    values[16] = complex(float("inf"), -1.25)
+    values[25] = complex(2.0**127, 2.0**127)
+    row = APyCFloatArray.from_complex(values, 8, m)
+    other = APyCFloatArray.from_complex(values[::-1], 8, m)
+    column = APyCFloatArray.from_complex([[1.1 + 1.1j], [-2.7 + 1.9j]], 8, m)
+    factor = column[0, 0]
+    with APyFloatQuantizationContext(mode, seed=42):
+        pairwise = row * other
+        scaled = row * factor
+        reflected = factor * row
+        right = row * column
+        left = column * row
+    with APyFloatQuantizationContext(mode, seed=42):
+        assert pairwise.to_bits() == [
+            (x * y).to_bits() for x, y in zip(row, other, strict=True)
+        ]
+        assert scaled.to_bits() == [(x * factor).to_bits() for x in row]
+        assert reflected.to_bits() == [(x * factor).to_bits() for x in row]
+        assert right.to_bits() == [
+            [(x * column[i, 0]).to_bits() for x in row] for i in range(2)
+        ]
+        assert left.to_bits() == [
+            [(column[i, 0] * x).to_bits() for x in row] for i in range(2)
+        ]
+
+
+@pytest.mark.parametrize("mode", list(QuantizationMode))
+@pytest.mark.parametrize(
+    "factor",
+    [-3, -1.3, APyFloat.from_float(-1.3, 8, 23), APyFloat.from_float(-1.3, 6, 25)],
+)
+def test_complex_array_real_multiplier(mode, factor):
+    values = [1.3 - 0.9j, -1.7 + 2.1j, complex(-0.0, 0.0), 2**-130, -2j] * 7
+    values[16] = complex(float("inf"), 1.25)
+    values[17] = complex(-1.5, float("nan"))
+    row = APyCFloatArray.from_complex(values, 8, 23)
+    for reverse in (False, True):
+        with APyFloatQuantizationContext(mode, seed=42):
+            actual = factor * row if reverse else row * factor
+        with APyFloatQuantizationContext(mode, seed=42):
+            expected = [
+                ((x.real * factor).to_bits(), (x.imag * factor).to_bits()) for x in row
+            ]
+        assert actual.to_bits() == expected
 
 
 @pytest.mark.parametrize("acc_man_bits", [6, 12])

@@ -78,6 +78,20 @@ private:
  * *                            Fixed-point cast context                            * *
  * ********************************************************************************** */
 
+class APyFixedConversionContext : public ContextManager {
+public:
+    explicit APyFixedConversionContext(OverflowMode mode)
+        : mode(mode)
+    {
+    }
+
+    void enter_context() override;
+    void exit_context() override;
+
+private:
+    OverflowMode mode;
+};
+
 class APyFixedCastContext : public ContextManager {
 public:
     APyFixedCastContext(

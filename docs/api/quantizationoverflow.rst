@@ -476,6 +476,8 @@ Overflow modes
       For arrays and complex values, any element or component can trigger
       the exception.
 
+      Use ``overflow_mode=OverflowMode.ERROR`` in a numeric constructor or
+      :class:`~apytypes.APyFixedConversionContext` to check conversions.
       Use ``overflow=OverflowMode.ERROR`` in a cast or in
       :class:`~apytypes.APyFixedCastContext` to check casts. In
       :class:`~apytypes.APyFixedAccumulatorContext`, the check applies to

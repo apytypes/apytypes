@@ -26,6 +26,42 @@ mode uses the floating-point quantization mode active on entry.
 
    .. automethod:: __init__
 
+Fixed-point conversion overflow
+-------------------------------
+
+.. versionadded:: 0.6
+
+Numeric constructors such as :meth:`~apytypes.APyFixed.from_float`,
+:meth:`~apytypes.APyCFixedArray.from_complex` and :func:`~apytypes.fx` round
+to nearest with ties away from zero, then apply the overflow mode to each
+component. The default is :attr:`~apytypes.OverflowMode.WRAP`. Use
+:attr:`~apytypes.OverflowMode.SAT` to clamp out-of-range values, or
+:attr:`~apytypes.OverflowMode.ERROR` to raise :exc:`OverflowError`.
+
+>>> import apytypes as ap
+>>> with ap.APyFixedConversionContext(ap.OverflowMode.ERROR):
+...     x = ap.fx([1.5, 1.875, -3], 2, 2, overflow_mode=ap.OverflowMode.SAT)
+...     print(x.to_numpy().tolist())
+[1.5, 1.75, -2.0]
+>>> with ap.APyFixedConversionContext(ap.OverflowMode.ERROR):
+...     ap.fx(1.875, 2, 2)  # Rounds to 2, outside [-2, 1.75].
+Traceback (most recent call last):
+    ...
+OverflowError: ...
+
+An explicit ``overflow_mode`` overrides the current thread's setting for
+one call. Omitting it or passing ``None`` uses the active setting. This
+setting is independent of :class:`~apytypes.APyFixedCastContext` and
+does not apply to raw bit patterns.
+
+.. autofunction:: apytypes.get_fixed_conversion_overflow_mode
+
+.. autofunction:: apytypes.set_fixed_conversion_overflow_mode
+
+.. autoclass:: apytypes.APyFixedConversionContext
+
+   .. automethod:: __init__
+
 Complex floating-point division
 -------------------------------
 

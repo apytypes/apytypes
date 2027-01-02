@@ -5,7 +5,10 @@ Rounding fixed-point results after binary64 arithmetic
 Can we multiply or divide in double precision, then round back to fixed-point?
 The following pairs of operations have exactly representable inputs, but the
 two results become *the same double*. PyChop quantizes that double correctly;
-the information loss happens before it sees the value.
+the information loss happens before it sees the value. Rounding first to
+binary64 and then to fixed-point is called **double rounding**. Even when
+both steps round to nearest, ties to even, the result can differ from
+rounding the exact value just once.
 
 We compare APyTypes fixed-point arithmetic with the NumPy backend of
 `PyChop <https://pychop.readthedocs.io/en/stable/fix_point.html>`_. All inputs
@@ -85,9 +88,30 @@ compare(x * y, products, exact_lsbs, frac_bits)
 #
 # Division: a false tie versus an ambiguous tie
 # ---------------------------------------------
-# Even :math:`1/3` is inexact in binary64. What matters for nearest rounding
-# is whether two quotients can reach the same midpoint from *opposite* sides.
-# With 29-bit operands and output, they can.
+# Even :math:`1/3` is inexact in binary64, but a small error only changes
+# the nearest result if it reaches a rounding boundary. One **false tie**
+# is enough. Take 28-bit words with :math:`S=2^{27}` and divide
+# :math:`1/2` by :math:`1-1/S`. In output LSBs the exact quotient is
+#
+# .. math::
+#
+#    \frac{S^2}{2(S-1)} = \frac{S}{2} + \frac{1}{2} + \frac{1}{2(S-1)}.
+#
+# The last term puts the quotient just above the midpoint. Binary64 loses
+# that term, so ties-to-even chooses the lower neighbor instead of the upper.
+scale = 1 << 27
+exact = Fraction(scale * scale, 2 * (scale - 1))
+binary64 = (0.5 / (1 - 1 / scale)) * scale
+assert binary64 == scale // 2 + 0.5
+assert round(binary64) == scale // 2
+assert round(exact) == scale // 2 + 1
+print(f"28-bit division (output LSBs): {binary64} rounds to {round(binary64)}")
+print(f"Rounding once gives {round(exact)}")
+
+# %%
+# Could a different tie rule fix this? With 29-bit operands and output,
+# two quotients can reach the *same* midpoint from *opposite* sides.
+# No rule that sees only the double can then get both right.
 frac_bits = 28
 scale = 1 << frac_bits
 a = [178956969, 178956970, 223696208, 178956967]
@@ -128,3 +152,27 @@ compare(wide_x / y, quotients, exact_lsbs, frac_bits)
 # Weighted stochastic rounding need not wait for a midpoint collision:
 # already at 28 bits, the distinct quotients 134217726/134217727 and
 # 134217725/134217726 give the same double but need different probabilities.
+#
+# How much intermediate precision is enough?
+# ------------------------------------------
+# For :math:`f` fractional bits, set :math:`S=2^f` and consider integer
+# magnitudes :math:`0 \le a < b \le S`. The numerator :math:`2Sa-hb` of
+# the difference between :math:`a/b` and a midpoint :math:`h/(2S)` cannot
+# vanish: :math:`h` is odd and :math:`b<2S`. So the distance is at least
+# :math:`1/(2Sb) \ge 1/(2S^2)` away. For magnitudes below one, rounding
+# to :math:`P` significant bits introduces at most :math:`2^{-P-1}` error.
+# Thus :math:`P \ge 2f` suffices: for :math:`b<S` the distance is strictly
+# larger than the error bound, and for :math:`b=S` the quotient is exact.
+# Binary64 (:math:`P=53`) therefore guarantees correct nearest rounding
+# through 26 fractional bits (27-bit signed words), not 27.
+#
+# The same argument applies to division of two normal floating-point
+# numbers with :math:`p` significant bits each and a normal result of the
+# same precision. Divide the integer significands, doubling the numerator
+# if needed to normalize the quotient to :math:`[1,2)`. Now midpoints are
+# :math:`h/2^p` for odd :math:`h`, and the divisor :math:`b<2^p` again
+# rules out an exact tie. The distance is at least :math:`1/(2^p b)>2^{-2p}`,
+# while the intermediate error is at most :math:`2^{-P}`. Thus
+# :math:`P \ge 2p` suffices.
+# Since :math:`p` includes the implicit one, this covers 11 stored fraction
+# bits with a binary32 intermediate and 25 with binary64.

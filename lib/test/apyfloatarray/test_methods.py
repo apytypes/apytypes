@@ -453,6 +453,107 @@ def test_to_numpy(float_array: type[APyCFloatArray]):
     assert np.array_equal(fp_arr.to_numpy(), np.array(float_seq))
 
 
+@pytest.mark.float_array
+@pytest.mark.parametrize("cls", [APyFloatArray, APyCFloatArray])
+@pytest.mark.parametrize(
+    ("e", "m", "bias"),
+    [
+        (4, 3, 7),
+        (6, 13, 28),
+        (8, 0, 0),
+        (10, 33, 990),  # Smallest subnormal maps to the smallest normal double.
+        (10, 33, 991),
+        (11, 52, 1023),
+        (11, 52, 1024),
+        (13, 61, 4095),
+        (30, 53, 1 << 29),
+    ],
+)
+@pytest.mark.parametrize("subnormals", [False, True])
+def test_to_numpy_component_bits(cls, e, m, bias, subnormals):
+    np = pytest.importorskip("numpy")
+    max_exp, max_man = (1 << e) - 1, (1 << m) - 1
+    fields = [(0, 0), (0, int(m > 0)), (0, max_man), (max_exp, 0), (max_exp, max_man)]
+    fields += [(1, 0), (1, max_man), (max_exp - 1, max_man)]
+    if m > 52:
+        # Halfway with even/odd retained bits, carry, and both exponent limits.
+        half = 1 << (m - 53)
+        fields += [(bias, man) for man in (half - 1, half, half + 1, 3 * half, max_man)]
+        fields += [(bias + k, max_man) for k in (-1076, -1075, -1023, 1023, 1024)]
+        fields += [(bias - 1075, 0), (bias - 1075, 1), (max_exp, 7)]
+
+    # Mix exceptional lanes with ordinary ones and leave a short final block.
+    values = [(s, exp, man) for exp, man in fields for s in (0, 1)] * 2
+    values.append((1, 1, max_man))
+    expected = [float(APyFloat(*x, e, m, bias, subnormals=subnormals)) for x in values]
+    signs, exps, mans = zip(*values, strict=True)
+    if cls is APyCFloatArray:
+        signs = list(zip(signs, reversed(signs), strict=True))
+        exps = list(zip(exps, reversed(exps), strict=True))
+        mans = list(zip(mans, reversed(mans), strict=True))
+        expected = np.column_stack((expected, expected[::-1])).ravel()
+    a = cls(signs, exps, mans, e, m, bias, subnormals=subnormals)
+    with APyFloatQuantizationContext(QuantizationMode.TRN_ZERO):
+        actual = a.to_numpy()
+    assert actual.dtype == (np.complex128 if cls is APyCFloatArray else np.float64)
+    np.testing.assert_array_equal(
+        actual.view(np.uint64), np.asarray(expected).view(np.uint64)
+    )
+
+
+@pytest.mark.float_array
+@pytest.mark.parametrize("cls", [APyFloatArray, APyCFloatArray])
+@pytest.mark.parametrize("subnormals", [False, True])
+@pytest.mark.parametrize("man_bits", [0, 3, 10, 61])
+def test_cast_component_bits(cls, subnormals, man_bits):
+    # Source subnormals, signed zeros, and the midpoint below the first normal
+    # of the destination. Keep the low bits of the NaN payload as well.
+    bits = [0, 1, 0x8001, 0x7C00, 0xFE21, 0x7C01, 0x7BFF, 0x3C40, 0x3CC0]
+    bits += [0x800, 0x7FF, 0x87FF, 0x7C0, 0x600, 0x8600]
+    bits = bits * 3
+    if cls is APyCFloatArray:
+        bits = list(zip(bits, reversed(bits), strict=True))
+    a = cls.from_bits(bits, 5, 10)
+    for mode in QuantizationMode:
+        if mode in (QuantizationMode.STOCH_EQUAL, QuantizationMode.STOCH_WEIGHTED):
+            continue
+        kwargs = {
+            "exp_bits": 5,
+            "man_bits": man_bits,
+            "bias": 14,
+            "subnormals": subnormals,
+            "quantization": mode,
+        }
+        actual = a.cast(**kwargs)
+        for x, y in zip(a, actual, strict=True):
+            assert y.is_identical(x.cast(**kwargs))
+
+
+@pytest.mark.float_array
+@pytest.mark.parametrize("mode", [QuantizationMode.TRN_MAG, QuantizationMode.JAM])
+def test_cast_exact_subnormal_realignment(mode):
+    # Widening by one exponent step and nine fraction bits is exact. The
+    # least subnormal stays subnormal and no quantization mode should change it.
+    a = APyFloatArray([1] * 33, [0] * 33, [1] * 33, 11, 52)
+    expected = APyFloatArray([1] * 33, [0] * 33, [1024] * 33, 12, 61, 1024)
+    assert a.cast(12, 61, 1024, quantization=mode).is_identical(expected)
+
+
+@pytest.mark.float_array
+@pytest.mark.parametrize("cls", [APyFloatArray, APyCFloatArray])
+@pytest.mark.parametrize("dtype", ["int64", "uint64"])
+def test_from_numpy_integer_midpoints(cls, dtype):
+    np = pytest.importorskip("numpy")
+    # Double rounding through binary64 would lose the +/-1 at the midpoint.
+    midpoint = (1 << 62) + (1 << 48)
+    values = [midpoint - 1, midpoint, midpoint + 1, 0, 1, np.iinfo(dtype).max]
+    if dtype == "int64":
+        values += [-midpoint - 1, -(1 << 63)]
+    values = values * 5 + [midpoint + 1]
+    a = cls.from_float(np.array(values, dtype=dtype), 8, 13, 114)
+    assert a.is_identical(cls.from_float(values, 8, 13, 114))
+
+
 @pytest.mark.parametrize(
     "dt",
     [

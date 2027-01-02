@@ -19,6 +19,98 @@ namespace simd {
 //! "4 x 64-bit' }"
 std::string get_simd_version_str();
 
+// Count real components, including both halves of a complex array.
+using FloatToDouble = double (*)(const APyFloatData&, const APyFloatSpec&);
+void vector_float_to_double(
+    const APyFloatData* src,
+    double* dst,
+    std::size_t size,
+    const APyFloatSpec& spec,
+    FloatToDouble scalar
+);
+
+// Both fixed and floating-point imports accept IEEE and integer words.
+// Floating-point arrays also support raw bits and field-to-field casts.
+struct FloatInput {
+    enum Kind { FIELDS, BITS, IEEE, INTEGER } kind;
+    APyFloatSpec spec;
+    std::size_t bytes;
+    bool is_signed = false;
+};
+
+// Return the number of input components consumed. The caller handles the tail.
+std::size_t vector_fixed_convert(
+    const void* src,
+    apy_limb_t* dst,
+    std::size_t size,
+    FloatInput input,
+    APyFixedSpec output,
+    std::size_t stride,
+    OverflowMode mode
+);
+
+std::size_t vector_float_convert(
+    const void* src,
+    APyFloatData* dst,
+    std::size_t size,
+    FloatInput input,
+    APyFloatSpec output,
+    std::size_t stride,
+    QuantizationMode mode = QuantizationMode::RND_CONV
+);
+
+// The original array loop handles short tails and blocks containing specials.
+struct FloatAddSub {
+    APyFloatSpec spec;
+    QuantizationMode mode;
+    bool subtract;
+    bool repeat_pair; // A zero stride repeats [real, imaginary] instead of one value.
+    std::size_t lhs_inc, rhs_inc;
+    const void* context;
+    void (*scalar)(
+        const void*,
+        const APyFloatData*,
+        const APyFloatData*,
+        APyFloatData*,
+        std::size_t
+    );
+};
+
+void vector_float_add_sub(
+    const FloatAddSub& op,
+    const APyFloatData* lhs,
+    const APyFloatData* rhs,
+    APyFloatData* dst,
+    std::size_t size
+);
+
+struct FloatMultiply {
+    APyFloatSpec spec;
+    QuantizationMode mode;
+    std::size_t lhs_inc, rhs_inc;
+    const void* context;
+    decltype(FloatAddSub::scalar) scalar;
+};
+
+void vector_float_multiply(
+    const FloatMultiply& op,
+    const APyFloatData* lhs,
+    const APyFloatData* rhs,
+    APyFloatData* dst,
+    std::size_t size
+);
+
+// Each adjacent pair of components is a complex number, including broadcasts.
+struct ComplexFloatMultiply : FloatMultiply { };
+
+void vector_complex_float_multiply(
+    const ComplexFloatMultiply& op,
+    const APyFloatData* lhs,
+    const APyFloatData* rhs,
+    APyFloatData* dst,
+    std::size_t size
+);
+
 /*!
  * For each element in the iterator regions [ `*_begin`, `*_begin + size` ):
  * * Shift element in `src1_begin` left by `src1_shift_amount`

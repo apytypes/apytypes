@@ -9,11 +9,12 @@
 #include <nanobind/ndarray.h>
 #include <nanobind/stl/function.h>
 
-#include <cstddef>  // std::size_t
-#include <cstdint>  // std::uint32_t, uint64_t
-#include <optional> // std::optional
-#include <random>   // std::mt19937_64, std::random_device
-#include <utility>  // std::in_place_t
+#include <cstddef>     // std::size_t
+#include <cstdint>     // std::uint32_t, uint64_t
+#include <optional>    // std::optional
+#include <random>      // std::mt19937_64, std::random_device
+#include <type_traits> // std::integral_constant
+#include <utility>     // std::in_place_t
 #include <variant>
 
 /* ********************************************************************************** *
@@ -38,6 +39,56 @@ enum class QuantizationMode {
     STOCH_EQUAL     // !< Stochastic quantization with equal probability
 };
 
+//! Test if a quantization `mode` shall saturate to infinity or greatest normal number
+[[maybe_unused]] static constexpr bool do_infinity(QuantizationMode mode, bool sign)
+{
+    switch (mode) {
+    case QuantizationMode::TRN_ZERO:     // TO_ZERO
+    case QuantizationMode::JAM:          // JAM
+    case QuantizationMode::JAM_UNBIASED: // JAM_UNBIASED
+        return false;
+    case QuantizationMode::TRN: // TO_NEG
+        return sign;
+    case QuantizationMode::TRN_INF: // TO_POS
+        return !sign;
+    default:
+        return true;
+    }
+}
+
+//! Dispatch a runtime quantization mode to a compile-time mode tag.
+template <typename Func>
+static APY_INLINE auto dispatch_quantization_mode(QuantizationMode qntz, Func func)
+{
+#define DISPATCH_MODE(Q)                                                               \
+    case QuantizationMode::Q:                                                          \
+        return func(std::integral_constant<QuantizationMode, QuantizationMode::Q> {})
+
+    switch (qntz) {
+        DISPATCH_MODE(RND_CONV);
+        DISPATCH_MODE(RND_CONV_ODD);
+        DISPATCH_MODE(TRN_INF);
+        DISPATCH_MODE(TRN);
+        DISPATCH_MODE(TRN_AWAY);
+        DISPATCH_MODE(TRN_ZERO);
+        DISPATCH_MODE(TRN_MAG);
+        DISPATCH_MODE(RND_INF);
+        DISPATCH_MODE(RND_ZERO);
+        DISPATCH_MODE(RND);
+        DISPATCH_MODE(RND_MIN_INF);
+        DISPATCH_MODE(JAM);
+        DISPATCH_MODE(JAM_UNBIASED);
+        DISPATCH_MODE(STOCH_WEIGHTED);
+        DISPATCH_MODE(STOCH_EQUAL);
+    }
+#undef DISPATCH_MODE
+
+    throw NotImplementedException(
+        "get_qntz_func(): unknown quantization, did you pass `int` as "
+        "`QuantizationMode`?"
+    );
+}
+
 enum class OverflowMode {
     WRAP,        // !< Drop bits left of the MSB (two's complement overflowing)
     SAT,         // !< Saturate on overflow
@@ -46,6 +97,9 @@ enum class OverflowMode {
 };
 
 enum class ConvolutionMode { FULL, SAME, VALID };
+
+OverflowMode get_fixed_conversion_overflow_mode();
+void set_fixed_conversion_overflow_mode(OverflowMode mode);
 
 enum class ComplexDivisionMode { SMITH, MSVC, GCC, LLVM, DIRECT, EXACT };
 

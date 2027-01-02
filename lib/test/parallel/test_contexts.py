@@ -13,6 +13,7 @@ from apytypes import (
     APyFixedAccumulatorContext,
     APyFixedArray,
     APyFixedCastContext,
+    APyFixedConversionContext,
     APyFloat,
     APyFloatAccumulatorContext,
     APyFloatArray,
@@ -21,6 +22,7 @@ from apytypes import (
     OverflowMode,
     QuantizationMode,
     get_complex_division_mode,
+    get_fixed_conversion_overflow_mode,
     get_fixed_overflow_mode,
     get_fixed_quantization_mode,
     set_complex_division_mode,
@@ -43,6 +45,16 @@ def test_division_mode_is_thread_local():
             )
     finally:
         set_complex_division_mode(previous)
+
+
+def test_fixed_conversion_overflow_mode_is_thread_local():
+    with APyFixedConversionContext(OverflowMode.SAT):
+        assert get_fixed_conversion_overflow_mode() == OverflowMode.SAT
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            assert (
+                pool.submit(get_fixed_conversion_overflow_mode).result()
+                == OverflowMode.WRAP
+            )
 
 
 # #################################################################################### #

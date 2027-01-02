@@ -322,7 +322,8 @@ public:
         const nb::object& py_obj,
         std::optional<int> int_bits = std::nullopt,
         std::optional<int> frac_bits = std::nullopt,
-        std::optional<int> bits = std::nullopt
+        std::optional<int> bits = std::nullopt,
+        OverflowMode overflow_mode = OverflowMode::WRAP
     );
 
     //! Create APyCFixed from complex double.
@@ -330,7 +331,8 @@ public:
         std::complex<double> value,
         std::optional<int> int_bits = std::nullopt,
         std::optional<int> frac_bits = std::nullopt,
-        std::optional<int> bits = std::nullopt
+        std::optional<int> bits = std::nullopt,
+        OverflowMode overflow_mode = OverflowMode::WRAP
     );
 
     //! Create APyCFixed from double.
@@ -338,7 +340,8 @@ public:
         double value,
         std::optional<int> int_bits = std::nullopt,
         std::optional<int> frac_bits = std::nullopt,
-        std::optional<int> bits = std::nullopt
+        std::optional<int> bits = std::nullopt,
+        OverflowMode overflow_mode = OverflowMode::WRAP
     );
 
     //! Create APyCFixed from Python integer.
@@ -346,7 +349,8 @@ public:
         const nb::int_& value,
         std::optional<int> int_bits = std::nullopt,
         std::optional<int> frac_bits = std::nullopt,
-        std::optional<int> bits = std::nullopt
+        std::optional<int> bits = std::nullopt,
+        OverflowMode overflow_mode = OverflowMode::WRAP
     );
 
     //! Create APyCFixed from an APyFixed

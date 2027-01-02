@@ -73,9 +73,9 @@ Fixed-point
       - None
       - None
       - 64 [#numfifootnote]_
-      - 53 [#pychopfootnote]_
-      - 53 [#pyfixpfootnote]_
-      - 53 [#pyfxpfootnote]_ (64 claimed)
+      - Depends on array dtype [#pychopfootnote]_
+      - 54 signed (binary64 storage) [#pyfixpfootnote]_
+      - 64 [#pyfxpfootnote]_
       - None
       - None
     * - Resizing of fixed-point results
@@ -133,29 +133,41 @@ Fixed-point
 .. [#numfifootnote] ``numfi`` is limited to 64 total bits (including results of e.g. multiplication).
 .. [#pychopfootnote] ``pychop`` is essentially a package to simply quantize floating-point NumPy, PyTorch, and JAX-arrays to a corresponding fixed-point or floating-point representation. Computation still happens at the precision of the underlying array.
 .. [#pyfixpfootnote] ``pyfixp`` is essentially a package to simply quantize floating-point NumPy-arrays with doubles to a corresponding fixed-point representation. Computation still happens at the precision of the underlying array.
-.. [#pyfxpfootnote] ``pyfxp`` is essentially a package to simply quantize floating-point NumPy-arrays with doubles to a corresponding fixed-point representation. Computation still happens at the precision of the underlying array.
+.. [#pyfxpfootnote] ``pyfxp`` supports formats up to 64 bits. Its binary64 results have 53 significant bits. For wider stored integers, use ``to_int`` or ``to_hex`` rather than a floating-point result.
 .. [#fpbinaryfootnote] ``fpbinary`` provides a helper function to convert an array to a list with fixed-point numbers.
 .. [#wlfootnote] Word length counts all integer bits (including the sign bit) plus all fractional bits. The precision limit applies to intermediate results as well. A binary64 product is exact for two signed 27-bit operands, but can lose a bit for two signed 28-bit operands; see `The issue with using double for storing fixed-point numbers`_.
 
 The issue with using double for storing fixed-point numbers
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Binary64 has 53 bits of precision. Even when both operands are stored exactly,
-two different arithmetic results can round to the same double but need different
-fixed-point answers. Fixed-point **word length** is the number of integer bits
-(including the sign bit) plus the number of fractional bits. Assuming no floating-point overflow or underflow:
+Binary64 has **53 significant bits**, but it can store every value of a
+**54-bit signed** fixed-point format. The sign is separate, and the largest
+possible magnitude in units of the fixed-point LSB is :math:`2^{53}`, which
+is exactly representable. This assumes no floating-point overflow or underflow.
 
-* **Multiplication:** Up to **55 combined signed operand bits** is safe;
-  **56 bits** (**28 bits each** for equal widths) is the first possible failure.
-  Count both operand widths, not the result word: a single **55-bit signed
-  word** can already hold integers that binary64 cannot represent.
-* **Division:** Even small fixed-point operands can have an inexact quotient.
-  For in-range division with one integer bit (the sign bit) and the same fractional
-  width for both operands and the output, **28 bits each** can produce a false tie or
-  lose the probability needed for weighted stochastic rounding. **29 bits
-  each** is the first width where quotients on *opposite* sides of an output
-  midpoint can become the same double, making correct round-to-nearest
-  impossible from that double alone.
+Exact inputs do not guarantee a correctly rounded result. Rounding first to
+binary64 and then to fixed-point (**double rounding**) can give a different
+answer from rounding the exact result once, even if both steps use
+round-to-nearest, ties-to-even.
+
+* **Multiplication:** The product is exact through **55 combined signed
+  operand bits**. For widths :math:`m` and :math:`n`, its magnitude in product
+  LSBs is at most :math:`2^{m+n-2}`. At **28 bits each**, two products on
+  opposite sides of a fixed-point midpoint can round to that same double.
+* **Division:** Assume an in-range quotient and the same signed format for
+  both inputs and the output, with one integer bit (the sign bit). Through
+  **27 bits each**, nearest rounding is correct even if the quotient is
+  inexact. At **28 bits**, binary64 can turn a non-tie into a **false tie**:
+  the exact quotient lies just above or below a midpoint, but the double
+  lands on it. Ties-to-even can then choose the wrong neighbor. At **29 bits**,
+  quotients on *opposite* sides can reach the *same* midpoint. This
+  **ambiguous tie** defeats every rule that sees only the double.
+
+The nearest-rounding guarantee does not apply to weighted stochastic rounding.
+Even :math:`1/3` is inexact in binary64, and the rounding probabilities depend
+on the exact distance to the neighboring fixed-point values. At 28 bits,
+distinct quotients can already give the same double but require different
+probabilities.
 
 .. list-table:: Signed fixed-point limits (bits) by floating-point format
     :header-rows: 1
@@ -191,12 +203,12 @@ fixed-point answers. Fixed-point **word length** is the number of integer bits
       - 5
       - 6 / 6
 
-The storage and product columns give the **largest guaranteed exact widths**: for products,
-"combined" counts both operands' bits and "each" assumes equal widths.
-The division column gives the **first widths where each tie can occur** in the
-signed fractional format described above. Division rounds to nearest, ties to
-even, in the listed floating-point format. A false tie puts a non-tie on an
-output midpoint; an ambiguous tie puts quotients from *both* sides there.
+The storage and product columns give the **largest guaranteed exact widths**.
+For products, "combined" counts both operands' bits and "each" assumes equal
+widths. The division column gives the **first widths where each tie can occur**
+in the signed fractional format above. With :math:`f` fractional bits and
+:math:`P` significant bits in the intermediate format, :math:`P \ge 2f`
+suffices for correct nearest rounding. All word lengths include the sign bit.
 
 See :doc:`examples/binary64_fixed_point` for the worked examples, rounding
 modes, and a comparison of APyTypes with PyChop on NumPy binary64 results.

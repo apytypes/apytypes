@@ -13,6 +13,7 @@
 #include "apytypes_intrinsics.h"
 #include "apytypes_mp.h"
 #include "apytypes_scratch_vector.h"
+#include "apytypes_simd.h"
 #include "apytypes_util.h"
 #include "broadcast.h"
 #include "ieee754.h"
@@ -382,23 +383,6 @@ floating_point_logic_xor(APyFloatData lhs, APyFloatData rhs)
  * *                     Floating-point quantization functions                      * *
  * ********************************************************************************** */
 
-//! Test if a quantization `mode` shall saturate to infinity or greatest normal number
-[[maybe_unused]] static APY_INLINE bool do_infinity(QuantizationMode mode, bool sign)
-{
-    switch (mode) {
-    case QuantizationMode::TRN_ZERO:     // TO_ZERO
-    case QuantizationMode::JAM:          // JAM
-    case QuantizationMode::JAM_UNBIASED: // JAM_UNBIASED
-        return false;
-    case QuantizationMode::TRN: // TO_NEG
-        return sign;
-    case QuantizationMode::TRN_INF: // TO_POS
-        return !sign;
-    default:
-        return true;
-    }
-}
-
 static APY_INLINE APyFloatData
 float_overflow(bool sign, exp_t max_exp, man_t one, QuantizationMode mode)
 {
@@ -503,39 +487,6 @@ template <QuantizationMode QNTZ, bool SUPPORT_NEGATIVE_BITS_TO_QUANTIZE = false>
             man = man_msb_constant - 1;
         }
     }
-}
-
-//! Dispatch a runtime quantization mode to a compile-time mode tag.
-template <typename Func>
-static APY_INLINE auto dispatch_quantization_mode(QuantizationMode qntz, Func func)
-{
-#define DISPATCH_MODE(Q)                                                               \
-    case QuantizationMode::Q:                                                          \
-        return func(std::integral_constant<QuantizationMode, QuantizationMode::Q> {})
-
-    switch (qntz) {
-        DISPATCH_MODE(RND_CONV);
-        DISPATCH_MODE(RND_CONV_ODD);
-        DISPATCH_MODE(TRN_INF);
-        DISPATCH_MODE(TRN);
-        DISPATCH_MODE(TRN_AWAY);
-        DISPATCH_MODE(TRN_ZERO);
-        DISPATCH_MODE(TRN_MAG);
-        DISPATCH_MODE(RND_INF);
-        DISPATCH_MODE(RND_ZERO);
-        DISPATCH_MODE(RND);
-        DISPATCH_MODE(RND_MIN_INF);
-        DISPATCH_MODE(JAM);
-        DISPATCH_MODE(JAM_UNBIASED);
-        DISPATCH_MODE(STOCH_WEIGHTED);
-        DISPATCH_MODE(STOCH_EQUAL);
-    }
-#undef DISPATCH_MODE
-
-    throw NotImplementedException(
-        "get_qntz_func(): unknown quantization, did you pass `int` as "
-        "`QuantizationMode`?"
-    );
 }
 
 //! Return a specialized quantization function
@@ -1057,6 +1008,97 @@ leading_zeros_apyfixed(const APyFixed& fx)
     return std::max(0, zeros + 1);
 }
 
+// Real and interleaved complex arrays use the same component order. Keep
+// stochastic casts in that order, including draws for underflow and ties.
+static inline void cast_float_components(
+    const APyFloatData* src,
+    APyFloatData* dst,
+    std::size_t count,
+    APyFloatSpec input,
+    APyFloatSpec output,
+    QuantizationMode quantization
+)
+{
+    const auto [exp_bits, man_bits, bias, subnormals] = input;
+    const auto [new_exp_bits, new_man_bits, new_bias, new_subnormals] = output;
+    const exp_t SRC_MAX_EXP = (1ULL << exp_bits) - 1;
+    const exp_t DST_MAX_EXP = (1ULL << new_exp_bits) - 1;
+    const int SPEC_MAN_BITS_DELTA = new_man_bits - man_bits;
+    const std::int64_t BIAS_DELTA = std::int64_t(bias) - std::int64_t(new_bias);
+
+    // When the entire source range fits, even a subnormal that needs
+    // realignment is exact. Do not apply JAM or TRN_MAG to its zero tail.
+    const bool exact = (new_subnormals || !subnormals) && new_exp_bits >= exp_bits
+        && new_man_bits >= man_bits && new_bias >= bias
+        && new_bias - bias <= DST_MAX_EXP - SRC_MAX_EXP;
+    std::size_t start = 0;
+    if (exact
+        || (quantization != QuantizationMode::STOCH_EQUAL
+            && quantization != QuantizationMode::STOCH_WEIGHTED)) {
+        start = simd::vector_float_convert(
+            src,
+            dst,
+            count,
+            { simd::FloatInput::FIELDS, input, sizeof(APyFloatData) },
+            output,
+            1,
+            exact ? QuantizationMode::RND_CONV : quantization
+        );
+    }
+    if (start == count) {
+        return;
+    }
+    if (exact) {
+        for (std::size_t i = start; i < count; i++) {
+            dst[i] = array_floating_point_cast_no_quant(
+                src[i], input, SRC_MAX_EXP, DST_MAX_EXP, SPEC_MAN_BITS_DELTA, BIAS_DELTA
+            );
+        }
+        return;
+    }
+
+    const auto quantization_func = get_qntz_func(quantization);
+    const man_t DST_LEADING_ONE = (1ULL << new_man_bits);
+    const man_t SRC_HIDDEN_ONE = (1ULL << man_bits);
+
+    if (SPEC_MAN_BITS_DELTA >= 0) {
+        for (std::size_t i = start; i < count; i++) {
+            dst[i] = array_floating_point_cast_pos_man_delta(
+                src[i],
+                input,
+                output,
+                quantization,
+                quantization_func,
+                SRC_MAX_EXP,
+                DST_MAX_EXP,
+                DST_LEADING_ONE,
+                SPEC_MAN_BITS_DELTA,
+                SRC_HIDDEN_ONE,
+                BIAS_DELTA
+            );
+        }
+    } else {
+        const int SPEC_MAN_BITS_DELTA_REV = -SPEC_MAN_BITS_DELTA;
+        const man_t FINAL_STICKY = (1ULL << (SPEC_MAN_BITS_DELTA_REV - 1)) - 1;
+        for (std::size_t i = start; i < count; i++) {
+            dst[i] = array_floating_point_cast_neg_man_delta(
+                src[i],
+                input,
+                output,
+                quantization,
+                quantization_func,
+                SRC_MAX_EXP,
+                DST_MAX_EXP,
+                DST_LEADING_ONE,
+                SPEC_MAN_BITS_DELTA_REV,
+                SRC_HIDDEN_ONE,
+                FINAL_STICKY,
+                BIAS_DELTA
+            );
+        }
+    }
+}
+
 //! Translate the quantization mode for floating-point to the fixed-point equivalent.
 //! This is used for the mantissa so the sign must be taken into account.
 [[maybe_unused]] static APY_INLINE QuantizationMode
@@ -1229,18 +1271,6 @@ floating_point_to_double(const APyFloatData& data_in, const APyFloatSpec& spec)
     set_man_of_double(res, data_double.man);
     return res;
 }
-
-template <typename RANDOM_ACCESS_IT> struct FloatingPointToDouble {
-    FloatingPointToDouble(const APyFloatSpec& spec)
-        : spec { spec }
-    {
-    }
-    APyFloatSpec spec;
-    double operator()(RANDOM_ACCESS_IT begin, RANDOM_ACCESS_IT) const
-    {
-        return floating_point_to_double(*begin, spec);
-    }
-};
 
 /* ********************************************************************************** *
  * *              Floating-point iterator-based arithmetic functions                * *
@@ -4035,6 +4065,16 @@ public:
     )
     {
         using F = _FloatingPointAddSub<IS_SUBTRACT, SRC1_INC, SRC2_INC, DST_INC>;
+        if constexpr (DST_INC == 1 && SRC1_INC <= 1 && SRC2_INC <= 1) {
+            // Weighted rounding needs the full alignment remainder. The wide
+            // stochastic path also has its own random draw sequence.
+            if (src1_spec == dst_spec && src2_spec == dst_spec
+                && qntz != QuantizationMode::STOCH_WEIGHTED
+                && !(qntz == QuantizationMode::STOCH_EQUAL && dst_spec.man_bits > 59)) {
+                vector_spec = dst_spec;
+                vector_mode = qntz;
+            }
+        }
         if (qntz == QuantizationMode::STOCH_WEIGHTED) {
             _add_general = _FloatingPointAddSubGeneral<IS_SUBTRACT>(
                 src1_spec, src2_spec, dst_spec, qntz
@@ -4102,7 +4142,32 @@ public:
         std::size_t nitems = 1
     ) const
     {
-        std::invoke(f, this, src1, src2, dst, nitems);
+        if (nitems >= 8 && vector_spec.exp_bits) {
+            const auto scalar = [](const void* ctx,
+                                   const APyFloatData* a,
+                                   const APyFloatData* b,
+                                   APyFloatData* z,
+                                   std::size_t n) {
+                const auto* self = static_cast<const _FloatingPointAddSub*>(ctx);
+                std::invoke(self->f, self, a, b, z, n);
+            };
+            simd::vector_float_add_sub(
+                { vector_spec,
+                  vector_mode,
+                  IS_SUBTRACT,
+                  false,
+                  SRC1_INC,
+                  SRC2_INC,
+                  this,
+                  scalar },
+                src1,
+                src2,
+                dst,
+                nitems
+            );
+        } else {
+            std::invoke(f, this, src1, src2, dst, nitems);
+        }
     }
 
 private:
@@ -4110,6 +4175,8 @@ private:
     _FloatingPointAddSubSameWl<IS_SUBTRACT> _add_same_wl;
     _FloatingPointAddSubDiffWl<IS_SUBTRACT> _add_diff_wl;
     _FloatingPointAddSubGeneral<IS_SUBTRACT> _add_general;
+    APyFloatSpec vector_spec {};
+    QuantizationMode vector_mode {};
 
     // Pointer to the correct adder function based on the floating-point specs
     void (_FloatingPointAddSub::*f)(
@@ -4171,6 +4238,14 @@ public:
     )
     {
         using F = FloatingPointMultiplier<SRC1_INC, SRC2_INC, DST_INC>;
+        if constexpr (DST_INC == 1 && SRC1_INC <= 1 && SRC2_INC <= 1) {
+            if (src1_spec == dst_spec && src2_spec == dst_spec
+                && qntz != QuantizationMode::STOCH_WEIGHTED
+                && qntz != QuantizationMode::STOCH_EQUAL) {
+                vector_spec = dst_spec;
+                vector_mode = qntz;
+            }
+        }
         unsigned SUM_MAN_BITS = unsigned(src1_spec.man_bits + src2_spec.man_bits);
         const bool elementwise_rne = qntz == QuantizationMode::RND_CONV
             && dst_spec.man_bits == std::max(src1_spec.man_bits, src2_spec.man_bits);
@@ -4224,13 +4299,41 @@ public:
         std::size_t nitems = 1
     ) const
     {
-        std::invoke(f, this, src1, src2, dst, nitems);
+        if (nitems >= 8 && vector_spec.exp_bits) {
+            if constexpr ((SRC1_INC == 0) != (SRC2_INC == 0)) {
+                // The scalar RNE loop already scales by signed powers of two
+                // by adjusting the exponent, without multiplying or rounding.
+                const auto& factor = SRC1_INC == 0 ? *src1 : *src2;
+                if (vector_mode == QuantizationMode::RND_CONV && !factor.man) {
+                    return std::invoke(f, this, src1, src2, dst, nitems);
+                }
+            }
+            const auto scalar = [](const void* ctx,
+                                   const APyFloatData* a,
+                                   const APyFloatData* b,
+                                   APyFloatData* z,
+                                   std::size_t n) {
+                const auto* self = static_cast<const FloatingPointMultiplier*>(ctx);
+                std::invoke(self->f, self, a, b, z, n);
+            };
+            simd::vector_float_multiply(
+                { vector_spec, vector_mode, SRC1_INC, SRC2_INC, this, scalar },
+                src1,
+                src2,
+                dst,
+                nitems
+            );
+        } else {
+            std::invoke(f, this, src1, src2, dst, nitems);
+        }
     }
 
 private:
     // Set first during functor initialization
     _FloatingPointMultiplierShort _mul_short;
     _FloatingPointMultiplierGeneral _mul_general;
+    APyFloatSpec vector_spec {};
+    QuantizationMode vector_mode {};
 
     // Pointer `f` to the correct function based on the floating-point specs
     void (FloatingPointMultiplier::*f)(

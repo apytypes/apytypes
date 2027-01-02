@@ -18,7 +18,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   arrays with uninitialized elements.
 - `OverflowMode.ERROR` raises `OverflowError` on overflow in real and complex
   fixed-point casts and accumulators.
+- Fixed-point numeric constructors and `fx` accept `overflow_mode`. Set the
+  thread-local default with `set_fixed_conversion_overflow_mode` or temporarily
+  override it with `APyFixedConversionContext`. Rounding is unchanged.
 - Specializations for complex-real fixed-point multiplication and division.
+- SIMD floating-point array addition, subtraction, multiplication, casts,
+  and NumPy conversions, with or without subnormals.
+- SIMD conversion from numeric NumPy arrays to real and complex fixed-point
+  arrays with up to two limbs per component.
 - Complex-real fixed-point matrix multiplication.
 - Arithmetic between real fixed- and floating-point scalars or arrays and
   Python `complex` values, and between `APyFloatArray` and `APyCFloat`.
@@ -62,6 +69,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `APyFixed.from_str` now rounds once at the destination precision when
+  `frac_bits` is negative, before applying overflow.
 - Array factories now raise `ValueError` instead of `AssertionError` for
   incomplete floating-point formats. `full` and the `*_like` factories
   reject conflicting fixed-point and floating-point specifiers.
@@ -123,6 +132,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Multiplying an `APyCFloatArray` by an `APyFloat`, Python `float`, or Python
+  `int` in either order now scales the real and imaginary parts independently.
+  Removing the implicit imaginary zero can change signed zeros, results with
+  infinities or NaNs, and the sequence of stochastic rounding draws.
 - Floating-point formats now require at least one exponent bit. A zero-bit
   mantissa is still supported.
 - Complex-real fixed-point multiplications now produce results with one less.

@@ -360,7 +360,8 @@ public:
         const nb::typed<nb::iterable, nb::any>& number_seq,
         std::optional<int> int_bits = std::nullopt,
         std::optional<int> frac_bits = std::nullopt,
-        std::optional<int> bits = std::nullopt
+        std::optional<int> bits = std::nullopt,
+        OverflowMode overflow_mode = OverflowMode::WRAP
     );
 
     //! Create an `APyFixedArray` tensor object initialized with values from an ndarray
@@ -368,7 +369,8 @@ public:
         const nb::ndarray<nb::c_contig>& double_seq,
         std::optional<int> int_bits = std::nullopt,
         std::optional<int> frac_bits = std::nullopt,
-        std::optional<int> bits = std::nullopt
+        std::optional<int> bits = std::nullopt,
+        OverflowMode overflow_mode = OverflowMode::WRAP
     );
 
     /* ****************************************************************************** *
@@ -487,7 +489,10 @@ private:
      * in `ndarray` are explicitly converted to `double` before being copied into
      * `*this`.
      */
-    void _set_values_from_ndarray(const nb::ndarray<nb::c_contig>& ndarray);
+    void _set_values_from_ndarray(
+        const nb::ndarray<nb::c_contig>& ndarray,
+        OverflowMode overflow_mode = OverflowMode::WRAP
+    );
 };
 
 #endif // _APYFIXEDARRAY_H
