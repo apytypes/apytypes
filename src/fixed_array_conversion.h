@@ -4,7 +4,10 @@
 #include "apycfixed.h"
 #include "apyfixed_util.h"
 #include "apyfloat.h"
+#include "apytypes_simd.h"
 #include "float16_ndarray.h"
+
+#include <limits>
 
 template <typename Array>
 static Array fixed_array_from_sequence(
@@ -131,10 +134,12 @@ static void write_fixed_components(
 )
 {
     using T = std::decay_t<decltype(src[0])>;
-    if (limbs == 1 && overflow_mode == OverflowMode::WRAP) {
-        const unsigned sign_shift = APY_LIMB_SIZE_BITS - spec.bits;
-        const int frac_bits = spec.bits - spec.int_bits;
-        if constexpr (std::is_integral_v<T>) {
+    const bool wrap_word = limbs == 1 && overflow_mode == OverflowMode::WRAP;
+    if constexpr (std::is_integral_v<T>) {
+        // Constant shifts beat the general SIMD kernel for this common case.
+        if (wrap_word) {
+            const unsigned sign_shift = APY_LIMB_SIZE_BITS - spec.bits;
+            const int frac_bits = spec.bits - spec.int_bits;
             if (frac_bits >= spec.bits) {
                 // All integer bits wrap out, so no input reads are needed.
                 for (std::size_t i = 0; i < count; ++i) {
@@ -153,8 +158,38 @@ static void write_fixed_components(
                 }
                 return;
             }
-        } else {
-            for (std::size_t i = 0; i < count; ++i) {
+        }
+    }
+
+    std::size_t start = 0;
+    if (count >= 8 && limbs <= 2) {
+        using Input = simd::FloatInput;
+        auto convert = [&](const void* data, Input input) {
+            return simd::vector_fixed_convert(
+                data, &*dst, count, input, spec, COMPONENT_STRIDE, overflow_mode
+            );
+        };
+        if constexpr (std::is_integral_v<T>) {
+            start
+                = convert(src, { Input::INTEGER, {}, sizeof(T), std::is_signed_v<T> });
+        } else if constexpr (!std::is_pointer_v<Source>) {
+            start = convert(src.bytes, { Input::IEEE, src.format, 2 });
+        } else if constexpr (
+            std::numeric_limits<T>::is_iec559 && (sizeof(T) == 4 || sizeof(T) == 8)
+        ) {
+            constexpr auto format = sizeof(T) == 4 ? APyFloatSpec { 8, 23, 127 }
+                                                   : APyFloatSpec { 11, 52, 1023 };
+            start = convert(src, { Input::IEEE, format, sizeof(T) });
+        }
+        if (start == count) {
+            return;
+        }
+    }
+    if constexpr (!std::is_integral_v<T>) {
+        if (wrap_word) {
+            const unsigned sign_shift = APY_LIMB_SIZE_BITS - spec.bits;
+            const int frac_bits = spec.bits - spec.int_bits;
+            for (std::size_t i = start; i < count; ++i) {
                 dst[i * COMPONENT_STRIDE] = fixed_point_from_double_single_limb(
                     src[i], frac_bits, sign_shift
                 );
@@ -162,7 +197,7 @@ static void write_fixed_components(
             return;
         }
     }
-    for (std::size_t i = 0; i < count; ++i) {
+    for (std::size_t i = start; i < count; ++i) {
         const auto first = dst + i * COMPONENT_STRIDE * limbs;
         if constexpr (std::is_integral_v<T>) {
             fixed_point_from_integer(

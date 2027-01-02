@@ -11,12 +11,40 @@ from apytypes import (
 )
 
 
-@pytest.mark.parametrize("dtype", ["float32", "float64", "list"])
+@pytest.mark.parametrize("dtype", ["float16", "float32", "float64", "list"])
 @pytest.mark.parametrize(("bits", "frac_bits"), [(20, 16), (100, 16), (100, 96)])
 def test_fixed_array_from_float(benchmark, dtype, bits, frac_bits) -> None:
     values = np.random.default_rng(0).uniform(-4, 4, 4096)
     data = values.tolist() if dtype == "list" else values.astype(dtype)
     benchmark(APyFixedArray.from_float, data, bits=bits, frac_bits=frac_bits)
+
+
+@pytest.mark.parametrize(
+    ("dtype", "frac_bits", "mode"),
+    [
+        ("int32", 12, OverflowMode.WRAP),
+        ("int32", -2, OverflowMode.WRAP),
+        ("int64", 12, OverflowMode.ERROR),
+        ("float32", 18, OverflowMode.SAT),
+        ("float64", 12, OverflowMode.ERROR),
+        ("complex64", 12, OverflowMode.WRAP),
+        ("complex128", 18, OverflowMode.SAT),
+    ],
+)
+def test_fixed_array_from_numpy(benchmark, dtype, frac_bits, mode) -> None:
+    values = np.random.default_rng(0).uniform(-4, 4, 4096)
+    if dtype.startswith("complex"):
+        values = values + 1j * values[::-1]
+        cls = APyCFixedArray
+    else:
+        cls = APyFixedArray
+    benchmark(
+        cls.from_array,
+        values.astype(dtype),
+        bits=20,
+        frac_bits=frac_bits,
+        overflow_mode=mode,
+    )
 
 
 @pytest.mark.parametrize(

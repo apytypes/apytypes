@@ -29,8 +29,8 @@ void vector_float_to_double(
     FloatToDouble scalar
 );
 
-// Packed words are either raw bit patterns or numeric input. Only the latter
-// is rounded; a field-to-field cast uses the caller's quantization mode.
+// Both fixed and floating-point imports accept IEEE and integer words.
+// Floating-point arrays also support raw bits and field-to-field casts.
 struct FloatInput {
     enum Kind { FIELDS, BITS, IEEE, INTEGER } kind;
     APyFloatSpec spec;
@@ -39,6 +39,16 @@ struct FloatInput {
 };
 
 // Return the number of input components consumed. The caller handles the tail.
+std::size_t vector_fixed_convert(
+    const void* src,
+    apy_limb_t* dst,
+    std::size_t size,
+    FloatInput input,
+    APyFixedSpec output,
+    std::size_t stride,
+    OverflowMode mode
+);
+
 std::size_t vector_float_convert(
     const void* src,
     APyFloatData* dst,

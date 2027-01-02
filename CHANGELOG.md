@@ -24,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Specializations for complex-real fixed-point multiplication and division.
 - SIMD floating-point array addition, subtraction, multiplication, casts,
   and NumPy conversions, with or without subnormals.
+- SIMD conversion from numeric NumPy arrays to real and complex fixed-point
+  arrays with up to two limbs per component.
 - Complex-real fixed-point matrix multiplication.
 - Arithmetic between real fixed- and floating-point scalars or arrays and
   Python `complex` values, and between `APyFloatArray` and `APyCFloat`.

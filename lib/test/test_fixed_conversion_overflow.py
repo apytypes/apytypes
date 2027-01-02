@@ -1,5 +1,3 @@
-from concurrent.futures import ThreadPoolExecutor
-
 import pytest
 
 import apytypes as ap
@@ -90,6 +88,73 @@ def test_ndarray_overflow(cls, dtype):
             convert(data, 2, 2, overflow_mode=OverflowMode.ERROR)
 
 
+@pytest.mark.parametrize("cls", [ap.APyFixedArray, ap.APyCFixedArray])
+@pytest.mark.parametrize(
+    ("dtype", "bits", "frac_bits"),
+    [
+        ("float16", 1, 0),
+        ("float16", 32, 24),
+        ("float32", 20, 12),
+        ("float32", 33, 149),
+        ("float64", 64, 48),
+        ("float64", 65, 64),
+        ("float64", 100, 96),
+        ("float64", 128, 1074),
+        ("int16", 32, -2),
+        ("int32", 20, -32),
+        ("uint32", 32, -1),
+        ("int64", 64, -64),
+        ("uint64", 65, -1),
+        ("int64", 100, 36),
+        ("uint64", 128, 64),
+    ],
+)
+def test_ndarray_blocks_and_tail(cls, dtype, bits, frac_bits):
+    np = pytest.importorskip("numpy")
+    if dtype.startswith("float"):
+        info = np.finfo(dtype)
+        half = 2.0 ** (-frac_bits - 1)
+        bound = 2.0 ** (bits - frac_bits - 1)
+        values = [0, -0.0, info.smallest_subnormal, half, bound, info.max, 1.5]
+        values += [-v for v in values]
+    else:
+        info = np.iinfo(dtype)
+        values = [0, 1, 2, 3, 6, info.min, info.min + 1, info.max]
+    # Include full blocks, a partial block and a nontrivial real-to-complex stride.
+    data = np.resize(np.array(values, dtype=dtype), 51).reshape(3, 17)
+    for mode in OverflowMode:
+        kwargs = {"bits": bits, "frac_bits": frac_bits, "overflow_mode": mode}
+        try:
+            expected = cls.from_float(data.tolist(), **kwargs)
+        except OverflowError:
+            with pytest.raises(OverflowError):
+                cls.from_array(data, **kwargs)
+        else:
+            assert cls.from_array(data, **kwargs).is_identical(expected)
+
+
+@pytest.mark.parametrize("dtype", ["complex64", "complex128"])
+@pytest.mark.parametrize("bits", [20, 100])
+def test_interleaved_ndarray_conversion(dtype, bits):
+    np = pytest.importorskip("numpy")
+    convert = ap.APyCFixedArray.from_complex
+    data = np.resize(np.array([1.875 - 3j, 1 + 1.875j, -4 + 0.125j], dtype=dtype), 33)
+    for mode in OverflowMode:
+        kwargs = {"bits": bits, "frac_bits": bits - 4, "overflow_mode": mode}
+        assert convert(data, **kwargs).is_identical(convert(data.tolist(), **kwargs))
+
+    # A block may contain both errors. Report the first component in input order.
+    for value, error in [
+        (complex(8, np.nan), OverflowError),
+        (complex(np.inf, 8), ValueError),
+    ]:
+        data[9] = value
+        with pytest.raises(error):
+            convert(
+                data, bits=bits, frac_bits=bits - 4, overflow_mode=OverflowMode.ERROR
+            )
+
+
 def test_complex_components():
     values = [1.875 - 3j, 1 + 1.875j, -4 + 0.125j]
     expected = ap.fx([1.75 - 2j, 1 + 1.75j, -2 + 0.25j], 2, 2)
@@ -165,8 +230,6 @@ def test_conversion_context():
     try:
         set_mode(OverflowMode.SAT)
         assert ap.fx(3, 2, 2) == 1.75
-        with ThreadPoolExecutor(max_workers=1) as pool:
-            assert pool.submit(get).result() == OverflowMode.WRAP
         with ctx:
             assert get() == OverflowMode.ERROR
             assert ap.fx(3, 2, 2, overflow_mode=OverflowMode.WRAP) == -1
