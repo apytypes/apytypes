@@ -864,9 +864,34 @@ floating_point_array_logic(const Array& lhs, const Array& rhs, std::string_view 
         rhs,
         result,
         [&](auto left, auto right, auto dst, auto n, auto lhs_inc, auto rhs_inc) {
+            // A rounded cast can consume RNG state on every use. Only cache
+            // deterministic conversions of an operand repeated across the row.
+            auto row_op = op;
+            APyFloatData x[2], y[2];
+            if (n > 1 && op.mode != QuantizationMode::STOCH_EQUAL
+                && op.mode != QuantizationMode::STOCH_WEIGHTED) {
+                if (!lhs_inc && op.cast_lhs) {
+                    for (std::size_t c = 0; c < components; ++c) {
+                        x[c] = floating_point_cast(
+                            left[c], op.lhs, op.result, op.mode, op.round
+                        );
+                    }
+                    left = x;
+                    row_op.cast_lhs = false;
+                }
+                if (!rhs_inc && op.cast_rhs) {
+                    for (std::size_t c = 0; c < components; ++c) {
+                        y[c] = floating_point_cast(
+                            right[c], op.rhs, op.result, op.mode, op.round
+                        );
+                    }
+                    right = y;
+                    row_op.cast_rhs = false;
+                }
+            }
             for (std::size_t i = 0; i < n; ++i) {
                 for (std::size_t c = 0; c < components; ++c) {
-                    dst[i * components + c] = op(
+                    dst[i * components + c] = row_op(
                         left[i * lhs_inc * components + c],
                         right[i * rhs_inc * components + c]
                     );
@@ -1375,6 +1400,9 @@ template <bool SameFormat> struct FloatComparisonFormat {
     exp_t max_exp = exp_t((1ULL << spec.exp_bits) - 1);
     man_t hidden_one = man_t(1) << spec.man_bits;
 
+    // Scalars and zero-stride rows already have comparison keys.
+    const FloatComparisonKey& key(const FloatComparisonKey& x) const { return x; }
+
     FloatComparisonKey key(const APyFloatData& x) const
     {
         if constexpr (SameFormat) {
@@ -1415,17 +1443,10 @@ static ThirdPartyArray<bool> floating_point_array_compare_impl(
 {
     namespace nb = nanobind;
     constexpr bool scalar_rhs = !std::is_same_v<Array, RHS>;
-    auto compare = [&](const APyFloatData* x, const auto* y) {
-        auto rhs_key = [&](std::size_t c) {
-            if constexpr (scalar_rhs) {
-                return y[c];
-            } else {
-                return b.key(y[c]);
-            }
-        };
+    auto compare = [&](const auto* x, const auto* y) {
         if constexpr (Op == FloatComparison::EQ || Op == FloatComparison::NE) {
             for (std::size_t c = 0; c < Components; ++c) {
-                if (!(a.key(x[c]) == rhs_key(c))) {
+                if (!(a.key(x[c]) == b.key(y[c]))) {
                     return Op == FloatComparison::NE;
                 }
             }
@@ -1435,9 +1456,9 @@ static ThirdPartyArray<bool> floating_point_array_compare_impl(
             constexpr bool or_equal
                 = Op == FloatComparison::LE || Op == FloatComparison::GE;
             if constexpr (Op == FloatComparison::LT || Op == FloatComparison::LE) {
-                return a.key(*x).less_than(rhs_key(0), or_equal);
+                return a.key(*x).less_than(b.key(*y), or_equal);
             } else {
-                return rhs_key(0).less_than(a.key(*x), or_equal);
+                return b.key(*y).less_than(a.key(*x), or_equal);
             }
         }
     };
@@ -1470,16 +1491,32 @@ static ThirdPartyArray<bool> floating_point_array_compare_impl(
         nb::capsule owner(data, [](void* p) noexcept {
             delete[] static_cast<bool*>(p);
         });
-        const BroadcastStrides xs(lhs._shape, shape.size());
-        const BroadcastStrides ys(rhs._shape, shape.size());
+        BroadcastStrides xs(lhs._shape, shape);
+        BroadcastStrides ys(rhs._shape, shape);
         const auto cols = shape.back();
         for (std::size_t row = 0; row < size / cols; ++row) {
-            const auto* x = lhs.data() + xs.row_offset(row, shape) * Components;
-            const auto* y = rhs.data() + ys.row_offset(row, shape) * Components;
-            for (std::size_t i = 0; i < cols; ++i) {
-                data[row * cols + i] = compare(
-                    x + i * xs.inner() * Components, y + i * ys.inner() * Components
-                );
+            const auto* x = lhs.data() + xs.next_row() * Components;
+            const auto* y = rhs.data() + ys.next_row() * Components;
+            auto* out = data + row * cols;
+            FloatComparisonKey repeated[Components];
+            if (!xs.inner() && cols > 1) {
+                for (std::size_t c = 0; c < Components; ++c) {
+                    repeated[c] = a.key(x[c]);
+                }
+                for (std::size_t i = 0; i < cols; ++i) {
+                    out[i] = compare(repeated, y + i * Components);
+                }
+            } else if (!ys.inner() && cols > 1) {
+                for (std::size_t c = 0; c < Components; ++c) {
+                    repeated[c] = b.key(y[c]);
+                }
+                for (std::size_t i = 0; i < cols; ++i) {
+                    out[i] = compare(x + i * Components, repeated);
+                }
+            } else {
+                for (std::size_t i = 0; i < cols; ++i) {
+                    out[i] = compare(x + i * Components, y + i * Components);
+                }
             }
         }
         nb::ndarray<bool> result(data, shape.size(), shape.data(), owner);
@@ -4254,8 +4291,20 @@ public:
         , src2_spec { src2_spec }
         , dst_spec { dst_spec }
         , qntz { qntz }
+        , RES_MAX_EXP(exp_t((1ULL << dst_spec.exp_bits) - 1))
+        , shift(dst_spec.man_bits + src2_spec.man_bits - src1_spec.man_bits)
+        , round(
+              qntz == QuantizationMode::STOCH_WEIGHTED ? nullptr : get_qntz_func(qntz)
+          )
+        , wide(unsigned(dst_spec.man_bits + src2_spec.man_bits) >= _MAN_T_SIZE_BITS)
+        , same_rne(
+              qntz == QuantizationMode::RND_CONV && src1_spec == dst_spec
+              && src2_spec == dst_spec
+          )
     {
-        RES_MAX_EXP = (1ULL << dst_spec.exp_bits) - 1;
+        // The scaled numerator has at most 1 + src2.man_bits + dst.man_bits bits.
+        static_assert(2 + 2 * _MAN_LIMIT_BITS <= 128);
+        APY_ASSERT(shift >= 0);
     }
 
     // Perform a single floating-point division
@@ -4289,27 +4338,19 @@ public:
             );
         };
 
-        // The scaled numerator has at most 1 + src2.man_bits + dst.man_bits bits.
-        const int shift = dst_spec.man_bits + src2_spec.man_bits - src1_spec.man_bits;
-        APY_ASSERT(shift >= 0);
-        if (qntz != QuantizationMode::STOCH_WEIGHTED) {
-            const auto round = get_qntz_func(qntz);
-            // Select once per array. The existing loops still handle special
-            // operands and hoist normalization of a broadcast scalar.
-            auto divide_words = [&](auto wide) {
-                constexpr bool Wide = decltype(wide)::value;
-                if (nitems > 1 && qntz == QuantizationMode::RND_CONV
-                    && src1_spec == dst_spec && src2_spec == dst_spec) {
+        if (round) {
+            auto divide_words = [&](auto width) {
+                constexpr bool Wide = decltype(width)::value;
+                if (nitems > 1 && same_rne) {
                     divide_array(WordMantissaDivision<Wide, true> { shift, round });
                 } else {
                     divide_array(WordMantissaDivision<Wide> { shift, round });
                 }
             };
-            static_assert(2 + 2 * _MAN_LIMIT_BITS <= 128);
-            if (unsigned(dst_spec.man_bits + src2_spec.man_bits) < _MAN_T_SIZE_BITS) {
-                divide_words(std::false_type {});
-            } else {
+            if (wide) {
                 divide_words(std::true_type {});
+            } else {
+                divide_words(std::false_type {});
             }
             return;
         }
@@ -4320,7 +4361,10 @@ private:
     // Set first during functor initialization
     const APyFloatSpec src1_spec, src2_spec, dst_spec;
     const QuantizationMode qntz;
-    exp_t RES_MAX_EXP;
+    const exp_t RES_MAX_EXP;
+    const int shift;
+    const decltype(get_qntz_func(qntz)) round;
+    const bool wide, same_rne;
 };
 
 template <std::size_t SRC1_INC = 1, std::size_t SRC2_INC = 1, std::size_t DST_INC = 1>

@@ -5,15 +5,16 @@
 #include "apytypes_scratch_vector.h"
 
 #include <algorithm>
+#include <array>
 
 namespace apycfloat_division_detail {
 
-// Keep products in factored form until the numerator and denominator have
-// been aligned. Their binary scales can be billions of bits apart.
+// Cache exact products, not their alignment: the gaps also depend on the
+// numerator and on the number of quotient bits requested.
 struct Product {
-    man_t x, y;
+    std::array<apy_limb_t, 128 / APY_LIMB_SIZE_BITS> limbs {};
     std::int64_t scale;
-    bool sign;
+    bool sign, is_zero;
 
     Product(
         const APyFloatData& a,
@@ -22,14 +23,16 @@ struct Product {
         const APyFloatSpec& bs,
         bool negate = false
     )
-        : x(true_man(a, as))
-        , y(true_man(b, bs))
-        , scale(apyfloat_fma_detail::scale(a, as) + apyfloat_fma_detail::scale(b, bs))
+        : scale(apyfloat_fma_detail::scale(a, as) + apyfloat_fma_detail::scale(b, bs))
         , sign((a.sign != b.sign) != negate)
     {
+        const auto x = true_man(a, as);
+        const auto y = true_man(b, bs);
+        is_zero = !x || !y;
+        apyfloat_fma_detail::exact_product(limbs.data(), x, y);
     }
 
-    bool zero() const { return !x || !y; }
+    bool zero() const { return is_zero; }
 };
 
 // The first 128 quotient bits need at most two 512-bit gaps and one product.
@@ -53,8 +56,8 @@ struct ProductSum {
     bool materialize(Limbs& result, std::size_t offset, std::size_t gap) const
     {
         Limbs other(result.size());
-        apyfloat_fma_detail::exact_product(result.data(), high.x, high.y);
-        apyfloat_fma_detail::exact_product(other.data(), low.x, low.y);
+        std::copy(high.limbs.begin(), high.limbs.end(), result.begin());
+        std::copy(low.limbs.begin(), low.limbs.end(), other.begin());
         limb_vector_lsl(result.begin(), result.end(), unsigned(offset));
         limb_vector_lsl(other.begin(), other.end(), unsigned(offset - gap));
         if (high.sign == low.sign) {
@@ -146,13 +149,18 @@ public:
     }
 };
 
-inline APyFloatData component(
-    const ProductSum& n,
-    const ProductSum& d,
-    const APyFloatSpec& dst,
-    QuantizationMode mode
-)
+struct Rounding {
+    APyFloatSpec dst;
+    QuantizationMode mode;
+    decltype(get_qntz_func(mode)) round;
+    exp_t max_exp = exp_t((1ULL << dst.exp_bits) - 1);
+    man_t one = man_t(1) << dst.man_bits;
+};
+
+inline APyFloatData
+component(const ProductSum& n, const ProductSum& d, const Rounding& rounding)
 {
+    const auto& [dst, mode, round, max_exp, one] = rounding;
     Quotient q(n, d, 128);
     if (!q.nonzero()) {
         const bool sign
@@ -160,8 +168,6 @@ inline APyFloatData component(
         return float_zero_sum(sign, dst.man_bits, mode);
     }
     const auto biased = q.exponent + dst.bias;
-    const auto max_exp = exp_t((1ULL << dst.exp_bits) - 1);
-    const man_t one = man_t(1) << dst.man_bits;
     if (biased >= max_exp) {
         return float_overflow(q.sign, max_exp, one, mode);
     }
@@ -192,9 +198,6 @@ inline APyFloatData component(
     } else {
         const auto guard = keep < 0 ? 0 : q.take(1);
         man = (man << 2) | (guard << 1) | man_t(q.nonzero());
-        const auto round = get_qntz_func(
-            mode == QuantizationMode::TRN_MAG ? QuantizationMode::TRN_ZERO : mode
-        );
         round(man, exp, max_exp, 2, q.sign, 2 * one, 1);
     }
     if (!exp && man >= one) {
@@ -203,25 +206,29 @@ inline APyFloatData component(
     return { q.sign, exp, man & (one - 1) };
 }
 
+inline ProductSum squared_norm(const APyFloatData* y, const APyFloatSpec& spec)
+{
+    return { { y[0], spec, y[0], spec }, { y[1], spec, y[1], spec } };
+}
+
 inline void exact_divide(
     const APyFloatData* lhs,
     const APyFloatSpec& xs,
     const APyFloatData* rhs,
     const APyFloatSpec& ys,
     APyFloatData* dst,
-    const APyFloatSpec& spec,
-    QuantizationMode mode
+    const ProductSum& denominator,
+    const Rounding& rounding
 )
 {
     const auto& a = lhs[0];
     const auto& b = lhs[1];
     const auto& c = rhs[0];
     const auto& d = rhs[1];
-    const ProductSum denominator({ c, ys, c, ys }, { d, ys, d, ys });
     const ProductSum real({ a, xs, c, ys }, { b, xs, d, ys });
     const ProductSum imag({ b, xs, c, ys }, { a, xs, d, ys, true });
-    dst[0] = component(real, denominator, spec, mode);
-    dst[1] = component(imag, denominator, spec, mode);
+    dst[0] = component(real, denominator, rounding);
+    dst[1] = component(imag, denominator, rounding);
 }
 
 } // namespace apycfloat_division_detail

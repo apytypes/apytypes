@@ -1188,14 +1188,55 @@ fold_shape(const std::vector<std::size_t>& shape)
 [[maybe_unused]] static APY_INLINE std::vector<std::size_t>
 strides_from_shape(const std::vector<std::size_t>& shape, std::size_t acc_base = 1)
 {
-    std::vector<std::size_t> strides(shape.size(), 0);
-    for (std::size_t i = 0; i < shape.size(); i++) {
-        strides[shape.size() - 1 - i] = std::accumulate(
-            shape.crbegin(), shape.crbegin() + i, acc_base, std::multiplies {}
-        );
+    std::vector<std::size_t> strides(shape.size());
+    for (std::size_t i = shape.size(); i-- > 0;) {
+        strides[i] = acc_base;
+        acc_base *= shape[i];
     }
     return strides;
 }
+
+// Advance a storage offset in traversal order. Add axes from innermost to
+// outermost; a zero step repeats the same data along a broadcast dimension.
+class StridedTraversal {
+    struct Axis {
+        std::size_t length, step, rewind, index = 0;
+    };
+    std::vector<Axis> axes;
+    std::size_t position = 0;
+
+public:
+    explicit StridedTraversal(std::size_t ndim) { axes.reserve(ndim); }
+
+    void add_axis(std::size_t length, std::size_t step)
+    {
+        if (length > 1) {
+            axes.push_back({ length, step, (length - 1) * step });
+        }
+    }
+
+    // Outer zero-stride axes merely repeat the entire traversal.
+    void trim_outer_repeats()
+    {
+        while (!axes.empty() && !axes.back().step) {
+            axes.pop_back();
+        }
+    }
+
+    std::size_t next()
+    {
+        const auto current = position;
+        for (auto& axis : axes) {
+            if (++axis.index < axis.length) {
+                position += axis.step;
+                break;
+            }
+            axis.index = 0;
+            position -= axis.rewind;
+        }
+        return current;
+    }
+};
 
 //! In-place multi-limb swap function
 template <typename RANDOM_ACCESS_ITERATOR_INOUT>

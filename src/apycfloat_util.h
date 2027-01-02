@@ -283,6 +283,14 @@ private:
     // Pointer to quantization function
     decltype(get_qntz_func(qntz)) qntz_f;
 
+    // Exact division rounds a magnitude, not a signed two's-complement value.
+    const apycfloat_division_detail::Rounding exact_rounding {
+        dst_spec,
+        qntz,
+        qntz == QuantizationMode::TRN_MAG ? get_qntz_func(QuantizationMode::TRN_ZERO)
+                                          : qntz_f
+    };
+
     FloatingPointAdder<> add;
     FloatingPointSubtractor<> sub;
     FloatingPointMultiplier<> mul;
@@ -368,13 +376,12 @@ private:
         return { x.sign, exp_t(exp), man - one };
     }
 
-    void conjugate_divide(
-        const APyFloatData& a,
-        const APyFloatData& b,
-        APyFloatData c,
-        APyFloatData d,
-        APyFloatData* dst
-    ) const
+    struct ConjugateDivisor {
+        APyFloatData c, d, den;
+        std::int64_t shift;
+    };
+
+    ConjugateDivisor prepare_conjugate(APyFloatData c, APyFloatData d) const
     {
         std::int64_t shift = 0;
         if (mode == ComplexDivisionMode::LLVM) {
@@ -383,10 +390,22 @@ private:
             c = scale_by(c, shift, work_spec);
             d = scale_by(d, shift, work_spec);
         }
-        APyFloatData cc, dd, den, ac, bd, bc, ad, real, imag;
+        APyFloatData cc, dd, den;
         mul(c, c, cc);
         mul(d, d, dd);
         add(cc, dd, den);
+        return { c, d, den, shift + std::int64_t(src2_spec.bias) - src1_spec.bias };
+    }
+
+    void conjugate_divide(
+        const APyFloatData& a,
+        const APyFloatData& b,
+        const ConjugateDivisor& rhs,
+        APyFloatData* dst
+    ) const
+    {
+        const auto& [c, d, den, shift] = rhs;
+        APyFloatData ac, bd, bc, ad, real, imag;
         mul(a, c, ac);
         mul(b, d, bd);
         add(ac, bd, real);
@@ -399,7 +418,6 @@ private:
         } else {
             // LLVM scales back after the two rounded real divisions. Undo
             // any independent operand scaling used for mixed biases as well.
-            shift += std::int64_t(src2_spec.bias) - src1_spec.bias;
             APyFloatData result;
             ratio_div(real, den, result);
             dst[0] = scale_by(result, shift, dst_spec);
@@ -494,31 +512,62 @@ private:
         std::size_t nitems
     ) const
     {
-
         Divisor rhs;
+        const bool deterministic = qntz != QuantizationMode::STOCH_EQUAL
+            && qntz != QuantizationMode::STOCH_WEIGHTED;
         if (mode != ComplexDivisionMode::SMITH && mode != ComplexDivisionMode::MSVC) {
+            using namespace apycfloat_division_detail;
+            const auto ordinary = [&](const APyFloatData* y) {
+                return is_finite(y[0], src2_spec) && is_finite(y[1], src2_spec)
+                    && !(is_zero(y[0]) && is_zero(y[1]));
+            };
+            const bool scalar = SRC2_INC == 0 && nitems && ordinary(src2);
+            const bool reuse = scalar && deterministic && nitems > 1;
+            std::optional<ProductSum> norm;
+            ConjugateDivisor prepared {};
+            if (mode == ComplexDivisionMode::EXACT) {
+                // Exact products consume no randomness, even in stochastic modes.
+                if (scalar) {
+                    norm = squared_norm(src2, src2_spec);
+                }
+            } else if (reuse) {
+                rhs.c = operand<PROMOTE>(src2[0], src2_spec);
+                rhs.d = operand<PROMOTE>(src2[1], src2_spec);
+                // GCC's rescaling depends on the numerator as well.
+                if (mode != ComplexDivisionMode::GCC) {
+                    prepared = prepare_conjugate(rhs.c, rhs.d);
+                }
+            }
             for (std::size_t i = 0; i < nitems; ++i) {
                 const auto* x = src1 + 2 * i * SRC1_INC;
                 const auto* y = src2 + 2 * i * SRC2_INC;
                 auto* out = dst + 2 * i * DST_INC;
                 if (!is_finite(x[0], src1_spec) || !is_finite(x[1], src1_spec)
-                    || !is_finite(y[0], src2_spec) || !is_finite(y[1], src2_spec)
-                    || (is_zero(y[0]) && is_zero(y[1]))) {
-                    // Keep the existing special-value and signed-zero recovery.
-                    divide_loop<PROMOTE, false>(x, y, out, 1, rhs);
+                    || !(SRC2_INC == 0 ? scalar : ordinary(y))) {
+                    // Recovery can overwrite its divisor; keep cached operands intact.
+                    Divisor special;
+                    divide_loop<PROMOTE, false>(x, y, out, 1, special);
                 } else if (mode == ComplexDivisionMode::EXACT) {
-                    apycfloat_division_detail::exact_divide(
-                        x, src1_spec, y, src2_spec, out, dst_spec, qntz
+                    if constexpr (SRC2_INC != 0) {
+                        norm = squared_norm(y, src2_spec);
+                    }
+                    exact_divide(
+                        x, src1_spec, y, src2_spec, out, *norm, exact_rounding
                     );
                 } else {
                     const auto a = operand<PROMOTE>(x[0], src1_spec);
                     const auto b = operand<PROMOTE>(x[1], src1_spec);
-                    const auto c = operand<PROMOTE>(y[0], src2_spec);
-                    const auto d = operand<PROMOTE>(y[1], src2_spec);
+                    if (!reuse) {
+                        rhs.c = operand<PROMOTE>(y[0], src2_spec);
+                        rhs.d = operand<PROMOTE>(y[1], src2_spec);
+                    }
                     if (mode == ComplexDivisionMode::GCC) {
-                        gcc_divide(a, b, Divisor { c, d, {}, {}, false }, out);
+                        gcc_divide(a, b, Divisor { rhs.c, rhs.d, {}, {}, false }, out);
                     } else {
-                        conjugate_divide(a, b, c, d, out);
+                        if (!reuse) {
+                            prepared = prepare_conjugate(rhs.c, rhs.d);
+                        }
+                        conjugate_divide(a, b, prepared, out);
                     }
                 }
             }
@@ -526,8 +575,7 @@ private:
         }
         if constexpr (SRC2_INC == 0) {
             // Stochastic modes must round every intermediate in its original order.
-            if (nitems > 1 && qntz != QuantizationMode::STOCH_EQUAL
-                && qntz != QuantizationMode::STOCH_WEIGHTED) {
+            if (nitems > 1 && deterministic) {
                 rhs.c = operand<PROMOTE>(src2[0], src2_spec);
                 rhs.d = operand<PROMOTE>(src2[1], src2_spec);
                 if (is_finite(rhs.c, work_spec) && is_finite(rhs.d, work_spec)
