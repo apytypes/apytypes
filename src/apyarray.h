@@ -1572,65 +1572,55 @@ public:
      * ****************************************************************************** */
 
 private:
+    struct FoldStrides {
+        std::size_t src, dst;
+    };
+
+    // Strides count storage units, not elements. A reduced axis reuses the
+    // same destination; cumulative folds retain every axis.
+    std::vector<FoldStrides>
+    fold_strides(std::size_t dst_itemsize, const std::vector<bool>& reduced = {}) const
+    {
+        std::vector<FoldStrides> strides(_ndim);
+        std::size_t src = _itemsize, dst = dst_itemsize;
+        for (std::size_t dim = _ndim; dim-- > 0;) {
+            const bool collapse = !reduced.empty() && reduced[dim];
+            strides[dim] = { src, collapse ? 0 : dst };
+            src *= _shape[dim];
+            if (!collapse) {
+                dst *= _shape[dim];
+            }
+        }
+        return strides;
+    }
+
     //! Work horse of `array_fold` using recursive descent.
     template <
         typename RANDOM_ACCESS_ITERATOR_IN,
         typename RANDOM_ACCESS_ITERATOR_INOUT,
         typename FOLD_OP>
-    std::size_t array_fold_recursive_descent(
+    void array_fold_recursive_descent(
         RANDOM_ACCESS_ITERATOR_IN src_it,
         RANDOM_ACCESS_ITERATOR_INOUT dst_it,
-        const std::vector<std::size_t>& axes,
-        const std::vector<std::size_t>& strides,
-        std::size_t dst_itemsize,
+        const std::vector<FoldStrides>& strides,
         FOLD_OP& bin_op,
         std::size_t dim = 0
     ) const
     {
-        auto dim_it = std::find(std::begin(axes), std::end(axes), dim);
+        const auto [src_step, dst_step] = strides[dim];
         if (dim == _ndim - 1) {
-            /*
-             * Final dimension, apply the binary operator.
-             */
-            if (dim_it != std::end(axes)) {
-                // Fold (collapse) the final dimension
-                for (std::size_t i = 0; i < _shape[dim]; i++) {
-                    bin_op(dst_it, src_it + i * _itemsize);
-                }
-                return 1;
-            } else {
-                // Leave the final dimension be
-                for (std::size_t i = 0; i < _shape[dim]; i++) {
-                    bin_op(dst_it + i * dst_itemsize, src_it + i * _itemsize);
-                }
-                return _shape[dim];
+            for (std::size_t i = 0; i < _shape[dim]; ++i) {
+                bin_op(dst_it + i * dst_step, src_it + i * src_step);
             }
-
         } else {
-            /*
-             * More dimensions do discover. We need to go deeper...
-             */
-            if (dim_it != std::end(axes)) {
-                // Fold (collapse) this dimension
-                std::size_t items = 0;
-                for (std::size_t i = 0; i < _shape[dim]; i++) {
-                    auto src = src_it + i * strides[dim] * _itemsize;
-                    items = array_fold_recursive_descent(
-                        src, dst_it, axes, strides, dst_itemsize, bin_op, dim + 1
-                    );
-                }
-                return items;
-            } else {
-                // Leave this dimension be
-                std::size_t items = 0;
-                for (std::size_t i = 0; i < _shape[dim]; i++) {
-                    auto src = src_it + i * strides[dim] * _itemsize;
-                    auto dst = dst_it + items * dst_itemsize;
-                    items += array_fold_recursive_descent(
-                        src, dst, axes, strides, dst_itemsize, bin_op, dim + 1
-                    );
-                }
-                return items;
+            for (std::size_t i = 0; i < _shape[dim]; ++i) {
+                array_fold_recursive_descent(
+                    src_it + i * src_step,
+                    dst_it + i * dst_step,
+                    strides,
+                    bin_op,
+                    dim + 1
+                );
             }
         }
     }
@@ -1645,7 +1635,7 @@ private:
         RANDOM_ACCESS_ITERATOR_IN src_it,
         RANDOM_ACCESS_ITERATOR_INOUT dst_it,
         std::size_t axis,
-        const std::vector<std::size_t>& strides,
+        const std::vector<FoldStrides>& strides,
         std::size_t dst_itemsize,
         FOLD_OP fold,
         POST_PROC_OP post_proc,
@@ -1681,8 +1671,7 @@ private:
             /*
              * More dimensions do discover. We need to go deeper...
              */
-            std::size_t src_size = strides[dim] * _itemsize;
-            std::size_t dst_size = strides[dim] * dst_itemsize;
+            const auto [src_size, dst_size] = strides[dim];
             auto recursive_descent = [&](auto src, auto dst) {
                 array_fold_cumulative_recursive_descent(
                     src, dst, axis, strides, dst_itemsize, fold, post_proc, dim + 1
@@ -1698,8 +1687,8 @@ private:
                 }
                 for (std::size_t i = 0; i < _shape[dim]; i++) {
                     // Apply post-processing
-                    for (std::size_t j = 0; j < strides[dim]; j++) {
-                        post_proc(dst_it + i * dst_size + j * dst_itemsize, i);
+                    for (std::size_t j = 0; j < dst_size; j += dst_itemsize) {
+                        post_proc(dst_it + i * dst_size + j, i);
                     }
                 }
             } else {
@@ -1725,13 +1714,27 @@ public:
         ARGS... args
     ) const
     {
+        return array_fold_masked(reduction_mask(_ndim, axes), fold, init, args...);
+    }
+
+    template <typename FOLD_OP, typename... ARGS>
+    std::variant<ARRAY_TYPE, scalar_variant_t<ARRAY_TYPE>> array_fold_masked(
+        const std::vector<bool>& reduced,
+        FOLD_OP& fold,
+        const std::optional<const scalar_variant_t<ARRAY_TYPE>>& init,
+        ARGS... args
+    ) const
+    {
         using SCALAR_TYPE = scalar_variant_t<ARRAY_TYPE>;
         using RESULT_TYPE = std::variant<ARRAY_TYPE, SCALAR_TYPE>;
 
         // Compute the resulting shape
-        std::vector<std::size_t> result_shape = _shape;
-        for (auto rev_it = std::crbegin(axes); rev_it != std::crend(axes); ++rev_it) {
-            result_shape.erase(std::begin(result_shape) + *rev_it);
+        std::vector<std::size_t> result_shape;
+        result_shape.reserve(_ndim);
+        for (std::size_t dim = 0; dim < _ndim; ++dim) {
+            if (!reduced[dim]) {
+                result_shape.push_back(_shape[dim]);
+            }
         }
 
         ARRAY_TYPE result(result_shape, args...);
@@ -1745,10 +1748,12 @@ public:
         }
 
         // Perform the folding
-        std::vector<std::size_t> strides = strides_from_shape(_shape);
-        auto src = std::cbegin(_data);
-        auto dst = std::begin(result._data);
-        array_fold_recursive_descent(src, dst, axes, strides, result._itemsize, fold);
+        if (_nitems) {
+            const auto strides = fold_strides(result._itemsize, reduced);
+            array_fold_recursive_descent(
+                _data.cbegin(), result._data.begin(), strides, fold
+            );
+        }
 
         if (result_shape.size()) {
             return RESULT_TYPE(std::in_place_type<ARRAY_TYPE>, result);
@@ -1789,7 +1794,10 @@ public:
         }
 
         // Recursively perform the fold
-        std::vector<std::size_t> strides = strides_from_shape(_shape);
+        if (!_nitems) {
+            return result;
+        }
+        const auto strides = fold_strides(result._itemsize);
         auto src = std::cbegin(_data);
         auto dst = std::begin(result._data);
         array_fold_cumulative_recursive_descent(
@@ -1847,9 +1855,10 @@ public:
             return nb::bool_(ALL);
         }
 
+        const auto reduced = reduction_mask(_ndim, axes);
         std::vector<std::size_t> shape;
         for (std::size_t dim = 0; dim < _ndim; ++dim) {
-            if (std::find(axes.begin(), axes.end(), dim) == axes.end()) {
+            if (!reduced[dim]) {
                 shape.push_back(_shape[dim]);
             } else if (keepdims) {
                 shape.push_back(1);
@@ -1868,7 +1877,7 @@ public:
         };
         if (_nitems) {
             array_fold_recursive_descent(
-                _data.cbegin(), data, axes, strides_from_shape(_shape), 1, fold
+                _data.cbegin(), data, fold_strides(1, reduced), fold
             );
         }
         nb::ndarray<bool> result(data, shape.size(), shape.data(), owner);

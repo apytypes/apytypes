@@ -820,6 +820,9 @@ template <typename QNTZ_FUNC_SIGNATURE>
 //! A change of bias can move a value into or out of the subnormal range.
 template <auto Op> struct FloatingPointLogic {
     APyFloatSpec lhs, rhs, result;
+    bool cast_lhs = false, cast_rhs = false;
+    QuantizationMode mode = QuantizationMode::RND_CONV;
+    decltype(get_qntz_func(mode)) round = nullptr;
 
     FloatingPointLogic(APyFloatSpec a, APyFloatSpec b)
         : lhs(a)
@@ -830,21 +833,19 @@ template <auto Op> struct FloatingPointLogic {
             result.exp_bits = std::max(a.exp_bits, b.exp_bits);
             result.man_bits = std::max(a.man_bits, b.man_bits);
             result.bias = calc_bias(result.exp_bits, a, b);
+            cast_lhs = lhs != result;
+            cast_rhs = rhs != result;
+            mode = get_float_quantization_mode();
+            round = get_qntz_func(mode);
         }
-    }
-
-    APyFloatData extend(APyFloatData value, const APyFloatSpec& src) const
-    {
-        if (src == result) {
-            return value;
-        }
-        const auto mode = get_float_quantization_mode();
-        return floating_point_cast(value, src, result, mode, get_qntz_func(mode));
     }
 
     APyFloatData operator()(APyFloatData x, APyFloatData y) const
     {
-        return Op(extend(x, lhs), extend(y, rhs));
+        return Op(
+            cast_lhs ? floating_point_cast(x, lhs, result, mode, round) : x,
+            cast_rhs ? floating_point_cast(y, rhs, result, mode, round) : y
+        );
     }
 };
 
@@ -1340,45 +1341,114 @@ static APY_INLINE bool floating_point_equal(
 
 enum class FloatComparison { EQ, NE, LT, LE, GT, GE };
 
-// Compare directly into the boolean output. Subtracting first could round a
-// nonzero difference to zero and makes comparisons depend on the rounding mode.
-template <FloatComparison Op, std::size_t Components, class Array, class RHS>
-static ThirdPartyArray<bool>
-floating_point_array_compare(const Array& lhs, const RHS& rhs, std::string_view name)
+struct FloatComparisonKey {
+    std::int64_t exp;
+    man_t man;
+    bool sign;
+    bool nan;
+
+    bool operator==(const FloatComparisonKey& y) const
+    {
+        return !nan && !y.nan && sign == y.sign && exp == y.exp && man == y.man;
+    }
+
+    bool less_than(const FloatComparisonKey& y, bool or_equal) const
+    {
+        if (nan || y.nan) {
+            return false;
+        }
+        if (sign != y.sign) {
+            return sign;
+        }
+        if (exp != y.exp) {
+            return sign ? exp > y.exp : exp < y.exp;
+        }
+        if (man != y.man) {
+            return sign ? man > y.man : man < y.man;
+        }
+        return or_equal;
+    }
+};
+
+template <bool SameFormat> struct FloatComparisonFormat {
+    APyFloatSpec spec;
+    exp_t max_exp = exp_t((1ULL << spec.exp_bits) - 1);
+    man_t hidden_one = man_t(1) << spec.man_bits;
+
+    FloatComparisonKey key(const APyFloatData& x) const
+    {
+        if constexpr (SameFormat) {
+            // Raw magnitudes are already ordered. Give both zeros the same sign.
+            return {
+                x.exp, x.man, x.sign && !is_zero(x), x.exp == max_exp && x.man != 0
+            };
+        } else {
+            // Reserve exponents outside the finite range for zero and infinity.
+            if (x.exp == max_exp) {
+                return {
+                    std::numeric_limits<std::int64_t>::max(), 0, x.sign, x.man != 0
+                };
+            }
+            if (is_zero(x)) {
+                return { std::numeric_limits<std::int64_t>::min(), 0, false, false };
+            }
+            const auto [exp, width] = pure_exp(x, spec);
+            const man_t man = x.man | (x.exp ? hidden_one : 0);
+            return { exp, man << (_MAN_T_SIZE_BITS - width), x.sign, false };
+        }
+    }
+};
+
+template <
+    FloatComparison Op,
+    std::size_t Components,
+    class Array,
+    class RHS,
+    bool SameFormat>
+static ThirdPartyArray<bool> floating_point_array_compare_impl(
+    const Array& lhs,
+    const RHS& rhs,
+    std::string_view name,
+    const FloatComparisonFormat<SameFormat>& a,
+    const FloatComparisonFormat<SameFormat>& b
+)
 {
     namespace nb = nanobind;
-    const auto a = lhs.spec();
-    const auto b = rhs.spec();
-    auto compare = [&](const APyFloatData* x, const APyFloatData* y) {
+    constexpr bool scalar_rhs = !std::is_same_v<Array, RHS>;
+    auto compare = [&](const APyFloatData* x, const auto* y) {
+        auto rhs_key = [&](std::size_t c) {
+            if constexpr (scalar_rhs) {
+                return y[c];
+            } else {
+                return b.key(y[c]);
+            }
+        };
         if constexpr (Op == FloatComparison::EQ || Op == FloatComparison::NE) {
             for (std::size_t c = 0; c < Components; ++c) {
-                if (!floating_point_equal(x[c], a, y[c], b)) {
+                if (!(a.key(x[c]) == rhs_key(c))) {
                     return Op == FloatComparison::NE;
                 }
             }
             return Op == FloatComparison::EQ;
         } else {
             static_assert(Components == 1);
-            if constexpr (Op == FloatComparison::LE || Op == FloatComparison::GE) {
-                if (floating_point_equal(*x, a, *y, b)) {
-                    return true;
-                }
-            }
+            constexpr bool or_equal
+                = Op == FloatComparison::LE || Op == FloatComparison::GE;
             if constexpr (Op == FloatComparison::LT || Op == FloatComparison::LE) {
-                return floating_point_less_than(*x, a, *y, b);
+                return a.key(*x).less_than(rhs_key(0), or_equal);
             } else {
-                return floating_point_less_than(*y, b, *x, a);
+                return rhs_key(0).less_than(a.key(*x), or_equal);
             }
         }
     };
 
-    if constexpr (!std::is_same_v<Array, RHS>) {
-        APyFloatData scalar[Components];
+    if constexpr (scalar_rhs) {
+        FloatComparisonKey scalar[Components];
         if constexpr (Components == 1) {
-            scalar[0] = rhs.get_data();
+            scalar[0] = b.key(rhs.get_data());
         } else {
-            scalar[0] = rhs.real();
-            scalar[1] = rhs.imag();
+            scalar[0] = b.key(rhs.real());
+            scalar[1] = b.key(rhs.imag());
         }
         auto convert = [&](auto it, auto) { return compare(&*it, scalar); };
         return make_third_party_ndarray(
@@ -1415,6 +1485,29 @@ floating_point_array_compare(const Array& lhs, const RHS& rhs, std::string_view 
         nb::ndarray<bool> result(data, shape.size(), shape.data(), owner);
         return make_third_party_ndarray(result, get_array_library());
     }
+}
+
+// Compare directly into the boolean output. Subtracting first could round a
+// nonzero difference to zero and makes comparisons depend on the rounding mode.
+template <FloatComparison Op, std::size_t Components, class Array, class RHS>
+static ThirdPartyArray<bool>
+floating_point_array_compare(const Array& lhs, const RHS& rhs, std::string_view name)
+{
+    const auto a = lhs.spec();
+    const auto b = rhs.spec();
+    if (a == b) {
+        const FloatComparisonFormat<true> format { a };
+        return floating_point_array_compare_impl<Op, Components>(
+            lhs, rhs, name, format, format
+        );
+    }
+    return floating_point_array_compare_impl<Op, Components>(
+        lhs,
+        rhs,
+        name,
+        FloatComparisonFormat<false> { a },
+        FloatComparisonFormat<false> { b }
+    );
 }
 
 //! Iterator-based less-than function, comparing `abs(src1) < abs(src2)`

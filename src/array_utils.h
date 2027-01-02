@@ -12,6 +12,7 @@ namespace nb = nanobind;
 
 #include <algorithm>
 #include <cstddef>
+#include <memory>
 #include <unordered_set>
 #include <variant>
 #include <vector>
@@ -25,14 +26,14 @@ SrcIt matmul_rhs_column(
     std::size_t rows,
     std::size_t cols,
     std::size_t itemsize,
-    std::size_t worker
+    std::size_t slot
 )
 {
     if (cols == 1 || rows == 0) {
         return rhs;
     }
 
-    auto packed = cache + worker * rows * itemsize;
+    auto packed = cache + slot * rows * itemsize;
     for (std::size_t row = 0; row < rows; ++row) {
         std::copy_n(
             rhs + (row * cols + col) * itemsize, itemsize, packed + row * itemsize
@@ -54,13 +55,32 @@ void matmul_row_major(
     std::size_t itemsize
 )
 {
-    std::vector<APyFloatData> column(cols > 1 ? n * itemsize : 0);
-    for (std::size_t row = 0; row < rows; ++row) {
+    if (!rows || !cols) {
+        return;
+    }
+    const auto stride = n * itemsize;
+    std::unique_ptr<APyFloatData[]> packed;
+    std::size_t row = 0;
+    if (cols > 1 && n > 1) {
+        // Consume each column as we pack it for the first row. Keep it only
+        // if there are later rows that will reuse it.
+        packed.reset(new APyFloatData[rows == 1 ? stride : cols * stride]);
         for (std::size_t col = 0; col < cols; ++col) {
-            const auto b
-                = matmul_rhs_column(rhs, column.data(), col, n, cols, itemsize, 0);
+            const auto b = matmul_rhs_column(
+                rhs, packed.get(), col, n, cols, itemsize, rows == 1 ? 0 : col
+            );
+            inner_product(lhs, b, dst + col * itemsize, n);
+        }
+        rhs = packed.get();
+        ++row;
+    }
+    for (; row < rows; ++row) {
+        for (std::size_t col = 0; col < cols; ++col) {
             inner_product(
-                lhs + row * n * itemsize, b, dst + (row * cols + col) * itemsize, n
+                lhs + row * stride,
+                rhs + col * stride,
+                dst + (row * cols + col) * itemsize,
+                n
             );
         }
     }
@@ -163,6 +183,17 @@ cpp_axes_from_python(const std::optional<PyShapeParam_t>& python_axes, std::size
         std::iota(std::begin(result), std::end(result), 0);
     }
     return result;
+}
+
+//! Mark the normalized axes once, independent of their order.
+static inline std::vector<bool>
+reduction_mask(std::size_t ndim, const std::vector<std::size_t>& axes)
+{
+    std::vector<bool> reduced(ndim);
+    for (auto axis : axes) {
+        reduced[axis] = true;
+    }
+    return reduced;
 }
 
 /**

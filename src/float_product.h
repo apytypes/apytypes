@@ -2,6 +2,7 @@
 #define APYTYPES_FLOAT_PRODUCT_H
 
 #include "apyfloat_util.h"
+#include "array_utils.h"
 
 // A product cannot start from a rounded identity (e.g. +inf at bias 15 in
 // E4M3). Track which groups have seen a value independently of the output:
@@ -22,26 +23,47 @@ static auto unseeded_product(
 )
 {
     const auto spec = src.spec();
-    const auto strides = strides_from_shape(src._shape);
-    std::vector<std::size_t> kept;
+    // Both folds visit terms in row-major order. Count from the innermost
+    // dimension out, with zero group stride along each reduced axis.
+    struct Dimension {
+        std::size_t extent, group_stride, rewind;
+        std::size_t index = 0;
+    };
+    std::vector<Dimension> dims;
+    const auto reduced = reduction_mask(src._ndim, axes);
     std::size_t groups = 1;
-    for (std::size_t i = 0; i < src._ndim; ++i) {
-        if (std::find(axes.begin(), axes.end(), i) == axes.end()) {
-            kept.push_back(i);
-            groups *= src._shape[i];
+    for (std::size_t i = src._ndim; i-- > 0;) {
+        const auto extent = src._shape[i];
+        if (extent > 1) {
+            const auto stride = reduced[i] ? 0 : groups;
+            dims.push_back({ extent, stride, (extent - 1) * stride });
+        }
+        if (!reduced[i]) {
+            groups *= extent;
         }
     }
+    // Outer reduced axes just repeat the same sequence of groups. A full
+    // reduction therefore needs no counters at all.
+    while (!dims.empty() && !dims.back().group_stride) {
+        dims.pop_back();
+    }
     std::vector<bool> started(groups);
+    std::size_t next_group = 0;
     auto step = [&](auto acc, auto term) {
+        // Even a skipped NaN occupies a position in the traversal.
+        const auto group = next_group;
+        for (auto& dim : dims) {
+            if (++dim.index < dim.extent) {
+                next_group += dim.group_stride;
+                break;
+            }
+            dim.index = 0;
+            next_group -= dim.rewind;
+        }
         if (skip_nan && std::any_of(term, term + src._itemsize, [&](const auto& v) {
                 return is_nan(v, spec);
             })) {
             return;
-        }
-        const auto index = (term - src._data.cbegin()) / src._itemsize;
-        std::size_t group = 0;
-        for (auto dim : kept) {
-            group = group * src._shape[dim] + index / strides[dim] % src._shape[dim];
         }
         if (!started[group]) {
             std::copy_n(term, src._itemsize, acc);
@@ -61,7 +83,9 @@ static auto unseeded_product(
             spec.bias
         );
     } else {
-        return src.array_fold(axes, step, one, spec.exp_bits, spec.man_bits, spec.bias);
+        return src.array_fold_masked(
+            reduced, step, one, spec.exp_bits, spec.man_bits, spec.bias
+        );
     }
 }
 

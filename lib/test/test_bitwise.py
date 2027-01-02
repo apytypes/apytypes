@@ -10,6 +10,7 @@ from apytypes import (
     APyFixedArray,
     APyFixedCastContext,
     APyFloatArray,
+    APyFloatQuantizationContext,
     QuantizationMode,
 )
 
@@ -92,6 +93,20 @@ def test_float_subnormal_extension(op, cls, bias):
     assert op(a, b).is_identical(expected)
     for i in range(len(bits)):
         assert op(a[i], b[i]).is_identical(expected[i])
+
+
+def test_float_bitwise_uses_current_quantization():
+    # Rebiasing to 4 halves both subnormal significands before the OR.
+    a = APyCFloatArray.from_bits([(1, 3), (3, 1)], 3, 3, bias=5)
+    zeros = APyCFloatArray.from_bits([(0, 0)], 3, 3, bias=3)
+    for mode, expected in [
+        (QuantizationMode.TO_NEG, [(0, 1), (1, 0)]),
+        (QuantizationMode.TO_POS, [(1, 2), (2, 1)]),
+    ]:
+        with APyFloatQuantizationContext(mode):
+            assert (a | zeros).to_bits() == expected
+            assert (zeros | a).to_bits() == expected
+            assert (a[0] | zeros[0]).to_bits() == expected[0]
 
 
 def check_broadcast(op, lhs, rhs):
