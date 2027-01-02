@@ -1008,6 +1008,97 @@ leading_zeros_apyfixed(const APyFixed& fx)
     return std::max(0, zeros + 1);
 }
 
+// Real and interleaved complex arrays use the same component order. Keep
+// stochastic casts in that order, including draws for underflow and ties.
+static inline void cast_float_components(
+    const APyFloatData* src,
+    APyFloatData* dst,
+    std::size_t count,
+    APyFloatSpec input,
+    APyFloatSpec output,
+    QuantizationMode quantization
+)
+{
+    const auto [exp_bits, man_bits, bias, subnormals] = input;
+    const auto [new_exp_bits, new_man_bits, new_bias, new_subnormals] = output;
+    const exp_t SRC_MAX_EXP = (1ULL << exp_bits) - 1;
+    const exp_t DST_MAX_EXP = (1ULL << new_exp_bits) - 1;
+    const int SPEC_MAN_BITS_DELTA = new_man_bits - man_bits;
+    const std::int64_t BIAS_DELTA = std::int64_t(bias) - std::int64_t(new_bias);
+
+    // When the entire source range fits, even a subnormal that needs
+    // realignment is exact. Do not apply JAM or TRN_MAG to its zero tail.
+    const bool exact = (new_subnormals || !subnormals) && new_exp_bits >= exp_bits
+        && new_man_bits >= man_bits && new_bias >= bias
+        && new_bias - bias <= DST_MAX_EXP - SRC_MAX_EXP;
+    std::size_t start = 0;
+    if (exact
+        || (quantization != QuantizationMode::STOCH_EQUAL
+            && quantization != QuantizationMode::STOCH_WEIGHTED)) {
+        start = simd::vector_float_convert(
+            src,
+            dst,
+            count,
+            { simd::FloatInput::FIELDS, input, sizeof(APyFloatData) },
+            output,
+            1,
+            exact ? QuantizationMode::RND_CONV : quantization
+        );
+    }
+    if (start == count) {
+        return;
+    }
+    if (exact) {
+        for (std::size_t i = start; i < count; i++) {
+            dst[i] = array_floating_point_cast_no_quant(
+                src[i], input, SRC_MAX_EXP, DST_MAX_EXP, SPEC_MAN_BITS_DELTA, BIAS_DELTA
+            );
+        }
+        return;
+    }
+
+    const auto quantization_func = get_qntz_func(quantization);
+    const man_t DST_LEADING_ONE = (1ULL << new_man_bits);
+    const man_t SRC_HIDDEN_ONE = (1ULL << man_bits);
+
+    if (SPEC_MAN_BITS_DELTA >= 0) {
+        for (std::size_t i = start; i < count; i++) {
+            dst[i] = array_floating_point_cast_pos_man_delta(
+                src[i],
+                input,
+                output,
+                quantization,
+                quantization_func,
+                SRC_MAX_EXP,
+                DST_MAX_EXP,
+                DST_LEADING_ONE,
+                SPEC_MAN_BITS_DELTA,
+                SRC_HIDDEN_ONE,
+                BIAS_DELTA
+            );
+        }
+    } else {
+        const int SPEC_MAN_BITS_DELTA_REV = -SPEC_MAN_BITS_DELTA;
+        const man_t FINAL_STICKY = (1ULL << (SPEC_MAN_BITS_DELTA_REV - 1)) - 1;
+        for (std::size_t i = start; i < count; i++) {
+            dst[i] = array_floating_point_cast_neg_man_delta(
+                src[i],
+                input,
+                output,
+                quantization,
+                quantization_func,
+                SRC_MAX_EXP,
+                DST_MAX_EXP,
+                DST_LEADING_ONE,
+                SPEC_MAN_BITS_DELTA_REV,
+                SRC_HIDDEN_ONE,
+                FINAL_STICKY,
+                BIAS_DELTA
+            );
+        }
+    }
+}
+
 //! Translate the quantization mode for floating-point to the fixed-point equivalent.
 //! This is used for the mantissa so the sign must be taken into account.
 [[maybe_unused]] static APY_INLINE QuantizationMode

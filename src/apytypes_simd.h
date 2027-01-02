@@ -29,6 +29,26 @@ void vector_float_to_double(
     FloatToDouble scalar
 );
 
+// Packed words are either raw bit patterns or numeric input. Only the latter
+// is rounded; a field-to-field cast uses the caller's quantization mode.
+struct FloatInput {
+    enum Kind { FIELDS, BITS, IEEE, INTEGER } kind;
+    APyFloatSpec spec;
+    std::size_t bytes;
+    bool is_signed = false;
+};
+
+// Return the number of input components consumed. The caller handles the tail.
+std::size_t vector_float_convert(
+    const void* src,
+    APyFloatData* dst,
+    std::size_t size,
+    FloatInput input,
+    APyFloatSpec output,
+    std::size_t stride,
+    QuantizationMode mode = QuantizationMode::RND_CONV
+);
+
 // The original array loop handles short tails and blocks containing specials.
 struct FloatAddSub {
     APyFloatSpec spec;

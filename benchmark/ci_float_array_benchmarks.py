@@ -135,6 +135,27 @@ def test_float_matrix_creation_200(benchmark) -> None:
     benchmark(APyFloatArray.from_float, a, 4, 7)
 
 
+@pytest.mark.parametrize("subnormals", [False, True])
+@pytest.mark.parametrize("dtype", [np.float16, np.float32, np.float64, np.int64])
+def test_float_from_numpy_formats(benchmark, dtype, subnormals) -> None:
+    rng = np.random.default_rng(42)
+    a = rng.uniform(-1024, 1024, 40_000).astype(dtype)
+    benchmark(APyFloatArray.from_float, a, 6, 13, 28, subnormals=subnormals)
+
+
+def test_float_from_bits_numpy(benchmark) -> None:
+    a = np.random.default_rng(42).integers(1 << 20, size=40_000, dtype=np.uint32)
+    benchmark(APyFloatArray.from_bits, a, 6, 13, 28)
+
+
+@pytest.mark.parametrize("subnormals", [False, True])
+def test_float_cast_underflow(benchmark, subnormals) -> None:
+    a = APyFloatArray.from_float(
+        np.random.default_rng(42).uniform(-0.1, 0.1, 40_000), 6, 13, 28
+    )
+    benchmark(a.cast, 4, 3, 7, subnormals=subnormals)
+
+
 def test_float_list_creation_40000(benchmark) -> None:
     values = np.random.rand(40_000).tolist()
     benchmark(APyFloatArray.from_float, values, 4, 7)

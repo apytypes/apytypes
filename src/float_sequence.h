@@ -29,7 +29,15 @@ static bool try_write_float_bits(
         }
         APY_ASSERT(!count || 1 + format.exp_bits + format.man_bits <= 64);
         const auto* src = static_cast<const T*>(array.data());
-        for (std::size_t i = 0; i < count; ++i) {
+        const auto start = simd::vector_float_convert(
+            src,
+            dst,
+            count,
+            { simd::FloatInput::BITS, format, sizeof(T), std::is_signed_v<T> },
+            format,
+            STRIDE
+        );
+        for (std::size_t i = start; i < count; ++i) {
             const auto bits = static_cast<std::uint64_t>(src[i]);
             const auto upper = bits >> format.man_bits;
             dst[STRIDE * i] = format.canonical(
@@ -55,8 +63,16 @@ static bool try_write_float16(
 )
 {
     return try_read_float16(array, [&](auto src) {
+        const auto start = simd::vector_float_convert(
+            src.bytes,
+            dst,
+            count,
+            { simd::FloatInput::IEEE, src.format, 2 },
+            format,
+            STRIDE
+        );
         if (format == src.format) {
-            for (std::size_t i = 0; i < count; ++i) {
+            for (std::size_t i = start; i < count; ++i) {
                 const auto [sign, exp, man] = src.fields(i);
                 // A widened NaN payload never fits back into the source format.
                 dst[STRIDE * i] = { sign, exp, exp == src.max_exp && man ? 1 : man };
@@ -66,7 +82,7 @@ static bool try_write_float16(
 
         const exp_t dst_max_exp = (1u << format.exp_bits) - 1;
         const int dst_shift = format.man_bits - 52;
-        for (std::size_t i = 0; i < count; ++i) {
+        for (std::size_t i = start; i < count; ++i) {
             const auto [sign, exp, man] = src.widened_fields(i);
             checked_floating_point_from_fields(
                 sign, exp, man, format, dst_max_exp, dst_shift, dst[STRIDE * i]
@@ -81,6 +97,32 @@ static void write_float_components(
     const T* src, APyFloatData* dst, std::size_t count, const APyFloatSpec& format
 )
 {
+    using Input = simd::FloatInput;
+    std::size_t start = 0;
+    if constexpr (std::is_integral_v<T>) {
+        start = simd::vector_float_convert(
+            src,
+            dst,
+            count,
+            { Input::INTEGER, {}, sizeof(T), std::is_signed_v<T> },
+            format,
+            STRIDE
+        );
+    } else if constexpr (
+        std::numeric_limits<T>::is_iec559 && (sizeof(T) == 4 || sizeof(T) == 8)
+    ) {
+        constexpr auto spec = sizeof(T) == 4 ? APyFloatSpec { 8, 23, 127 }
+                                             : APyFloatSpec { 11, 52, 1023 };
+        start = simd::vector_float_convert(
+            src, dst, count, { Input::IEEE, spec, sizeof(T) }, format, STRIDE
+        );
+    }
+    if (start == count) {
+        return;
+    }
+    src += start;
+    dst += STRIDE * start;
+    count -= start;
     if constexpr (
         std::is_same_v<T, float> && std::numeric_limits<float>::is_iec559
         && sizeof(float) == sizeof(std::uint32_t)

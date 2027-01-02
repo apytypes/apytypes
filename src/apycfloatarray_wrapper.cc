@@ -84,9 +84,9 @@ static auto L_OP(const APyCFloatArray& lhs, const R_TYPE& rhs)
     if constexpr (multiply && is_same_v<R_TYPE, APyFloat>) {
         return lhs * rhs;
     } else if constexpr (multiply && is_same_v<R_TYPE, double>) {
-        return lhs * APyFloat::from_double(rhs, exp_bits, man_bits, bias);
+        return lhs * APyFloat::from_double(rhs, exp_bits, man_bits, bias, subnormals);
     } else if constexpr (multiply && is_same_v<R_TYPE, nb::int_>) {
-        return lhs * APyFloat::from_integer(rhs, exp_bits, man_bits, bias);
+        return lhs * APyFloat::from_integer(rhs, exp_bits, man_bits, bias, subnormals);
     } else if constexpr (compare && is_same_v<R_TYPE, nb::int_>) {
         return L_OP<L_FUNC>(lhs, APyFloat::comparison_integer(rhs));
     } else if constexpr (

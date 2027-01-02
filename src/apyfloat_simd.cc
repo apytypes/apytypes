@@ -186,7 +186,7 @@ namespace HWY_NAMESPACE {
         }
     }
 
-    template <Q Mode, bool SUBNORMALS, class D>
+    template <Q Mode, class D>
     HWY_INLINE void finish_result(
         D d,
         hn::Vec<D> sign,
@@ -208,9 +208,6 @@ namespace HWY_NAMESPACE {
         man = hn::IfThenElse(
             overflow, hn::IfThenElseZero(hn::Ne(saturate, zero), mask), man
         );
-        if constexpr (!SUBNORMALS) {
-            man = hn::IfThenZeroElse(hn::Eq(exp, zero), man);
-        }
     }
 
     // Two 64-bit vectors hold the exact products of up to 62-bit significands.
@@ -238,7 +235,7 @@ namespace HWY_NAMESPACE {
         hi = hn::Add(hn::MulEven(ah, bh), hn::ShiftRight<32>(mid));
     }
 
-    template <Q Mode, bool SUBNORMALS, bool WIDE, class D>
+    template <Q Mode, bool WIDE, class D>
     HWY_INLINE bool multiply_block(
         D d,
         const APyFloatSpec& spec,
@@ -265,7 +262,7 @@ namespace HWY_NAMESPACE {
         hn::Vec<D> product;
         if constexpr (WIDE) {
             // Normalize inputs instead of shifting a 128-bit product left.
-            if constexpr (SUBNORMALS) {
+            if (spec.subnormals) {
                 if (!hn::AllTrue(d, hn::Ne(hn::Min(ea, eb), zero))) {
                     const auto leading = hn::Set(d, T(63 - m));
                     const auto sx = hn::Sub(hn::LeadingZeroCount(mx), leading);
@@ -289,8 +286,8 @@ namespace HWY_NAMESPACE {
             product = hn::MulEven(hn::BitCast(d32, mx), hn::BitCast(d32, my));
 #endif
         }
-        const auto is_zero = hn::Eq(hn::Or(product, high), zero);
-        if constexpr (SUBNORMALS && !WIDE) {
+        auto is_zero = hn::Eq(hn::Or(product, high), zero);
+        if (spec.subnormals && !WIDE) {
             // Normalize a subnormal product only once, not each operand.
             if (!hn::AllTrue(d, hn::Ne(hn::Min(ea, eb), zero))) {
                 ea = hn::Max(ea, one);
@@ -311,7 +308,10 @@ namespace HWY_NAMESPACE {
         // not a second rounding. Defer extreme shifts to the scalar underflow rules.
         const auto base = hn::Add(bias, one);
         auto adjusted = sum;
-        if (!WIDE || !hn::AllTrue(d, hn::Ge(sum, base))) {
+        if (!spec.subnormals) {
+            // Flush the exact product, even if it would round up to a normal.
+            is_zero = hn::Or(is_zero, hn::Lt(sum, base));
+        } else if (!WIDE || !hn::AllTrue(d, hn::Ge(sum, base))) {
             adjusted = hn::Max(sum, base);
             const auto extra = hn::IfThenZeroElse(is_zero, hn::Sub(adjusted, sum));
             discard = hn::Add(discard, extra);
@@ -340,11 +340,11 @@ namespace HWY_NAMESPACE {
         );
         const auto mask = hn::Sub(hidden, one);
         man = hn::And(rounded, mask);
-        finish_result<Mode, SUBNORMALS>(d, sign, exp, man, max_exp, mask);
+        finish_result<Mode>(d, sign, exp, man, max_exp, mask);
         return true;
     }
 
-    template <typename T, Q Mode, bool WIDE = false, bool SUBNORMALS = true, class Op>
+    template <typename T, Q Mode, bool WIDE = false, class Op>
     HWY_NOINLINE void binary_loop(
         const Op& op,
         const APyFloatData* lhs,
@@ -422,7 +422,7 @@ namespace HWY_NAMESPACE {
             if constexpr (std::is_same_v<Op, FloatMultiply>) {
                 const auto sign = hn::Xor(sa, sb);
                 hn::Vec<decltype(d)> exp, man;
-                if (!multiply_block<Mode, SUBNORMALS, WIDE>(
+                if (!multiply_block<Mode, WIDE>(
                         d, op.spec, sign, ea, ma, eb, mb, hidden, max_exp, exp, man
                     )) {
                     op.scalar(op.context, a, b, dst + i, lanes);
@@ -437,7 +437,7 @@ namespace HWY_NAMESPACE {
                 // the broadcast inputs or store anything until both products succeed.
                 sa = hn::Xor(hn::DupEven(a_sign), b_sign);
                 sb = hn::Xor(hn::DupOdd(a_sign), hn::Reverse2(d, b_sign));
-                if (!multiply_block<Mode, SUBNORMALS, WIDE>(
+                if (!multiply_block<Mode, WIDE>(
                         d,
                         op.spec,
                         sa,
@@ -450,7 +450,7 @@ namespace HWY_NAMESPACE {
                         ea,
                         ma
                     )
-                    || !multiply_block<Mode, SUBNORMALS, WIDE>(
+                    || !multiply_block<Mode, WIDE>(
                         d,
                         op.spec,
                         sb,
@@ -483,7 +483,7 @@ namespace HWY_NAMESPACE {
                 hn::IfThenElse(swap, ma, mb),
                 hn::IfThenElseZero(hn::Ne(ey, zero), hidden)
             ));
-            if constexpr (SUBNORMALS) {
+            if (op.spec.subnormals) {
                 ex = hn::Max(ex, one);
                 ey = hn::Max(ey, one);
             }
@@ -516,11 +516,22 @@ namespace HWY_NAMESPACE {
             ex = hn::IfThenZeroElse(cancel, ex);
             // Stop normalization at the subnormal boundary. The hidden bit of
             // the rounded result contributes one to the exponent (two on carry).
-            const auto left = hn::Min(ex, hn::Sub(hn::LeadingZeroCount(sum), leading));
-            const auto norm = hn::Or(hn::Shl(sum, left), sticky);
+            const auto needed = hn::Sub(hn::LeadingZeroCount(sum), leading);
+            const auto left = hn::Min(ex, needed);
+            auto norm = hn::Or(hn::Shl(sum, left), sticky);
+            // Mask before rounding so flushed lanes consume no stochastic draws.
+            const auto tiny = hn::Gt(needed, ex);
+            if (!op.spec.subnormals) {
+                norm = hn::IfThenZeroElse(tiny, norm);
+            }
             auto rounded = round_magnitude<Mode>(
                 d, hn::ShiftRightSame(norm, discard), hn::And(norm, low), half, sign
             );
+            if constexpr (Mode == Q::JAM || Mode == Q::TRN_MAG) {
+                if (!op.spec.subnormals) {
+                    rounded = hn::IfThenZeroElse(tiny, rounded);
+                }
+            }
             if constexpr (Mode == Q::TRN_MAG) {
                 // The wide scalar path returns signed zero before quantization.
                 if (m > 59) {
@@ -529,7 +540,7 @@ namespace HWY_NAMESPACE {
             }
             auto exp = hn::Add(hn::Sub(ex, left), hn::ShiftRightSame(rounded, int(m)));
             auto man = hn::And(rounded, mask);
-            finish_result<Mode, SUBNORMALS>(d, sign, exp, man, max_exp, mask);
+            finish_result<Mode>(d, sign, exp, man, max_exp, mask);
             store_float(d, dst + i, sign, exp, man);
         }
         if (end != n) {
@@ -603,6 +614,278 @@ namespace HWY_NAMESPACE {
         op.scalar(op.context, lhs, rhs, dst, n);
     }
 
+#if HWY_TARGET != HWY_SCALAR && HWY_HAVE_INTEGER64
+    // NumPy buffers need not be aligned. Read the object representation, even
+    // for IEEE input, and only sign extend signed integer dtypes.
+    template <class T, class D>
+    HWY_INLINE hn::Vec<D> load_words(D d, const unsigned char* src)
+    {
+        const hn::Rebind<T, D> small;
+        const hn::Repartition<unsigned char, decltype(small)> bytes;
+        const auto v = hn::BitCast(small, hn::LoadU(bytes, src));
+        if constexpr (sizeof(T) == 8) {
+            return hn::BitCast(d, v);
+        } else if constexpr (std::is_signed_v<T>) {
+            return hn::BitCast(d, hn::PromoteTo(hn::RebindToSigned<D>(), v));
+        } else {
+            return hn::PromoteTo(d, v);
+        }
+    }
+
+    template <class D>
+    HWY_INLINE hn::Vec<D> load_words(D d, const unsigned char* src, FloatInput input)
+    {
+        switch (input.bytes) {
+        case 1:
+            return input.is_signed ? load_words<std::int8_t>(d, src)
+                                   : load_words<std::uint8_t>(d, src);
+        case 2:
+            return input.is_signed ? load_words<std::int16_t>(d, src)
+                                   : load_words<std::uint16_t>(d, src);
+        case 4:
+            return input.is_signed ? load_words<std::int32_t>(d, src)
+                                   : load_words<std::uint32_t>(d, src);
+        default:
+            return load_words<std::uint64_t>(d, src);
+        }
+    }
+
+    template <class D>
+    HWY_INLINE void store_real_as_complex(
+        D d, APyFloatData* dst, hn::Vec<D> sign, hn::Vec<D> exp, hn::Vec<D> man
+    )
+    {
+        // Interleave a positive zero imaginary component with each real value.
+        HWY_ALIGN std::uint64_t words[hn::MaxLanes(d) * 4];
+#if HWY_IS_BIG_ENDIAN
+        const auto header = hn::Or(hn::ShiftLeft<56>(sign), exp);
+#else
+        const auto header = hn::Or(sign, hn::ShiftLeft<32>(exp));
+#endif
+        hn::StoreInterleaved4(header, man, hn::Zero(d), hn::Zero(d), d, words);
+        std::memcpy(dst, words, 2 * hn::Lanes(d) * sizeof(APyFloatData));
+    }
+
+    // sig has its leading one at bit 63. Keep that bit through rounding so
+    // carries, including the first normal and a zero-width fraction, work alike.
+    template <class D>
+    HWY_INLINE void convert_significand(
+        D d,
+        hn::Vec<D> sig,
+        hn::Vec<D> sign,
+        hn::Vec<D>& exp,
+        hn::Vec<D>& man,
+        int src_bits,
+        const APyFloatSpec& output,
+        Q mode
+    )
+    {
+        const int m = output.man_bits;
+        const int discard = 63 - m;
+        const auto zero = hn::Zero(d);
+        const auto one = hn::Set(d, 1);
+        const auto half = hn::Set(d, 1ULL << (discard - 1));
+        const auto mask = hn::Set(d, (1ULL << m) - 1);
+        const auto max_exp = hn::Set(d, (1ULL << output.exp_bits) - 1);
+        auto is_zero = hn::Eq(sig, zero);
+        // exp is a rebased exponent in two's complement. Denormalize before
+        // rounding, retaining a sticky bit even for shifts of 64 or more.
+        const auto tiny = hn::Ge(hn::Sub(exp, one), hn::Set(d, 1ULL << 63));
+        auto distance = zero;
+        if (!output.subnormals) {
+            is_zero = hn::Or(is_zero, tiny);
+        } else if (!hn::AllFalse(d, tiny)) {
+            distance
+                = hn::IfThenElseZero(tiny, hn::Min(hn::Sub(one, exp), hn::Set(d, 63)));
+            const auto shifted = hn::Shr(sig, distance);
+            const auto lost = hn::Ne(hn::Shl(shifted, distance), sig);
+            sig = hn::Or(shifted, hn::IfThenElseZero(lost, one));
+        }
+        const auto keep = hn::ShiftRightSame(sig, discard);
+        const auto tail = hn::And(sig, hn::Set(d, (1ULL << discard) - 1));
+        exp = hn::IfThenZeroElse(tiny, hn::Sub(exp, one));
+        auto finish = [&](auto tag) {
+            constexpr auto q = decltype(tag)::value;
+            auto rounded = round_magnitude<q>(d, keep, tail, half, sign);
+            if constexpr (q == Q::TRN_MAG || q == Q::JAM) {
+                // These modes can change exact values, but only when the
+                // scalar cast actually removes bits.
+                if (m >= src_bits) {
+                    rounded = hn::IfThenElse(
+                        hn::Le(distance, hn::Set(d, m - src_bits)), keep, rounded
+                    );
+                }
+            }
+            exp = hn::Add(exp, hn::ShiftRightSame(rounded, m));
+            man = hn::And(rounded, mask);
+            finish_result<q>(d, sign, exp, man, max_exp, mask);
+        };
+        if (mode == Q::RND_CONV) {
+            finish(std::integral_constant<Q, Q::RND_CONV> {});
+        } else {
+            dispatch_quantization_mode(mode, finish);
+        }
+        exp = hn::IfThenZeroElse(is_zero, exp);
+        man = hn::IfThenZeroElse(is_zero, man);
+    }
+
+    template <class D>
+    HWY_INLINE void convert_fields(
+        D d,
+        hn::Vec<D> sign,
+        hn::Vec<D>& exp,
+        hn::Vec<D>& man,
+        FloatInput input,
+        const APyFloatSpec& output,
+        Q mode
+    )
+    {
+        const auto src = input.spec;
+        const auto zero = hn::Zero(d);
+        const auto one = hn::Set(d, 1);
+        const auto special = hn::Eq(exp, hn::Set(d, (1ULL << src.exp_bits) - 1));
+        const auto payload = man;
+        if (src != output) {
+            const auto delta = hn::Set(d, std::uint64_t(output.bias) - src.bias);
+            auto sig = hn::ShiftLeftSame(man, 63 - src.man_bits);
+            const auto exp_zero = hn::Eq(exp, zero);
+            exp = hn::Add(exp, delta);
+            // Normalize subnormals without ever shifting by the lane width.
+            const auto normal = hn::Or(sig, hn::Set(d, 1ULL << 63));
+            if (!src.subnormals) {
+                sig = hn::IfThenZeroElse(exp_zero, normal);
+            } else if (!hn::AllFalse(d, exp_zero)) {
+                const auto shift = hn::Min(hn::LeadingZeroCount(sig), hn::Set(d, 63));
+                sig = hn::IfThenElse(exp_zero, hn::Shl(sig, shift), normal);
+                exp = hn::IfThenElse(
+                    exp_zero, hn::Sub(hn::Add(delta, one), shift), exp
+                );
+            } else {
+                sig = normal;
+            }
+            convert_significand(d, sig, sign, exp, man, src.man_bits, output, mode);
+        }
+        if (!hn::AllFalse(d, special)) {
+            auto nan = payload;
+            if (input.kind == FloatInput::IEEE && src.man_bits < 52) {
+                // Numeric NumPy input follows widening to double, unlike
+                // raw fields. Only binary16 preserves signaling NaNs.
+                nan = hn::ShiftLeftSame(payload, 52 - src.man_bits);
+                if (src.man_bits != 10) {
+                    nan = hn::Or(
+                        nan,
+                        hn::IfThenElseZero(
+                            hn::Ne(payload, zero), hn::Set(d, 1ULL << 51)
+                        )
+                    );
+                }
+            }
+            nan = hn::IfThenElse(
+                hn::Lt(nan, hn::Set(d, 1ULL << output.man_bits)), nan, one
+            );
+            man = hn::IfThenElse(special, nan, man);
+            exp = hn::IfThenElse(
+                special, hn::Set(d, (1ULL << output.exp_bits) - 1), exp
+            );
+        }
+    }
+#endif
+
+    HWY_ATTR std::size_t float_convert(
+        const void* src,
+        APyFloatData* dst,
+        std::size_t n,
+        FloatInput input,
+        APyFloatSpec output,
+        std::size_t stride,
+        Q mode
+    )
+    {
+#if HWY_TARGET != HWY_SCALAR && HWY_HAVE_INTEGER64
+        if constexpr (packed_layout) {
+            constexpr hn::CappedTag<std::uint64_t, 8> d;
+            const auto lanes = hn::Lanes(d);
+            const auto end = n - n % lanes;
+            const auto s = input.spec;
+            const auto exp_mask = hn::Set(d, (1ULL << s.exp_bits) - 1);
+            const auto man_mask = hn::Set(d, (1ULL << s.man_bits) - 1);
+            for (std::size_t i = 0; i < end; i += lanes) {
+                hn::Vec<decltype(d)> sign, exp, man, high;
+                if (input.kind == FloatInput::FIELDS) {
+                    load_float(
+                        d,
+                        static_cast<const APyFloatData*>(src) + i,
+                        sign,
+                        exp,
+                        man,
+                        high
+                    );
+                    // Raw constructors can supply fields outside the format.
+                    if (!hn::AllTrue(
+                            d, hn::And(hn::Le(exp, exp_mask), hn::Le(man, man_mask))
+                        )) {
+                        return i;
+                    }
+                } else {
+                    const auto bits = load_words(
+                        d,
+                        static_cast<const unsigned char*>(src) + i * input.bytes,
+                        input
+                    );
+                    if (input.kind == FloatInput::INTEGER) {
+                        // Never route 64-bit integers through double: the low
+                        // bits can decide rounding even for a short destination.
+                        sign = input.is_signed ? hn::ShiftRight<63>(bits) : hn::Zero(d);
+                        const auto mag
+                            = hn::Add(hn::Xor(bits, hn::Sub(hn::Zero(d), sign)), sign);
+                        const auto shift
+                            = hn::Min(hn::LeadingZeroCount(mag), hn::Set(d, 63));
+                        exp = hn::Sub(hn::Set(d, 63ULL + output.bias), shift);
+                        convert_significand(
+                            d,
+                            hn::Shl(mag, shift),
+                            sign,
+                            exp,
+                            man,
+                            63,
+                            output,
+                            Q::RND_CONV
+                        );
+                    } else {
+                        const auto upper = hn::ShiftRightSame(bits, s.man_bits);
+                        sign = hn::And(
+                            hn::ShiftRightSame(upper, s.exp_bits), hn::Set(d, 1)
+                        );
+                        exp = hn::And(upper, exp_mask);
+                        man = hn::And(bits, man_mask);
+                    }
+                }
+                if (input.kind == FloatInput::FIELDS
+                    || input.kind == FloatInput::IEEE) {
+                    convert_fields(d, sign, exp, man, input, output, mode);
+                } else if (input.kind == FloatInput::BITS && !output.subnormals) {
+                    man = hn::IfThenZeroElse(hn::Eq(exp, hn::Zero(d)), man);
+                }
+                if (stride == 1) {
+                    store_float(d, dst + i, sign, exp, man);
+                } else {
+                    store_real_as_complex(d, dst + 2 * i, sign, exp, man);
+                }
+            }
+            return end;
+        }
+#else
+        (void)src;
+        (void)dst;
+        (void)n;
+        (void)input;
+        (void)output;
+        (void)stride;
+        (void)mode;
+#endif
+        return 0;
+    }
+
     HWY_ATTR void float_to_double(
         const APyFloatData* src,
         double* dst,
@@ -611,7 +894,8 @@ namespace HWY_NAMESPACE {
         FloatToDouble scalar
     )
     {
-        const bool binary64 = spec == APyFloatSpec { 11, 52, 1023 };
+        // Exponent-zero fields are already canonical in a flush-to-zero array.
+        const bool binary64 = spec == APyFloatSpec { 11, 52, 1023, spec.subnormals };
         std::size_t i = 0;
 #if HWY_TARGET != HWY_SCALAR && HWY_HAVE_INTEGER64 && HWY_HAVE_FLOAT64
         if constexpr (packed_layout) {
@@ -626,8 +910,9 @@ namespace HWY_NAMESPACE {
             const auto max_man = hn::Set(d, (1ULL << spec.man_bits) - 1);
             const auto delta = hn::Set(d, std::uint64_t(1023) - spec.bias);
             const int shift = 52 - spec.man_bits;
-            // Even the smallest nonzero subnormal becomes a normal double.
-            const bool exact = shift >= 0 && spec.bias <= 1023u - spec.man_bits
+            // Even the smallest nonzero input becomes a normal double.
+            const bool exact = shift >= 0
+                && spec.bias <= 1023u - (spec.subnormals ? spec.man_bits : 0)
                 && src_max - 1 <= 1023ULL + spec.bias;
             const auto inf = hn::Set(d, 0x7ff0000000000000ULL);
             const auto below_half
@@ -638,12 +923,14 @@ namespace HWY_NAMESPACE {
                 // Raw constructors can supply fields wider than the format.
                 auto fallback = hn::Or(hn::Gt(exp, max_exp), hn::Gt(man, max_man));
                 auto magnitude = hn::Or(hn::ShiftLeft<52>(exp), man);
-                if (exact) {
+                if (exact && !binary64) {
                     const auto fraction = hn::ShiftLeftSame(man, shift);
                     magnitude
                         = hn::Or(hn::ShiftLeft<52>(hn::Add(exp, delta)), fraction);
                     const auto exp_zero = hn::Eq(exp, zero);
-                    if (!hn::AllFalse(d, exp_zero)) {
+                    if (!spec.subnormals) {
+                        magnitude = hn::IfThenZeroElse(exp_zero, magnitude);
+                    } else if (!hn::AllFalse(d, exp_zero)) {
                         // Insert a hidden one at the minimum normal exponent
                         // and subtract it exactly. Neither operand nor any
                         // nonzero difference can be subnormal in binary64.
@@ -768,6 +1055,22 @@ HWY_EXPORT(float_add_sub);
 HWY_EXPORT(float_multiply);
 HWY_EXPORT(complex_float_multiply);
 HWY_EXPORT(float_to_double);
+HWY_EXPORT(float_convert);
+
+std::size_t vector_float_convert(
+    const void* src,
+    APyFloatData* dst,
+    std::size_t size,
+    FloatInput input,
+    APyFloatSpec output,
+    std::size_t stride,
+    QuantizationMode mode
+)
+{
+    return HWY_DYNAMIC_DISPATCH(float_convert)(
+        src, dst, size, input, output, stride, mode
+    );
+}
 
 void vector_float_to_double(
     const APyFloatData* src,

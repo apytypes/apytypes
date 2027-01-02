@@ -997,11 +997,8 @@ APyCFloatArray APyCFloatArray::operator*(const APyCFloat& rhs) const
 
 APyCFloatArray APyCFloatArray::operator*(const APyFloat& rhs) const
 {
-    const auto res_exp_bits = std::max(exp_bits, rhs.get_exp_bits());
-    const auto res_man_bits = std::max(man_bits, rhs.get_man_bits());
-    const exp_t res_bias = calc_bias(res_exp_bits, spec(), rhs.spec());
     APyCFloatArray res(
-        APyBufferForOverwrite {}, _shape, { res_exp_bits, res_man_bits, res_bias }
+        APyBufferForOverwrite {}, _shape, promoted_float_spec(spec(), rhs.spec())
     );
 
     // Scale both interleaved components directly, without imaginary zero products.
@@ -1176,68 +1173,14 @@ APyCFloatArray APyCFloatArray::_cast(
         { new_exp_bits, new_man_bits, new_bias, new_subnormals }
     );
 
-    const exp_t SRC_MAX_EXP = (1ULL << exp_bits) - 1;
-    const exp_t DST_MAX_EXP = (1ULL << new_exp_bits) - 1;
-    const int SPEC_MAN_BITS_DELTA = new_man_bits - man_bits;
-    const std::int64_t BIAS_DELTA = std::int64_t(bias) - std::int64_t(new_bias);
-
-    // Use the faster method only if the destination covers the source exponent range.
-    if ((new_subnormals || !subnormals) && new_exp_bits >= exp_bits
-        && new_man_bits >= man_bits && new_bias >= bias
-        && new_bias - bias <= DST_MAX_EXP - SRC_MAX_EXP) {
-        for (std::size_t i = 0; i < _data.size(); i++) {
-            result._data[i] = array_floating_point_cast_no_quant(
-                _data[i],
-                spec(),
-                SRC_MAX_EXP,
-                DST_MAX_EXP,
-                SPEC_MAN_BITS_DELTA,
-                BIAS_DELTA
-            );
-        }
-        return result;
-    }
-
-    const auto quantization_func = get_qntz_func(quantization);
-    const man_t DST_LEADING_ONE = (1ULL << new_man_bits);
-    const man_t SRC_HIDDEN_ONE = (1ULL << man_bits);
-
-    if (SPEC_MAN_BITS_DELTA >= 0) {
-        for (std::size_t i = 0; i < _data.size(); i++) {
-            result._data[i] = array_floating_point_cast_pos_man_delta(
-                _data[i],
-                spec(),
-                result.spec(),
-                quantization,
-                quantization_func,
-                SRC_MAX_EXP,
-                DST_MAX_EXP,
-                DST_LEADING_ONE,
-                SPEC_MAN_BITS_DELTA,
-                SRC_HIDDEN_ONE,
-                BIAS_DELTA
-            );
-        }
-    } else {
-        const int SPEC_MAN_BITS_DELTA_REV = -SPEC_MAN_BITS_DELTA;
-        const man_t FINAL_STICKY = (1ULL << (SPEC_MAN_BITS_DELTA_REV - 1)) - 1;
-        for (std::size_t i = 0; i < _data.size(); i++) {
-            result._data[i] = array_floating_point_cast_neg_man_delta(
-                _data[i],
-                spec(),
-                result.spec(),
-                quantization,
-                quantization_func,
-                SRC_MAX_EXP,
-                DST_MAX_EXP,
-                DST_LEADING_ONE,
-                SPEC_MAN_BITS_DELTA_REV,
-                SRC_HIDDEN_ONE,
-                FINAL_STICKY,
-                BIAS_DELTA
-            );
-        }
-    }
+    cast_float_components(
+        _data.data(),
+        result._data.data(),
+        _data.size(),
+        spec(),
+        result.spec(),
+        quantization
+    );
 
     return result;
 }

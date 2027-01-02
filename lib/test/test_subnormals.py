@@ -193,6 +193,59 @@ def test_numpy_inputs():
 
 
 @pytest.mark.parametrize("cls", [ap.APyFloatArray, ap.APyCFloatArray])
+@pytest.mark.parametrize("bits", [0, 3, 15, 29, 31, 32, 52, 61])
+def test_array_underflow_blocks(cls, bits):
+    # Include full SIMD blocks, a tail, and cancellation between adjacent normals.
+    fmt = dict(FTZ, man_bits=bits)
+    values = [MIN, -MIN, 2 * MIN, -2 * MIN, 1.0, -0.0] * 6 + [-MIN]
+    a = cls.from_float(values, **fmt)
+    b = cls.from_float([0.5] * len(values), **fmt)
+    c = cls.from_float([MIN * (1 + 2.0 ** -min(bits, 10))] * len(values), **fmt)
+    for mode in (
+        ap.QuantizationMode.TIES_EVEN,
+        ap.QuantizationMode.TRN_AWAY,
+        ap.QuantizationMode.JAM,
+    ):
+        with ap.APyFloatQuantizationContext(mode):
+            for result, expected in (
+                (a * b, [x * y for x, y in zip(a, b, strict=True)]),
+                (a - c, [x - y for x, y in zip(a, c, strict=True)]),
+                (a * 0.5, [x * 0.5 for x in a]),
+            ):
+                assert not result.subnormals
+                assert result.to_bits() == [x.to_bits() for x in expected]
+    assert not (a * 2).subnormals
+    assert (a * ap.fp(0.5, 5, bits)).subnormals
+
+
+@pytest.mark.parametrize("cls", [ap.APyFloatArray, ap.APyCFloatArray])
+def test_array_flush_before_rounding(cls):
+    tiny = MIN * BELOW_ONE
+    values = [tiny, -tiny, MIN, -MIN] * 9 + [-tiny]
+    source = cls.from_float(values, 8, 23)
+    expected = [0, 0x8000, 0x400, 0x8400] * 9 + [0x8000]
+    assert source.cast(**FTZ).real.to_bits() == expected
+    a = cls.from_float([MIN, -MIN] * 17, **FTZ)
+    assert (a * BELOW_ONE).real.to_bits() == [0, 0x8000] * 17
+    np = pytest.importorskip("numpy")
+    assert cls.from_float(np.asarray(values), **FTZ).real.to_bits() == expected
+
+
+@pytest.mark.parametrize("cls", [ap.APyFloatArray, ap.APyCFloatArray])
+@pytest.mark.parametrize("dtype", ["float16", "float32", "float64"])
+def test_numpy_underflow_blocks(cls, dtype):
+    np = pytest.importorskip("numpy")
+    values = np.array([MIN, -MIN / 2, -0.0, MIN / 2, -MIN] * 7, dtype=dtype)
+    actual = cls.from_float(values, **FTZ)
+    assert actual.real.to_bits() == [0x400, 0x8000, 0x8000, 0, 0x8400] * 7
+    raw = np.array([0x400, 0x8200, 0x8000, 0x200, 0x8400] * 7, dtype=np.uint16)
+    if cls is ap.APyCFloatArray:
+        raw = np.column_stack((raw, np.zeros_like(raw)))
+    assert cls.from_bits(raw, **FTZ).is_identical(actual)
+    assert actual.cast(subnormals=True).cast(subnormals=False).is_identical(actual)
+
+
+@pytest.mark.parametrize("cls", [ap.APyFloatArray, ap.APyCFloatArray])
 def test_accumulator_boundaries(cls):
     a = cls.from_float([MIN, MIN], **FTZ)
     b = cls.from_float([0.5, 0.5], **FTZ)

@@ -19,7 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `OverflowMode.ERROR` raises `OverflowError` on overflow in real and complex
   fixed-point casts and accumulators.
 - Specializations for complex-real fixed-point multiplication and division.
-- SIMD floating-point addition/subtraction and multiplication.
+- SIMD floating-point array addition, subtraction, multiplication, casts,
+  and NumPy conversions, with or without subnormals.
 - Complex-real fixed-point matrix multiplication.
 - Arithmetic between real fixed- and floating-point scalars or arrays and
   Python `complex` values, and between `APyFloatArray` and `APyCFloat`.
