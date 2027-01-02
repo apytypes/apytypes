@@ -139,3 +139,5 @@
    .. autoproperty:: man_bits
 
    .. autoproperty:: bias
+
+   .. autoproperty:: subnormals

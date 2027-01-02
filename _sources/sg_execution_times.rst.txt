@@ -6,7 +6,7 @@
 
 Computation times
 =================
-**00:08.506** total execution time for 17 files **from all galleries**:
+**00:08.553** total execution time for 17 files **from all galleries**:
 
 .. container::
 
@@ -33,46 +33,46 @@ Computation times
      - Time
      - Mem (MB)
    * - :ref:`sphx_glr_examples_test_fp8_mul.py` (``../examples/test_fp8_mul.py``)
-     - 00:02.754
+     - 00:02.664
      - 0.0
    * - :ref:`sphx_glr_examples_fixed_point_fft.py` (``../examples/fixed_point_fft.py``)
-     - 00:02.449
+     - 00:02.459
      - 0.0
    * - :ref:`sphx_glr_examples_numpy_integration.py` (``../examples/numpy_integration.py``)
-     - 00:00.927
+     - 00:00.954
      - 0.0
    * - :ref:`sphx_glr_examples_stochastic_rounding.py` (``../examples/stochastic_rounding.py``)
-     - 00:00.542
+     - 00:00.589
      - 0.0
    * - :ref:`sphx_glr_examples_cordic.py` (``../examples/cordic.py``)
-     - 00:00.299
+     - 00:00.302
      - 0.0
    * - :ref:`sphx_glr_examples_reciprocal_lookup.py` (``../examples/reciprocal_lookup.py``)
-     - 00:00.256
-     - 0.0
-   * - :ref:`sphx_glr_examples_ode_solver.py` (``../examples/ode_solver.py``)
-     - 00:00.228
+     - 00:00.261
      - 0.0
    * - :ref:`sphx_glr_examples_tensor_core.py` (``../examples/tensor_core.py``)
-     - 00:00.221
+     - 00:00.237
+     - 0.0
+   * - :ref:`sphx_glr_examples_ode_solver.py` (``../examples/ode_solver.py``)
+     - 00:00.236
      - 0.0
    * - :ref:`sphx_glr_examples_iir_limit_cycles.py` (``../examples/iir_limit_cycles.py``)
-     - 00:00.204
+     - 00:00.207
      - 0.0
    * - :ref:`sphx_glr_examples_ldlt_matrix_inversion.py` (``../examples/ldlt_matrix_inversion.py``)
-     - 00:00.201
-     - 0.0
-   * - :ref:`sphx_glr_examples_vectorrotation.py` (``../examples/vectorrotation.py``)
-     - 00:00.121
+     - 00:00.203
      - 0.0
    * - :ref:`sphx_glr_examples_approximate_multiplication.py` (``../examples/approximate_multiplication.py``)
-     - 00:00.118
+     - 00:00.123
+     - 0.0
+   * - :ref:`sphx_glr_examples_vectorrotation.py` (``../examples/vectorrotation.py``)
+     - 00:00.120
      - 0.0
    * - :ref:`sphx_glr_examples_float8.py` (``../examples/float8.py``)
-     - 00:00.104
+     - 00:00.112
      - 0.0
    * - :ref:`sphx_glr_examples_single_precision_inner_product.py` (``../examples/single_precision_inner_product.py``)
-     - 00:00.066
+     - 00:00.070
      - 0.0
    * - :ref:`sphx_glr_examples_apyfloat.py` (``../examples/apyfloat.py``)
      - 00:00.010

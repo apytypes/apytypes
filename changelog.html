@@ -326,6 +326,8 @@ and this project adheres to <a class="reference external" href="https://semver.o
 <section id="added">
 <h3>Added<a class="headerlink" href="#added" title="Link to this heading">¶</a></h3>
 <ul class="simple">
+<li><p>Floating-point scalars, arrays and accumulators support <code class="docutils literal notranslate"><span class="pre">subnormals=False</span></code>
+to flush tiny values to signed zero before rounding.</p></li>
 <li><p>Select complex floating-point division algorithms with <code class="docutils literal notranslate"><span class="pre">ComplexDivisionMode</span></code>,
 <code class="docutils literal notranslate"><span class="pre">set_complex_division_mode</span></code> and <code class="docutils literal notranslate"><span class="pre">APyCFloatDivisionContext</span></code>. The default remains
 Smith’s method. <code class="docutils literal notranslate"><span class="pre">EXACT</span></code> rounds each component only once.</p></li>

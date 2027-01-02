@@ -337,6 +337,12 @@ format is also the default accumulator and result format. Use
 <a class="reference internal" href="api/context.html#apytypes.APyFloatAccumulatorContext" title="apytypes.APyFloatAccumulatorContext"><code class="xref py py-class docutils literal notranslate"><span class="pre">apytypes.APyFloatAccumulatorContext</span></code></a> to choose a different format
 for the products, sums and result. Changing just the format does <strong>not</strong>
 fuse the multiplication and addition.</p>
+<p>The accumulator inherits subnormal support if either operand supports it.
+Pass <code class="docutils literal notranslate"><span class="pre">subnormals=False</span></code> to the context to flush tiny results to signed
+zero before each rounding step. With separate operations this applies to
+both products and sums. With fused operations only the group result is
+flushed: two exact products of half the smallest normal can sum to a
+normal value.</p>
 <p>Matrix multiplication applies this rule to each row and column pair.
 <a class="reference internal" href="api/arrayfunctions.html#apytypes.convolve" title="apytypes.convolve"><code class="xref py py-func docutils literal notranslate"><span class="pre">apytypes.convolve()</span></code></a> uses the same arithmetic for each overlap.
 For <a class="reference internal" href="api/apycfloatarray.html#apytypes.APyCFloatArray" title="apytypes.APyCFloatArray"><code class="xref py py-class docutils literal notranslate"><span class="pre">apytypes.APyCFloatArray</span></code></a>, APyTypes normally rounds the four real

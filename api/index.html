@@ -338,6 +338,30 @@
 <li class="toctree-l1"><a class="reference internal" href="utils.html">Utility functions</a></li>
 </ul>
 </div>
+<section id="floating-point-formats-without-subnormals">
+<h2>Floating-point formats without subnormals<a class="headerlink" href="#floating-point-formats-without-subnormals" title="Link to this heading">¶</a></h2>
+<div class="versionadded">
+<p><span class="versionmodified added">Added in version 0.6: </span>The <code class="docutils literal notranslate"><span class="pre">subnormals</span></code> keyword argument.</p>
+</div>
+<p>By default, real and complex floating-point types support gradual underflow.
+Pass <code class="docutils literal notranslate"><span class="pre">subnormals=False</span></code> to flush nonzero magnitudes below the smallest
+normal number, <span class="math notranslate nohighlight">\(2^{1-\mathrm{bias}}\)</span>, to zero with the same sign.
+This happens <strong>before rounding</strong>, even if rounding would otherwise produce
+the smallest normal number. The quantization mode still applies to normal
+results. The real and imaginary parts are handled independently.</p>
+<p>This models the subnormal behavior of AMD’s
+<a class="reference external" href="https://docs.amd.com/r/en-US/ug1399-vitis-hls/Arbitrary-Precision-Floating-Point-Library-ap_float-int-W-int-E">Vitis HLS ap_float</a>.
+The <a class="reference external" href="https://docs.amd.com/r/en-US/pg060-floating-point/Exception-Flags">Floating-Point Operator guide</a>
+specifies that underflow is detected before rounding.</p>
+<p>Raw field constructors, <code class="docutils literal notranslate"><span class="pre">from_bits</span></code> and bitwise operations also replace
+subnormal encodings with signed zeros. Such bit patterns therefore do not
+round-trip. The next positive value after zero is the smallest normal.</p>
+<p>A cast preserves subnormal support unless you specify <code class="docutils literal notranslate"><span class="pre">subnormals</span></code> or
+copy another format with <code class="docutils literal notranslate"><span class="pre">spec</span></code>. Binary operations support subnormals if
+either APyTypes operand does. Python numbers and NumPy arrays adopt the
+APyTypes operand’s format. You can override the result format for dot
+products and convolution with <a class="reference internal" href="context.html#apytypes.APyFloatAccumulatorContext" title="apytypes.APyFloatAccumulatorContext"><code class="xref py py-class docutils literal notranslate"><span class="pre">apytypes.APyFloatAccumulatorContext</span></code></a>.</p>
+</section>
 <section id="arithmetic-with-python-complex-numbers">
 <h2>Arithmetic with Python complex numbers<a class="headerlink" href="#arithmetic-with-python-complex-numbers" title="Link to this heading">¶</a></h2>
 <p>All numeric types support <code class="docutils literal notranslate"><span class="pre">+</span></code>, <code class="docutils literal notranslate"><span class="pre">-</span></code>, <code class="docutils literal notranslate"><span class="pre">*</span></code>, and <code class="docutils literal notranslate"><span class="pre">/</span></code> with a Python <code class="docutils literal notranslate"><span class="pre">complex</span></code>
@@ -429,6 +453,7 @@ exponent, and mantissa bits independently.</p>
           <div class="toc-tree">
             <ul>
 <li><a class="reference internal" href="#"><code class="docutils literal notranslate"><span class="pre">apytypes</span></code> Python package</a><ul>
+<li><a class="reference internal" href="#floating-point-formats-without-subnormals">Floating-point formats without subnormals</a></li>
 <li><a class="reference internal" href="#arithmetic-with-python-complex-numbers">Arithmetic with Python complex numbers</a></li>
 <li><a class="reference internal" href="#bitwise-operators">Bitwise operators</a></li>
 </ul>
@@ -449,5 +474,6 @@ exponent, and mantissa bits independently.</p>
     <script src="../_static/sg-tags.js?v=d80f6fa4"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
     <script src="../_static/copybutton.js?v=f281be69"></script>
+    <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
     </body>
 </html>

@@ -85,6 +85,8 @@
 
    .. autoproperty:: bias
 
+   .. autoproperty:: subnormals
+
    Values
    ^^^^^^
    .. autoproperty:: sign
