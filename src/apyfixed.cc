@@ -13,6 +13,7 @@
 #include "apytypes_fwd.h"
 #include "apytypes_scratch_vector.h"
 #include "apytypes_util.h"
+#include "float16_ndarray.h"
 #include "ieee754.h"
 #include "python_util.h"
 
@@ -1166,8 +1167,9 @@ APyFixed APyFixed::from_number(
             nb::cast<nb::int_>(py_obj), int_bits, frac_bits, bits
         );
     } else if (nb::isinstance<nb::float_>(py_obj)) {
-        const auto d = static_cast<double>(nb::cast<nb::float_>(py_obj));
-        return APyFixed::from_double(d, int_bits, frac_bits, bits);
+        return APyFixed::from_double(
+            PyFloat_AS_DOUBLE(py_obj.ptr()), int_bits, frac_bits, bits
+        );
     } else if (nb::isinstance<APyFixed>(py_obj)) {
         const auto d = static_cast<APyFixed>(nb::cast<APyFixed>(py_obj));
         return d.cast(
@@ -1177,6 +1179,10 @@ APyFixed APyFixed::from_number(
         const auto d = static_cast<APyFloat>(nb::cast<APyFloat>(py_obj));
         return d.to_fixed().cast(
             int_bits, frac_bits, QuantizationMode::RND_INF, OverflowMode::WRAP, bits
+        );
+    } else if (is_float16_scalar(py_obj)) {
+        return APyFixed::from_double(
+            static_cast<double>(nb::float_(py_obj)), int_bits, frac_bits, bits
         );
     } else {
         const nb::type_object type = nb::cast<nb::type_object>(py_obj.type());

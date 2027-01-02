@@ -3,6 +3,7 @@
 
 #include "apyfloat.h"
 #include "apyfloat_util.h"
+#include "float16_ndarray.h"
 #include "python_util.h"
 
 #include <algorithm>
@@ -10,72 +11,37 @@
 #include <limits>
 #include <type_traits>
 
-// Prefer DLPack or the buffer protocol. Only materialize a NumPy copy if
-// the original 16-bit array cannot be imported directly.
-APY_INLINE bool try_float_ndarray(nb::handle value, nb::ndarray<nb::c_contig>& array)
-{
-    if (nb::try_cast(value, array)) {
-        return true;
-    }
-    if (PyObject_CheckBuffer(value.ptr())) {
-        const auto dtype = nb::getattr(value, "dtype", nb::none());
-        const auto name = nb::getattr(dtype, "name", nb::none());
-        if (name.equal(nb::str("float16"))) {
-            // Read-only or non-native byte order: request native binary16.
-            return nb::try_cast(value.attr("astype")("float16", "C"), array);
-        }
-        if (name.equal(nb::str("bfloat16"))) {
-            // Older ml_dtypes cannot export bfloat16. Float32 is exact here.
-            return nb::try_cast(value.attr("astype")("float32", "C"), array);
-        }
-    }
-    return false;
-}
-
-template <std::size_t STRIDE, int MAN_BITS>
-static void write_float16_components(
-    const void* src, APyFloatData* dst, std::size_t count, const APyFloatSpec& format
+// Packed integer inputs contain either one word per component, or just
+// the real components of a zero-initialized complex array (stride 2).
+template <std::size_t STRIDE>
+static bool try_write_float_bits(
+    const nb::ndarray<nb::c_contig>& array, APyFloatData* dst, APyFloatSpec format
 )
 {
-    constexpr int exp_bits = 15 - MAN_BITS;
-    constexpr exp_t max_exp = (1u << exp_bits) - 1;
-    constexpr exp_t bias = max_exp >> 1;
-    constexpr man_t mask = (1u << MAN_BITS) - 1;
-    const bool same = format == APyFloatSpec { exp_bits, MAN_BITS, bias };
-    const exp_t dst_max_exp = (1u << format.exp_bits) - 1;
-    const int dst_shift = format.man_bits - 52;
-    const auto* bytes = static_cast<const unsigned char*>(src);
-    for (std::size_t i = 0; i < count; ++i) {
-        std::uint16_t bits;
-        std::memcpy(&bits, bytes + i * sizeof(bits), sizeof(bits));
-        const bool sign = bits >> 15;
-        exp_t exp = (bits >> MAN_BITS) & max_exp;
-        man_t man = bits & mask;
-        auto& out = dst[STRIDE * i];
-        if (same) {
-            // A widened NaN payload never fits back into the source format.
-            out = { sign, exp, exp == max_exp && man ? 1 : man };
-            continue;
+    const auto dtype = array.dtype();
+    const auto count = array.size();
+    const exp_t exp_mask = (1u << format.exp_bits) - 1;
+    const man_t man_mask = (1ULL << format.man_bits) - 1;
+    auto convert = [&](auto sample) {
+        using T = decltype(sample);
+        if (dtype != nb::dtype<T>()) {
+            return false;
         }
-
-        // Widen exactly to binary64 fields, then round once to the destination.
-        if (exp == max_exp) {
-            exp = 2047;
-            // ml_dtypes widens bfloat16 through float32, quieting signaling NaNs.
-            if (MAN_BITS == 7 && man) {
-                man |= 1u << (MAN_BITS - 1);
-            }
-        } else if (exp != 0) {
-            exp += 1023 - bias;
-        } else if (man != 0) {
-            const exp_t shift = MAN_BITS - exp_t(count_trailing_bits(man));
-            exp = 1024 - bias - shift;
-            man = (man << shift) & mask;
+        APY_ASSERT(!count || 1 + format.exp_bits + format.man_bits <= 64);
+        const auto* src = static_cast<const T*>(array.data());
+        for (std::size_t i = 0; i < count; ++i) {
+            const auto bits = static_cast<std::uint64_t>(src[i]);
+            const auto upper = bits >> format.man_bits;
+            dst[STRIDE * i] = { bool((upper >> format.exp_bits) & 1),
+                                exp_t(upper & exp_mask),
+                                bits & man_mask };
         }
-        checked_floating_point_from_fields(
-            sign, exp, man << (52 - MAN_BITS), format, dst_max_exp, dst_shift, out
-        );
-    }
+        return true;
+    };
+    return convert(std::int64_t {}) || convert(std::int32_t {})
+        || convert(std::int16_t {}) || convert(std::int8_t {})
+        || convert(std::uint64_t {}) || convert(std::uint32_t {})
+        || convert(std::uint16_t {}) || convert(std::uint8_t {});
 }
 
 template <std::size_t STRIDE>
@@ -86,16 +52,25 @@ static bool try_write_float16(
     const APyFloatSpec& format
 )
 {
-    using Code = nb::dlpack::dtype_code;
-    const auto dtype = array.dtype();
-    if (dtype == nb::dlpack::dtype { std::uint8_t(Code::Float), 16, 1 }) {
-        write_float16_components<STRIDE, 10>(array.data(), dst, count, format);
-    } else if (dtype == nb::dlpack::dtype { std::uint8_t(Code::Bfloat), 16, 1 }) {
-        write_float16_components<STRIDE, 7>(array.data(), dst, count, format);
-    } else {
-        return false;
-    }
-    return true;
+    return try_read_float16(array, [&](auto src) {
+        if (format == src.format) {
+            for (std::size_t i = 0; i < count; ++i) {
+                const auto [sign, exp, man] = src.fields(i);
+                // A widened NaN payload never fits back into the source format.
+                dst[STRIDE * i] = { sign, exp, exp == src.max_exp && man ? 1 : man };
+            }
+            return;
+        }
+
+        const exp_t dst_max_exp = (1u << format.exp_bits) - 1;
+        const int dst_shift = format.man_bits - 52;
+        for (std::size_t i = 0; i < count; ++i) {
+            const auto [sign, exp, man] = src.widened_fields(i);
+            checked_floating_point_from_fields(
+                sign, exp, man, format, dst_max_exp, dst_shift, dst[STRIDE * i]
+            );
+        }
+    });
 }
 
 // Stride 2 skips the zero-initialized imaginary parts for real-to-complex input.

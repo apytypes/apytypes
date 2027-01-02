@@ -3,6 +3,14 @@ import numpy as np
 from apytypes import APyFixed
 
 
+def test_fixed_scalar_from_float(benchmark) -> None:
+    benchmark(APyFixed.from_float, -1.375, bits=20, frac_bits=16)
+
+
+def test_fixed_scalar_from_float_wide(benchmark) -> None:
+    benchmark(APyFixed.from_float, -1.375, bits=100, frac_bits=96)
+
+
 def test_fixed_scalar_cast_short(benchmark) -> None:
     a = APyFixed(0xABCDE, bits=20, int_bits=4)
     benchmark(a.cast, 3, 9)

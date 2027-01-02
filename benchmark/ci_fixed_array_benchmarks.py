@@ -11,6 +11,14 @@ from apytypes import (
 )
 
 
+@pytest.mark.parametrize("dtype", ["float32", "float64", "list"])
+@pytest.mark.parametrize(("bits", "frac_bits"), [(20, 16), (100, 16), (100, 96)])
+def test_fixed_array_from_float(benchmark, dtype, bits, frac_bits) -> None:
+    values = np.random.default_rng(0).uniform(-4, 4, 4096)
+    data = values.tolist() if dtype == "list" else values.astype(dtype)
+    benchmark(APyFixedArray.from_float, data, bits=bits, frac_bits=frac_bits)
+
+
 @pytest.mark.parametrize(
     ("bits", "dst_frac_bits", "quantization", "overflow"),
     [

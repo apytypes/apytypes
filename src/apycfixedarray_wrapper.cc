@@ -3,6 +3,7 @@
 #include "apycfixedarray_iterator.h"
 #include "apyfixed.h"
 #include "apyfixedarray.h"
+#include "float16_ndarray.h"
 #include "nanobind_util.h"
 
 #include <nanobind/nanobind.h>
@@ -1293,12 +1294,16 @@ void bind_cfixed_array(nb::module_& m)
 
         .def_static(
             "from_array",
-            [](const nb::ndarray<nb::c_contig>& ndarray,
+            [](const nb::typed<nb::handle, nb::ndarray<nb::c_contig>>& input,
                std::optional<int> int_bits,
                std::optional<int> frac_bits,
                std::optional<int> bits,
                const nb::object& spec) {
                 apply_fixed_spec(spec, int_bits, frac_bits, bits);
+                nb::ndarray<nb::c_contig> ndarray;
+                if (!try_float_ndarray(input, ndarray)) {
+                    throw nb::next_overload();
+                }
                 return APyCFixedArray::from_array(ndarray, int_bits, frac_bits, bits);
             },
             nb::arg("ndarray"),
@@ -1309,6 +1314,9 @@ void bind_cfixed_array(nb::module_& m)
             nb::arg("spec") = nb::none(),
             R"pbdoc(
             Create an :class:`APyCFixedArray` object from an ndarray.
+
+            NumPy inputs include :class:`numpy.float16` and arrays with the
+            :code:`ml_dtypes.bfloat16` dtype.
 
             The initialized fixed-point values are the one closest to the
             input floating-point value, rounded away from zero on ties. Exactly

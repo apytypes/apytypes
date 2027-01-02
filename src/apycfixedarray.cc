@@ -2031,9 +2031,8 @@ APyCFixedArray APyCFixedArray::from_complex(
     std::optional<int> bits
 )
 {
-    if (nb::isinstance<nb::ndarray<>>(cplx_seq)) {
-        // Sequence is NDArray. Initialize using `from_array`
-        auto ndarray = nb::cast<nb::ndarray<nb::c_contig>>(cplx_seq);
+    nb::ndarray<nb::c_contig> ndarray;
+    if (try_float_ndarray(cplx_seq, ndarray)) {
         return from_array(ndarray, int_bits, frac_bits, bits);
     }
 
@@ -2160,44 +2159,48 @@ bool APyCFixedArray::_check_and_set_bits_from_ndarray(
     static_assert(APY_LIMB_SIZE_BITS == 32 || APY_LIMB_SIZE_BITS == 64);
     APY_ASSERT(ndarray.ndim() > 0);
 
-    bool is_complex_collapse = ndarray.shape(ndarray.ndim() - 1) == 2;
-    std::size_t data_offset = is_complex_collapse ? (_itemsize / 2) : _itemsize;
-
     if (ndarray.dtype() == nb::dtype<CPP_DTYPE>()) {
+        const auto count = ndarray.size();
+        const auto limbs = _itemsize / 2;
+        const auto extension_limbs = limbs - 1;
+        const bool is_complex_collapse = ndarray.shape(ndarray.ndim() - 1) == 2;
+        const auto data_offset = is_complex_collapse ? limbs : _itemsize;
         auto ndarray_view = ndarray.view<CPP_DTYPE, nb::ndim<1>>();
         if constexpr (APY_LIMB_SIZE_BITS == 32) {
             if constexpr (sizeof(apy_limb_t) < sizeof(CPP_DTYPE)) {
-                for (std::size_t i = 0; i < ndarray.size(); i++) {
+                for (std::size_t i = 0; i < count; i++) {
                     _data[i * data_offset + 0] = ndarray_view.data()[i];
-                    if (_itemsize > 2) {
+                    if (extension_limbs) {
                         _data[i * data_offset + 1] = ndarray_view.data()[i] >> 32;
                     }
                     if constexpr (std::is_signed_v<CPP_DTYPE>) {
-                        if (_itemsize > 2) {
+                        if (extension_limbs) {
                             bool negative = ndarray_view.data()[i] < 0;
                             apy_limb_t limb = negative ? -1 : 0;
-                            std::size_t real_n = _itemsize / 2 - 1;
                             std::fill_n(
-                                real_begin() + i * data_offset + 1, real_n, limb
+                                real_begin() + i * data_offset + 1,
+                                extension_limbs,
+                                limb
                             );
                         }
                     }
                     if (!is_complex_collapse) {
-                        std::fill_n(imag_begin() + i * _itemsize, _itemsize / 2, 0);
+                        std::fill_n(imag_begin() + i * _itemsize, limbs, 0);
                     }
                 }
             } else {
-                for (std::size_t i = 0; i < ndarray.size(); i++) {
+                for (std::size_t i = 0; i < count; i++) {
                     apy_limb_t int_data;
                     if constexpr (std::is_signed<CPP_DTYPE>::value) {
                         int_data = apy_limb_signed_t(ndarray_view.data()[i]);
                         _data[i * data_offset] = int_data;
-                        if (_itemsize > 2) {
+                        if (extension_limbs) {
                             bool negative = apy_limb_signed_t(int_data) < 0;
                             apy_limb_t limb = negative ? -1 : 0;
-                            std::size_t real_n = _itemsize / 2 - 1;
                             std::fill_n(
-                                real_begin() + i * data_offset + 1, real_n, limb
+                                real_begin() + i * data_offset + 1,
+                                extension_limbs,
+                                limb
                             );
                         }
                     } else {
@@ -2205,12 +2208,12 @@ bool APyCFixedArray::_check_and_set_bits_from_ndarray(
                         _data[i * data_offset] = int_data;
                     }
                     if (!is_complex_collapse) {
-                        std::fill_n(imag_begin() + i * _itemsize, _itemsize / 2, 0);
+                        std::fill_n(imag_begin() + i * _itemsize, limbs, 0);
                     }
                 }
             }
         } else { /* APY_LIMB_SIZE_BITS == 64 */
-            for (std::size_t i = 0; i < ndarray.size(); i++) {
+            for (std::size_t i = 0; i < count; i++) {
                 apy_limb_t data;
                 if constexpr (std::is_signed<CPP_DTYPE>::value) {
                     data = static_cast<apy_limb_signed_t>(ndarray_view.data()[i]);
@@ -2218,13 +2221,14 @@ bool APyCFixedArray::_check_and_set_bits_from_ndarray(
                     data = static_cast<apy_limb_t>(ndarray_view.data()[i]);
                 }
                 _data[i * data_offset] = data;
-                if (_itemsize / 2 >= 2) {
+                if (extension_limbs) {
                     apy_limb_t limb = apy_limb_signed_t(data) < 0 ? -1 : 0;
-                    std::size_t real_n = _itemsize / 2 - 1;
-                    std::fill_n(real_begin() + i * data_offset + 1, real_n, limb);
+                    std::fill_n(
+                        real_begin() + i * data_offset + 1, extension_limbs, limb
+                    );
                 }
                 if (!is_complex_collapse) {
-                    std::fill_n(imag_begin() + i * _itemsize, _itemsize / 2, 0);
+                    std::fill_n(imag_begin() + i * _itemsize, limbs, 0);
                 }
             }
         }

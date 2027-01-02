@@ -1339,50 +1339,48 @@ private:
  * *                       Fixed-point to and from other types                      * *
  * ********************************************************************************** */
 
-[[maybe_unused]] static APY_INLINE apy_limb_t
-fixed_point_from_double_single_limb(double value, int frac_bits, unsigned shift_amount)
+// Round the magnitude before applying the sign, leaving only an exact left shift.
+// The signed significand fits in 64 bits even when the destination is much wider.
+struct FixedDoubleParts {
+    std::int64_t significand;
+    unsigned left_shift;
+};
+
+[[maybe_unused]] static APY_FORCE_INLINE FixedDoubleParts
+fixed_double_parts(double value, int frac_bits)
 {
     auto [sign, exp, man] = fields_of_double(value);
     if (exp == 2047) {
         throw std::domain_error(fmt::format("Cannot convert {} to fixed-point", value));
     }
-
-    // Left-shift amount needed to align floating binary point with fixed binary point
-    int left_shift_amnt = int(exp) + frac_bits - 52 - 1023 + 1;
     if (exp) {
-        // Append mantissa hidden one
         man |= std::uint64_t(1) << 52;
-        left_shift_amnt--;
-    }
-
-    if (left_shift_amnt >= 0) {
-        if (left_shift_amnt < 64) {
-            man <<= left_shift_amnt;
-        } else {
-            man = 0;
-        }
     } else {
-        unsigned right_shift_amount = -left_shift_amnt;
-        if (right_shift_amount < 64) {
-            // Round the mantissa value
-            man += std::uint64_t(1) << (right_shift_amount - 1);
-            man >>= right_shift_amount;
-        } else {
-            man = 0;
-        }
+        exp = 1; // Subnormal: minimum exponent, no hidden bit.
     }
 
-    apy_limb_signed_t sman = apy_limb_signed_t(man);
-    if (sign) {
-        sman = -sman;
+    auto shift = std::int64_t(frac_bits) + exp - 1023 - 52;
+    if (shift < 0) {
+        // Keep one guard bit for rounding to nearest, ties away from zero.
+        man = shift < -53 ? 0 : ((man >> (-shift - 1)) + 1) >> 1;
+        shift = 0;
     }
+    return { sign ? -std::int64_t(man) : std::int64_t(man), unsigned(shift) };
+}
 
-    // Two's complement overflow
-    return apy_limb_t((sman << shift_amount) >> shift_amount);
+[[maybe_unused]] static APY_FORCE_INLINE apy_limb_t
+fixed_point_from_double_single_limb(double value, int frac_bits, unsigned shift_amount)
+{
+    const auto [man, shift] = fixed_double_parts(value, frac_bits);
+    if (shift >= APY_LIMB_SIZE_BITS) {
+        return 0;
+    }
+    const auto aligned = apy_limb_t(man) << shift;
+    return apy_limb_signed_t(aligned << shift_amount) >> shift_amount;
 }
 
 template <typename RANDOM_ACCESS_IT>
-void fixed_point_from_double(
+APY_FORCE_INLINE void fixed_point_from_double(
     double value,
     RANDOM_ACCESS_IT begin_it,
     RANDOM_ACCESS_IT end_it,
@@ -1390,71 +1388,32 @@ void fixed_point_from_double(
     int int_bits
 )
 {
-    // RANDOM_ACCESS_ITERATOR is `apy_limb_t` iterator (32-bit or 64-bit)
-    using IT_VALUE_TYPE = typename std::remove_const_t<RANDOM_ACCESS_IT>::value_type;
-    static_assert(std::is_same_v<apy_limb_t, IT_VALUE_TYPE>);
-    static_assert(APY_LIMB_SIZE_BITS == 64 || APY_LIMB_SIZE_BITS == 32);
-
-    auto [sign, exp, man] = fields_of_double(value);
-    if (exp == 2047) {
-        throw std::domain_error(fmt::format("Cannot convert {} to fixed-point", value));
+    const auto [man, shift] = fixed_double_parts(value, bits - int_bits);
+    if (shift >= unsigned(bits)) {
+        std::fill(begin_it, end_it, 0);
+        return;
     }
 
-    // Zero limb vector data
-    std::fill(begin_it, end_it, 0);
-
-    int frac_bits = bits - int_bits;
-    // Left-shift amount needed to align floating binary point with fixed binary point
-    int left_shift_amnt = int(exp) + frac_bits - 52 - 1023 + 1;
-    if (exp) {
-        // Append mantissa hidden one
-        man |= std::uint64_t(1) << 52;
-        left_shift_amnt--;
+    // Write the shifted significand directly, with zeros below and sign extension
+    // above. Only two limbs (three for 32-bit limbs) can contain significant bits.
+    auto dst = begin_it + shift / APY_LIMB_SIZE_BITS;
+    if (dst != begin_it) {
+        std::fill(begin_it, dst, 0);
     }
-
-    if constexpr (APY_LIMB_SIZE_BITS == 64) {
-        /*
-         * Limb vector size is wide enough to accommodate the full mantissa of a
-         * double-precision floating point number
-         */
-        if (left_shift_amnt >= 0) {
-            *begin_it = man;
-            limb_vector_lsl(begin_it, end_it, left_shift_amnt);
-        } else {
-            auto right_shift_amount = -left_shift_amnt;
-            if (right_shift_amount < 64) {
-                // Round the mantissa value
-                man += std::uint64_t(1) << (right_shift_amount - 1);
-            }
-            *begin_it = man;
-            limb_vector_lsr(begin_it, end_it, right_shift_amount);
-        }
-
-    } else { /* APY_LIMB_SIZE_BITS == 32 */
-        /*
-         * Limb vector size is *NOT* wide enough to accommodate the full mantissa of a
-         * double-precision floating point number.
-         */
-        APY_ASSERT(std::distance(begin_it, end_it) >= 2);
-        if (left_shift_amnt >= 0) {
-            *(begin_it + 0) = (man & 0xFFFFFFFF);
-            *(begin_it + 1) = (man >> 32);
-            limb_vector_lsl(begin_it, end_it, left_shift_amnt);
-        } else {
-            auto right_shift_amount = -left_shift_amnt;
-            if (right_shift_amount < 64) {
-                // Round the mantissa value
-                man += std::uint64_t(1) << (right_shift_amount - 1);
-            }
-            *(begin_it + 0) = (man & 0xFFFFFFFF);
-            *(begin_it + 1) = (man >> 32);
-            limb_vector_lsr(begin_it, end_it, right_shift_amount);
+    const unsigned offset = shift % APY_LIMB_SIZE_BITS;
+    const auto low = std::uint64_t(man) << offset;
+    *dst++ = apy_limb_t(low);
+    if constexpr (APY_LIMB_SIZE_BITS == 32) {
+        if (dst != end_it) {
+            *dst++ = apy_limb_t(low >> 32);
         }
     }
-
-    // Adjust result from sign
-    if (sign) {
-        limb_vector_negate_inplace(begin_it, end_it);
+    if (dst != end_it) {
+        const auto extension = man >> 63;
+        *dst++ = apy_limb_t(offset ? man >> (64 - offset) : extension);
+        if (dst != end_it) {
+            std::fill(dst, end_it, apy_limb_t(extension));
+        }
     }
     _overflow_twos_complement(begin_it, end_it, bits, int_bits);
 }

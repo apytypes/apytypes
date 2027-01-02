@@ -4,6 +4,7 @@
 #include "apycfixed.h"
 #include "apyfixed_util.h"
 #include "apyfloat.h"
+#include "float16_ndarray.h"
 
 template <typename Array>
 static Array fixed_array_from_sequence(
@@ -23,6 +24,14 @@ static Array fixed_array_from_sequence(
     std::vector<std::size_t> shape;
 
     auto append_double = [&](double value) {
+        // Reserve once for a flat list or tuple, without probing one-shot
+        // iterables or allocating space for nested empty sequences.
+        if (data.empty()
+            && (PyList_CheckExact(sequence.ptr())
+                || PyTuple_CheckExact(sequence.ptr()))) {
+            constexpr auto components = std::is_same_v<Array, APyCFixedArray> ? 2 : 1;
+            data.reserve(nb::len(sequence) * limbs * components);
+        }
         if (limbs == 1) {
             data.push_back(
                 fixed_point_from_double_single_limb(value, fractional, shift)
@@ -60,7 +69,7 @@ static Array fixed_array_from_sequence(
             }
         }
         if (nb::isinstance<nb::float_>(item)) {
-            append_double(PyFloat_AsDouble(item.ptr()));
+            append_double(PyFloat_AS_DOUBLE(item.ptr()));
         } else if (nb::isinstance<nb::int_>(item)) {
             data.resize(data.size() + limbs);
             int overflow = 0;
@@ -85,6 +94,8 @@ static Array fixed_array_from_sequence(
         } else if (nb::isinstance<APyFloat>(item)) {
             const auto x = nb::cast<const APyFloat&>(item).to_fixed();
             append_fixed(x.read_data().begin(), x.read_data().end(), x.spec());
+        } else if (is_float16_scalar(item)) {
+            append_double(static_cast<double>(nb::float_(item)));
         } else {
             if constexpr (complex) {
                 if (nb::isinstance<APyCFixed>(item)) {
@@ -107,11 +118,12 @@ static Array fixed_array_from_sequence(
 
 // Each source component maps to one or more contiguous limbs. A real source
 // for a complex array skips the already zero-initialized imaginary components.
-template <std::size_t COMPONENT_STRIDE, typename T, typename It>
+template <std::size_t COMPONENT_STRIDE, typename Source, typename It>
 static void write_fixed_components(
-    const T* src, It dst, std::size_t count, std::size_t limbs, APyFixedSpec spec
+    Source src, It dst, std::size_t count, std::size_t limbs, APyFixedSpec spec
 )
 {
+    using T = std::decay_t<decltype(src[0])>;
     if (limbs == 1) {
         const unsigned sign_shift = APY_LIMB_SIZE_BITS - spec.bits;
         const int frac_bits = spec.bits - spec.int_bits;
@@ -164,6 +176,11 @@ static bool try_write_fixed_ndarray(
 {
     const std::size_t limbs = bits_to_limbs(spec.bits);
     const auto dtype = array.dtype();
+    if (try_read_float16(array, [&](auto src) {
+            write_fixed_components<COMPONENTS>(src, dst, count, limbs, spec);
+        })) {
+        return true;
+    }
     if constexpr (COMPONENTS == 2) {
         if (dtype == nb::dtype<std::complex<double>>()) {
             write_fixed_components<1>(
