@@ -272,16 +272,6 @@ APyFloat APyFloat::checked_cast(
     return res;
 }
 
-APyFloat APyFloat::cast_from_double(
-    std::uint8_t new_exp_bits, std::uint8_t new_man_bits, exp_t new_bias
-) const
-{
-    const APyFloatSpec dst { new_exp_bits, new_man_bits, new_bias };
-    APyFloatData data;
-    floating_point_from_double_fields(sign, exp, man, dst, data);
-    return APyFloat(data, dst.exp_bits, dst.man_bits, dst.bias);
-}
-
 double APyFloat::to_double() const
 {
     double res {};
@@ -369,21 +359,6 @@ APyFloat& APyFloat::update_from_bits(nb::int_ python_long_int_bit_pattern)
         exp |= (high << exp_bits_done) & exp_mask();
         sign = (high >> bits_left) & 1;
     }
-
-    return *this;
-}
-
-APyFloat& APyFloat::update_from_bits(std::uint64_t bits)
-{
-    APY_ASSERT((1 + exp_bits + man_bits) <= 64);
-
-    man = bits & man_mask();
-    bits >>= man_bits;
-
-    exp = bits & exp_mask();
-    bits >>= exp_bits;
-
-    sign = bits & 1;
 
     return *this;
 }

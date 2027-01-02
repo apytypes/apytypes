@@ -224,12 +224,6 @@ public:
         QuantizationMode quantization
     ) const;
 
-    //! Simplified casting when the input is known to correspond to a double.
-    //! Values too large will become infinity, and not saturate depending on the
-    //! quantization mode.
-    APyFloat
-    cast_from_double(std::uint8_t exp_bits, std::uint8_t man_bits, exp_t bias) const;
-
     //! String representation
     std::string str() const;
     //! Python representation
@@ -476,9 +470,6 @@ public:
     APyFloat get_zero() const { return construct_zero(); }
     //! Update data fields based on a bit pattern
     APyFloat& update_from_bits(nb::int_ python_long_int_bit_pattern);
-
-    //! Update data fields based on a bit pattern
-    APyFloat& update_from_bits(std::uint64_t bits);
 
     //! Test if two floating-point numbers are identical, i.e., has the same value, and
     //! the same format

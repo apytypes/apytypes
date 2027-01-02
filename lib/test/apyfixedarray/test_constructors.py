@@ -4,6 +4,13 @@ from apytypes import APyCFixed, APyCFixedArray, APyFixed, APyFixedArray, APyFloa
 
 
 @pytest.mark.parametrize("fixed_array", [APyFixedArray, APyCFixedArray])
+def test_from_float_tuple(fixed_array):
+    result = fixed_array.from_float((1.25, -0.5, 0.0), int_bits=4, frac_bits=2)
+    expected = fixed_array([5, -2, 0], int_bits=4, frac_bits=2)
+    assert result.is_identical(expected)
+
+
+@pytest.mark.parametrize("fixed_array", [APyFixedArray, APyCFixedArray])
 @pytest.mark.parametrize("bits", [20, 100])
 def test_from_float_one_shot_iterables(fixed_array, bits):
     rows = [[1 << 75, APyFixed.from_float(1.25, 4, 4)], [-3, -0.5]]

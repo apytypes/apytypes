@@ -265,6 +265,27 @@ def test_special_value_numpy_from_double():
     assert b.is_identical(c)
 
 
+@pytest.mark.parametrize("backend", ["numpy", "torch"])
+def test_bfloat16_widen_nan_payloads(backend):
+    # Construct the signaling NaN, quiet NaN and infinity without rounding.
+    bits = [0x7F81, 0x7FC2, 0x7F80]
+    if backend == "torch":
+        torch = pytest.importorskip("torch")
+        values = torch.tensor(bits, dtype=torch.int16).view(torch.bfloat16)
+    else:
+        np = pytest.importorskip("numpy")
+        bfloat16 = pytest.importorskip("ml_dtypes").bfloat16
+        values = np.array(bits, dtype=np.uint16).view(bfloat16)
+
+    # Widening sets the quiet bit but preserves the rest of each payload.
+    result = APyFloatArray.from_array(values, exp_bits=11, man_bits=52)
+    assert result.to_bits() == [
+        0x7FF8200000000000,
+        0x7FF8400000000000,
+        0x7FF0000000000000,
+    ]
+
+
 @pytest.mark.parametrize("array_type", [APyFloatArray, APyCFloatArray])
 @pytest.mark.parametrize("dtype", ["float16", "bfloat16"])
 def test_from_numpy_16bit_floats(array_type, dtype):

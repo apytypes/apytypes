@@ -152,6 +152,16 @@ def test_prod():
     )
 
 
+def test_add_python_int():
+    # A conversion through double would lose the low bit.
+    n = 2**53 + 1
+    a = APyCFixedArray([(1, -3), (-2, 1)], int_bits=56, frac_bits=1)
+    expected = APyCFixedArray(
+        [(1 + 2 * n, -3), (-2 + 2 * n, 1)], int_bits=57, frac_bits=1
+    )
+    assert (a + n).is_identical(expected)
+
+
 def test_arithmetic_float():
     a = APyCFixedArray.from_complex(
         [1, 2 + 1j, 3 + 3j, -4 + 1j, 5 - 2j, 6 - 3j], int_bits=6, frac_bits=0
