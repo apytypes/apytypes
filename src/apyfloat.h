@@ -28,6 +28,7 @@ private:
     // Bit specifiers and exponent bias
     std::uint8_t exp_bits, man_bits;
     exp_t bias;
+    bool subnormals;
 
     // Data of the `APyFloat`
     bool sign;
@@ -72,13 +73,18 @@ public:
     APY_INLINE bool is_same_spec(const APyFloat& other) const
     {
         return man_bits == other.man_bits && exp_bits == other.exp_bits
-            && bias == other.bias;
+            && bias == other.bias && subnormals == other.subnormals;
+    }
+
+    explicit APyFloat(APyFloatSpec format)
+        : APyFloat(format.exp_bits, format.man_bits, format.bias, format.subnormals)
+    {
     }
 
     //! Return the bit specification
     APY_INLINE APyFloatSpec spec() const noexcept
     {
-        return { exp_bits, man_bits, bias };
+        return { exp_bits, man_bits, bias, subnormals };
     }
 
     /* ****************************************************************************** *
@@ -94,7 +100,8 @@ public:
         man_t man,
         std::uint8_t exp_bits,
         std::uint8_t man_bits,
-        std::optional<exp_t> bias = std::nullopt
+        std::optional<exp_t> bias = std::nullopt,
+        bool subnormals = true
     );
     //! Constructor setting all fields, no optionals
     APyFloat(
@@ -103,14 +110,16 @@ public:
         man_t man,
         std::uint8_t exp_bits,
         std::uint8_t man_bits,
-        exp_t bias
+        exp_t bias,
+        bool subnormals = true
     );
     //! Constructor setting data fields using a struct, mostly used by `APyFloatArray`
     APyFloat(
         const APyFloatData& data,
         std::uint8_t exp_bits,
         std::uint8_t man_bits,
-        exp_t bias
+        exp_t bias,
+        bool subnormals = true
     );
     //! Constructor where only the format is specified, with an optional bias. Data
     //! fields are initialized to zero. If no bias is given, an IEEE-like bias will be
@@ -118,10 +127,13 @@ public:
     APyFloat(
         std::uint8_t exp_bits,
         std::uint8_t man_bits,
-        std::optional<exp_t> bias = std::nullopt
+        std::optional<exp_t> bias = std::nullopt,
+        bool subnormals = true
     );
     //! Constructor only specifying the format, data fields are initialized to zero
-    APyFloat(std::uint8_t exp_bits, std::uint8_t man_bits, exp_t bias);
+    APyFloat(
+        std::uint8_t exp_bits, std::uint8_t man_bits, exp_t bias, bool subnormals = true
+    );
 
 private:
     APyFloat() = delete;
@@ -139,7 +151,8 @@ public:
         man_t man,
         int exp_bits,
         int man_bits,
-        std::optional<exp_t> bias = std::nullopt
+        std::optional<exp_t> bias = std::nullopt,
+        bool subnormals = true
     );
 
     //! Create APyFloat from Python object
@@ -147,21 +160,24 @@ public:
         const nb::object& py_obj,
         int exp_bits,
         int man_bits,
-        std::optional<exp_t> bias = std::nullopt
+        std::optional<exp_t> bias = std::nullopt,
+        bool subnormals = true
     );
     //! Create APyFloat from double
     static APyFloat from_double(
         double value,
         int exp_bits,
         int man_bits,
-        std::optional<exp_t> bias = std::nullopt
+        std::optional<exp_t> bias = std::nullopt,
+        bool subnormals = true
     );
     //! Create APyFloat from Python integer
     static APyFloat from_integer(
         const nb::int_ value,
         int exp_bits,
         int man_bits,
-        std::optional<exp_t> bias = std::nullopt
+        std::optional<exp_t> bias = std::nullopt,
+        bool subnormals = true
     );
     //! Internal comparison operand, retaining a sticky bit beyond public precision.
     static APyFloat comparison_integer(const nb::int_& value);
@@ -170,7 +186,8 @@ public:
         const APyFixed& value,
         int exp_bits,
         int man_bits,
-        std::optional<exp_t> bias = std::nullopt
+        std::optional<exp_t> bias = std::nullopt,
+        bool subnormals = true
     );
     //! Cast to `double`
     double to_double() const;
@@ -183,14 +200,16 @@ public:
         nanobind::int_ python_long_int_bit_pattern,
         int exp_bits,
         int man_bits,
-        std::optional<exp_t> bias = std::nullopt
+        std::optional<exp_t> bias = std::nullopt,
+        bool subnormals = true
     );
 
     //! Create an `APyFloat` with the stored value one
     static APyFloat
     one(std::uint8_t exp_bits,
         std::uint8_t man_bits,
-        std::optional<exp_t> bias = std::nullopt);
+        std::optional<exp_t> bias = std::nullopt,
+        bool subnormals = true);
 
     //! Convert the underlying bit pattern to a Python long integer
     nanobind::int_ to_bits() const;
@@ -213,7 +232,8 @@ public:
         std::optional<int> exp_bits,
         std::optional<int> man_bits,
         std::optional<exp_t> bias = std::nullopt,
-        std::optional<QuantizationMode> quantization = std::nullopt
+        std::optional<QuantizationMode> quantization = std::nullopt,
+        std::optional<bool> new_subnormals = std::nullopt
     ) const;
 
     //! Core cast method when it is known that the bit widths are not the same
@@ -221,7 +241,8 @@ public:
         std::uint8_t exp_bits,
         std::uint8_t man_bits,
         exp_t bias,
-        QuantizationMode quantization
+        QuantizationMode quantization,
+        bool new_subnormals = true
     ) const;
 
     //! String representation
@@ -391,6 +412,7 @@ public:
     APY_INLINE exp_t get_exp() const { return exp; }
     //! Return the bias
     APY_INLINE exp_t get_bias() const { return bias; }
+    bool get_subnormals() const noexcept { return subnormals; }
     //! Return the bit width of the mantissa field
     APY_INLINE std::uint8_t get_man_bits() const { return man_bits; }
     //! Return the bit width of the exponent field
@@ -504,14 +526,24 @@ public:
     //! Get the largest floating-point number in the same format that compares less.
     APyFloat next_down() const;
     //! Create an APyFloat object that is initialized to positive zero.
-    static APyFloat
-    zero(int exp_bits, int man_bits, std::optional<exp_t> bias = std::nullopt);
+    static APyFloat zero(
+        int exp_bits,
+        int man_bits,
+        std::optional<exp_t> bias = std::nullopt,
+        bool subnormals = true
+    );
     //! Create an APyFloat object that is initialized to positive infinity.
     static APyFloat
-    inf(int exp_bits, int man_bits, std::optional<exp_t> bias = std::nullopt);
+    inf(int exp_bits,
+        int man_bits,
+        std::optional<exp_t> bias = std::nullopt,
+        bool subnormals = true);
     //! Create an APyFloat object that is initialized to NaN.
     static APyFloat
-    nan(int exp_bits, int man_bits, std::optional<exp_t> bias = std::nullopt);
+    nan(int exp_bits,
+        int man_bits,
+        std::optional<exp_t> bias = std::nullopt,
+        bool subnormals = true);
 
     /* ****************************************************************************** *
      * *                              Helper functions                              * *

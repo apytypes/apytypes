@@ -311,9 +311,12 @@ read-only properties.
 * ``reduction``: ``"sequential"`` (default), ``"tree"`` or the corresponding
   ``AccumulatorReduction`` member. Combine sums from left to right or in
   adjacent pairs at each level, respectively.
+* ``subnormals``: set to ``False`` to flush tiny results to signed zero before
+  rounding. By default, the accumulator supports subnormals if either operand does.
 
 .. versionadded:: 0.6
-    The ``dot_size``, ``accumulators``, ``distribution``, and ``reduction`` settings.
+    The ``dot_size``, ``accumulators``, ``distribution``, ``reduction``, and
+    ``subnormals`` settings.
 
 Examples
 --------

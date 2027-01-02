@@ -165,12 +165,14 @@ component(const ProductSum& n, const ProductSum& d, const Rounding& rounding)
     if (!q.nonzero()) {
         const bool sign
             = n.high.sign == n.low.sign ? n.high.sign : mode == QuantizationMode::TRN;
-        return float_zero_sum(sign, dst.man_bits, mode);
+        return float_zero_sum(sign, dst, mode);
     }
     const auto biased = q.exponent + dst.bias;
     if (biased >= max_exp) {
         return float_overflow(q.sign, max_exp, one, mode);
     }
+    if (!dst.subnormals && biased <= 0)
+        return { q.sign, 0, 0 };
     exp_t exp = biased > 0 ? exp_t(biased) : 0;
     const auto keep = dst.man_bits + std::min<std::int64_t>(1, biased);
     man_t man = q.take(keep);

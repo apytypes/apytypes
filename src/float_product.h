@@ -10,7 +10,7 @@
 static inline bool float_has_one(const APyFloatSpec& spec)
 {
     return spec.bias < (1ULL << spec.exp_bits) - 1
-        && (spec.bias != 0 || spec.man_bits != 0);
+        && (spec.bias != 0 || (spec.subnormals && spec.man_bits != 0));
 }
 
 template <bool Scan, class Array, class Scalar, class Multiply>
@@ -62,11 +62,12 @@ static auto unseeded_product(
             one,
             spec.exp_bits,
             spec.man_bits,
-            spec.bias
+            spec.bias,
+            spec.subnormals
         );
     } else {
         return src.array_fold_masked(
-            reduced, step, one, spec.exp_bits, spec.man_bits, spec.bias
+            reduced, step, one, spec.exp_bits, spec.man_bits, spec.bias, spec.subnormals
         );
     }
 }

@@ -2482,6 +2482,7 @@ class APyCFloat:
         bias: int | None = None,
         *,
         spec: object | None = None,
+        subnormals: bool | None = None,
     ) -> None:
         """
         Construct an :class:`APyCFloat` from explicit sign, exponent, and mantissa
@@ -2491,6 +2492,7 @@ class APyCFloat:
         format fields are used.
 
         .. versionadded:: 0.6
+            Set ``subnormals=False`` to flush subnormal values to signed zero.
         """
 
     @overload
@@ -2504,6 +2506,7 @@ class APyCFloat:
         bias: int | None = None,
         *,
         spec: object | None = None,
+        subnormals: bool | None = None,
     ) -> None:
         """
         Create an :class:`APyCFloat` object and initialize both real and imaginary
@@ -2524,9 +2527,13 @@ class APyCFloat:
             Number of mantissa bits.
         bias : :class:`int`, optional
             Exponent bias.
+        subnormals : :class:`bool`, optional
+            If false, flush subnormal values to signed zero. Defaults to true.
+
+            .. versionadded:: 0.6
+
         spec : floating-point scalar or array, optional
-            Use its exponent, mantissa, and bias fields. Real and complex types are
-            both accepted; only format fields are used.
+            Copy the format, including subnormal support, from a real or complex value.
 
             .. versionadded:: 0.6
 
@@ -2546,9 +2553,16 @@ class APyCFloat:
     def __deepcopy__(self, memo: dict[int, Any]) -> APyCFloat: ...
     def __getstate__(
         self,
-    ) -> tuple[tuple[int, int, int], list[tuple[bool, int, int]]]: ...
+    ) -> tuple[
+        tuple[int, int, int] | tuple[int, int, int, bool], list[tuple[bool, int, int]]
+    ]: ...
     def __setstate__(
-        self, arg: tuple[tuple[int, int, int], Sequence[tuple[bool, int, int]]], /
+        self,
+        arg: tuple[
+            tuple[int, int, int] | tuple[int, int, int, bool],
+            Sequence[tuple[bool, int, int]],
+        ],
+        /,
     ) -> None: ...
     @overload
     def __eq__(self, arg: APyCFloat, /) -> bool: ...
@@ -2724,6 +2738,7 @@ class APyCFloat:
         bias: int | None = None,
         *,
         spec: object | None = None,
+        subnormals: bool | None = None,
     ) -> APyCFloat:
         """
         Create an :class:`APyCFloat` object from an :class:`int`, :class:`float`, or
@@ -2742,9 +2757,13 @@ class APyCFloat:
             Number of mantissa bits.
         bias : :class:`int`, optional
             Exponent bias. If not provided, *bias* is ``2**(exp_bits - 1) - 1``.
+        subnormals : :class:`bool`, optional
+            If false, flush subnormal values to signed zero. Defaults to true.
+
+            .. versionadded:: 0.6
+
         spec : floating-point scalar or array, optional
-            Use its exponent, mantissa, and bias fields. Real and complex types are
-            both accepted; only format fields are used.
+            Copy the format, including subnormal support, from a real or complex value.
 
             .. versionadded:: 0.6
 
@@ -2775,6 +2794,7 @@ class APyCFloat:
         bias: int | None = None,
         *,
         spec: object | None = None,
+        subnormals: bool | None = None,
     ) -> APyCFloat:
         """
         Alias for :func:`~apytypes.APyCFloat.from_complex`.
@@ -2783,6 +2803,7 @@ class APyCFloat:
         its format fields.
 
         .. versionadded:: 0.6
+            Set ``subnormals=False`` to flush subnormal values to signed zero.
         """
 
     @staticmethod
@@ -2793,6 +2814,7 @@ class APyCFloat:
         bias: int | None = None,
         *,
         spec: object | None = None,
+        subnormals: bool | None = None,
     ) -> APyCFloat:
         """
         Alias for :func:`~apytypes.APyCFloat.from_complex`.
@@ -2801,6 +2823,7 @@ class APyCFloat:
         its format fields.
 
         .. versionadded:: 0.6
+            Set ``subnormals=False`` to flush subnormal values to signed zero.
         """
 
     def __bool__(self) -> bool:
@@ -2819,6 +2842,7 @@ class APyCFloat:
         bias: int | None = None,
         *,
         spec: object | None = None,
+        subnormals: bool | None = None,
     ) -> APyCFloat:
         """
         Create an :class:`APyCFloat` object from a bit-representation.
@@ -2835,9 +2859,13 @@ class APyCFloat:
             Number of mantissa bits.
         bias : :class:`int`, optional
             Exponent bias. If not provided, *bias* is ``2**(exp_bits - 1) - 1``.
+        subnormals : :class:`bool`, optional
+            If false, flush subnormal values to signed zero. Defaults to true.
+
+            .. versionadded:: 0.6
+
         spec : floating-point scalar or array, optional
-            Use its exponent, mantissa, and bias fields. Real and complex types are
-            both accepted; only format fields are used.
+            Copy the format, including subnormal support, from a real or complex value.
 
             .. versionadded:: 0.6
 
@@ -2902,6 +2930,7 @@ class APyCFloat:
         quantization: QuantizationMode | None = None,
         *,
         spec: object | None = None,
+        subnormals: bool | None = None,
     ) -> APyCFloat:
         """
         Change format of the complex-valued floating-point number.
@@ -2920,9 +2949,13 @@ class APyCFloat:
         quantization : :class:`QuantizationMode`, optional.
             Quantization mode to use in this cast. If None, use the global
             quantization mode.
+        subnormals : :class:`bool`, optional
+            Preserve the current setting if omitted.
+
+            .. versionadded:: 0.6
+
         spec : floating-point scalar or array, optional
-            Use its exponent, mantissa, and bias fields. Real and complex types are
-            both accepted; only format fields are used.
+            Copy the format, including subnormal support, from a real or complex value.
 
             .. versionadded:: 0.6
 
@@ -3002,6 +3035,10 @@ class APyCFloat:
         -------
         :class:`int`
         """
+
+    @property
+    def subnormals(self) -> bool:
+        """Whether the format supports subnormal numbers."""
 
     @property
     def bias(self) -> int:
@@ -3112,6 +3149,7 @@ class APyCFloatArray:
         bias: int | None = None,
         *,
         spec: object | None = None,
+        subnormals: bool | None = None,
     ) -> None:
         """
         Construct an :class:`APyCFloatArray` from sign, exponent, and mantissa
@@ -3131,9 +3169,13 @@ class APyCFloatArray:
             Number of mantissa bits.
         bias : :class:`int`, optional
             Exponent bias. Defaults to the IEEE-like bias for `exp_bits`.
+        subnormals : :class:`bool`, optional
+            If false, flush subnormal values to signed zero. Defaults to true.
+
+            .. versionadded:: 0.6
+
         spec : floating-point scalar or array, optional
-            Use its exponent, mantissa, and bias fields. Real and complex types are
-            both accepted; only format fields are used.
+            Copy the format, including subnormal support, from a real or complex value.
 
             .. versionadded:: 0.6
         """
@@ -3145,11 +3187,17 @@ class APyCFloatArray:
     def __deepcopy__(self, memo: dict[int, Any]) -> APyCFloatArray: ...
     def __getstate__(
         self,
-    ) -> tuple[tuple[int, int, int], list[int], list[tuple[bool, int, int]]]: ...
+    ) -> tuple[
+        tuple[int, int, int] | tuple[int, int, int, bool],
+        list[int],
+        list[tuple[bool, int, int]],
+    ]: ...
     def __setstate__(
         self,
         arg: tuple[
-            tuple[int, int, int], Sequence[int], Sequence[tuple[bool, int, int]]
+            tuple[int, int, int] | tuple[int, int, int, bool],
+            Sequence[int],
+            Sequence[tuple[bool, int, int]],
         ],
         /,
     ) -> None: ...
@@ -3341,6 +3389,10 @@ class APyCFloatArray:
         """
 
     @property
+    def subnormals(self) -> bool:
+        """Whether the format supports subnormal numbers."""
+
+    @property
     def bias(self) -> int:
         """
         Exponent bias.
@@ -3428,6 +3480,7 @@ class APyCFloatArray:
         bias: int | None = None,
         *,
         spec: object | None = None,
+        subnormals: bool | None = None,
     ) -> APyCFloatArray:
         """
         Create an :class:`APyCFloatArray` from iterable sequence of numbers.
@@ -3445,9 +3498,13 @@ class APyCFloatArray:
             Number of mantissa bits in the created floating-point tensor.
         bias : :class:`int`, optional
             Bias in the created floating-point tensor. If not provided, *bias* is ``2**(exp_bits - 1) - 1``.
+        subnormals : :class:`bool`, optional
+            If false, flush subnormal values to signed zero. Defaults to true.
+
+            .. versionadded:: 0.6
+
         spec : floating-point scalar or array, optional
-            Use its exponent, mantissa, and bias fields. Real and complex types are
-            both accepted; only format fields are used.
+            Copy the format, including subnormal support, from a real or complex value.
 
             .. versionadded:: 0.6
 
@@ -3512,6 +3569,7 @@ class APyCFloatArray:
         bias: int | None = None,
         *,
         spec: object | None = None,
+        subnormals: bool | None = None,
     ) -> APyCFloatArray:
         """
         Create an :class:`APyCFloatArray` from iterable sequence of numbers.
@@ -3530,9 +3588,13 @@ class APyCFloatArray:
             Number of mantissa bits in the created floating-point tensor.
         bias : :class:`int`, optional
             Bias in the created floating-point tensor. If not provided, *bias* is ``2**(exp_bits - 1) - 1``.
+        subnormals : :class:`bool`, optional
+            If false, flush subnormal values to signed zero. Defaults to true.
+
+            .. versionadded:: 0.6
+
         spec : floating-point scalar or array, optional
-            Use its exponent, mantissa, and bias fields. Real and complex types are
-            both accepted; only format fields are used.
+            Copy the format, including subnormal support, from a real or complex value.
 
             .. versionadded:: 0.6
 
@@ -3549,6 +3611,7 @@ class APyCFloatArray:
         bias: int | None = None,
         *,
         spec: object | None = None,
+        subnormals: bool | None = None,
     ) -> APyCFloatArray:
         """
         Create an :class:`APyCFloatArray` from an ndarray.
@@ -3567,9 +3630,13 @@ class APyCFloatArray:
             Number of mantissa bits in the created floating-point tensor.
         bias : :class:`int`, optional
             Bias in the created floating-point tensor. If not provided, *bias* is ``2**(exp_bits - 1) - 1``.
+        subnormals : :class:`bool`, optional
+            If false, flush subnormal values to signed zero. Defaults to true.
+
+            .. versionadded:: 0.6
+
         spec : floating-point scalar or array, optional
-            Use its exponent, mantissa, and bias fields. Real and complex types are
-            both accepted; only format fields are used.
+            Copy the format, including subnormal support, from a real or complex value.
 
             .. versionadded:: 0.6
 
@@ -3610,6 +3677,7 @@ class APyCFloatArray:
         bias: int | None = None,
         *,
         spec: object | None = None,
+        subnormals: bool | None = None,
     ) -> APyCFloatArray:
         """
         Create an :class:`APyCFloatArray` object from bit-representations.
@@ -3624,9 +3692,13 @@ class APyCFloatArray:
             Number of mantissa bits in the created floating-point tensor.
         bias : :class:`int`, optional
             Exponent bias. If not provided, *bias* is ``2**exp_bits - 1``.
+        subnormals : :class:`bool`, optional
+            If false, flush subnormal values to signed zero. Defaults to true.
+
+            .. versionadded:: 0.6
+
         spec : floating-point scalar or array, optional
-            Use its exponent, mantissa, and bias fields. Real and complex types are
-            both accepted; only format fields are used.
+            Copy the format, including subnormal support, from a real or complex value.
 
             .. versionadded:: 0.6
 
@@ -3662,8 +3734,8 @@ class APyCFloatArray:
 
         - They represent exactly the same tensor shape
         - They store the exact same floating-point values in all elements
-        - They have the exact same bit format (`exp_bits`, `man_bits`, and
-            `bias`)
+        - They have the exact same bit format (`exp_bits`, `man_bits`, `bias`, and
+            `subnormals`)
 
         Parameters
         ----------
@@ -3887,6 +3959,7 @@ class APyCFloatArray:
         bias: int | None = None,
         *,
         spec: object | None = None,
+        subnormals: bool | None = None,
     ) -> APyCFloatArray:
         """
         Return a new array of the given shape and format with uninitialized elements.
@@ -3895,6 +3968,7 @@ class APyCFloatArray:
         element before reading it. Use :meth:`APyCFloatArray.zeros` if you need zeros.
 
         .. versionadded:: 0.6
+            Set ``subnormals=False`` to flush subnormal values to signed zero.
         """
 
     @staticmethod
@@ -3905,6 +3979,7 @@ class APyCFloatArray:
         bias: int | None = None,
         *,
         spec: object | None = None,
+        subnormals: bool | None = None,
     ) -> APyCFloatArray:
         """
         Initialize an array with zeros.
@@ -3919,9 +3994,13 @@ class APyCFloatArray:
             Number of mantissa bits.
         bias : :class:`int`, optional
             Exponent bias. If not provided, *bias* is ``2**(exp_bits - 1) - 1``.
+        subnormals : :class:`bool`, optional
+            If false, flush subnormal values to signed zero. Defaults to true.
+
+            .. versionadded:: 0.6
+
         spec : floating-point scalar or array, optional
-            Use its exponent, mantissa, and bias fields. Real and complex types are
-            both accepted; only format fields are used.
+            Copy the format, including subnormal support, from a real or complex value.
 
             .. versionadded:: 0.6
 
@@ -3939,6 +4018,7 @@ class APyCFloatArray:
         bias: int | None = None,
         *,
         spec: object | None = None,
+        subnormals: bool | None = None,
     ) -> APyCFloatArray:
         """
         Initialize an array with ones.
@@ -3953,9 +4033,13 @@ class APyCFloatArray:
             Number of mantissa bits.
         bias : :class:`int`, optional
             Exponent bias. If not provided, *bias* is ``2**(exp_bits - 1) - 1``.
+        subnormals : :class:`bool`, optional
+            If false, flush subnormal values to signed zero. Defaults to true.
+
+            .. versionadded:: 0.6
+
         spec : floating-point scalar or array, optional
-            Use its exponent, mantissa, and bias fields. Real and complex types are
-            both accepted; only format fields are used.
+            Copy the format, including subnormal support, from a real or complex value.
 
             .. versionadded:: 0.6
 
@@ -3974,6 +4058,7 @@ class APyCFloatArray:
         bias: int | None = None,
         *,
         spec: object | None = None,
+        subnormals: bool | None = None,
     ) -> APyCFloatArray:
         """
         Initialize an array with ones on the diagonal.
@@ -3990,9 +4075,13 @@ class APyCFloatArray:
             Number of columns. Default is None, which results in an n x n output.
         bias : :class:`int`, optional
             Exponent bias. If not provided, *bias* is ``2**(exp_bits - 1) - 1``.
+        subnormals : :class:`bool`, optional
+            If false, flush subnormal values to signed zero. Defaults to true.
+
+            .. versionadded:: 0.6
+
         spec : floating-point scalar or array, optional
-            Use its exponent, mantissa, and bias fields. Real and complex types are
-            both accepted; only format fields are used.
+            Copy the format, including subnormal support, from a real or complex value.
 
             .. versionadded:: 0.6
 
@@ -4010,6 +4099,7 @@ class APyCFloatArray:
         bias: int | None = None,
         *,
         spec: object | None = None,
+        subnormals: bool | None = None,
     ) -> APyCFloatArray:
         """
         Initialize an identity matrix with ones on the diagonal.
@@ -4024,9 +4114,13 @@ class APyCFloatArray:
             Number of mantissa bits.
         bias : :class:`int`, optional
             Exponent bias. If not provided, *bias* is ``2**(exp_bits - 1) - 1``.
+        subnormals : :class:`bool`, optional
+            If false, flush subnormal values to signed zero. Defaults to true.
+
+            .. versionadded:: 0.6
+
         spec : floating-point scalar or array, optional
-            Use its exponent, mantissa, and bias fields. Real and complex types are
-            both accepted; only format fields are used.
+            Copy the format, including subnormal support, from a real or complex value.
 
             .. versionadded:: 0.6
 
@@ -4140,6 +4234,7 @@ class APyCFloatArray:
         quantization: QuantizationMode | None = None,
         *,
         spec: object | None = None,
+        subnormals: bool | None = None,
     ) -> APyCFloatArray:
         """
         Change format of the floating-point array.
@@ -4158,9 +4253,13 @@ class APyCFloatArray:
         quantization : :class:`QuantizationMode`, optional.
             Quantization mode to use in this cast. If None, use the global
             quantization mode.
+        subnormals : :class:`bool`, optional
+            Preserve the current setting if omitted.
+
+            .. versionadded:: 0.6
+
         spec : floating-point scalar or array, optional
-            Use its exponent, mantissa, and bias fields. Real and complex types are
-            both accepted; only format fields are used.
+            Copy the format, including subnormal support, from a real or complex value.
 
             .. versionadded:: 0.6
 
@@ -7167,6 +7266,7 @@ class APyFloat:
         bias: int | None = None,
         *,
         spec: object | None = None,
+        subnormals: bool | None = None,
     ) -> None:
         """
         Create an :class:`APyFloat` object.
@@ -7186,9 +7286,13 @@ class APyFloat:
             Number of mantissa bits.
         bias : :class:`int`, optional
             Exponent bias. If not provided, *bias* is ``2**(exp_bits - 1) - 1``.
+        subnormals : :class:`bool`, optional
+            If false, flush subnormal values to signed zero. Defaults to true.
+
+            .. versionadded:: 0.6
+
         spec : floating-point scalar or array, optional
-            Use its exponent, mantissa, and bias fields. Real and complex types are
-            both accepted; only format fields are used.
+            Copy the format, including subnormal support, from a real or complex value.
 
             .. versionadded:: 0.6
 
@@ -7206,9 +7310,17 @@ class APyFloat:
 
     def __copy__(self) -> APyFloat: ...
     def __deepcopy__(self, memo: dict[int, Any]) -> APyFloat: ...
-    def __getstate__(self) -> tuple[tuple[int, int, int], tuple[bool, int, int]]: ...
+    def __getstate__(
+        self,
+    ) -> tuple[
+        tuple[int, int, int] | tuple[int, int, int, bool], tuple[bool, int, int]
+    ]: ...
     def __setstate__(
-        self, arg: tuple[tuple[int, int, int], tuple[bool, int, int]], /
+        self,
+        arg: tuple[
+            tuple[int, int, int] | tuple[int, int, int, bool], tuple[bool, int, int]
+        ],
+        /,
     ) -> None: ...
     @overload
     def __eq__(self, arg: APyFloat, /) -> bool: ...
@@ -7349,6 +7461,7 @@ class APyFloat:
         bias: int | None = None,
         *,
         spec: object | None = None,
+        subnormals: bool | None = None,
     ) -> APyFloat:
         """
         Create an :class:`APyFloat` object from an :class:`int`, :class:`float`,
@@ -7370,9 +7483,13 @@ class APyFloat:
             Number of mantissa bits.
         bias : :class:`int`, optional
             Exponent bias. If not provided, *bias* is ``2**(exp_bits - 1) - 1``.
+        subnormals : :class:`bool`, optional
+            If false, flush subnormal values to signed zero. Defaults to true.
+
+            .. versionadded:: 0.6
+
         spec : floating-point scalar or array, optional
-            Use its exponent, mantissa, and bias fields. Real and complex types are
-            both accepted; only format fields are used.
+            Copy the format, including subnormal support, from a real or complex value.
 
             .. versionadded:: 0.6
 
@@ -7402,6 +7519,7 @@ class APyFloat:
         bias: int | None = None,
         *,
         spec: object | None = None,
+        subnormals: bool | None = None,
     ) -> APyFloat:
         """
         Alias for :func:`~apytypes.APyFloat.from_float`.
@@ -7410,6 +7528,7 @@ class APyFloat:
         its format fields.
 
         .. versionadded:: 0.6
+            Set ``subnormals=False`` to flush subnormal values to signed zero.
         """
 
     def __int__(self) -> int:
@@ -7442,6 +7561,7 @@ class APyFloat:
         bias: int | None = None,
         *,
         spec: object | None = None,
+        subnormals: bool | None = None,
     ) -> APyFloat:
         """
         Create an :class:`APyFloat` object from a bit-representation.
@@ -7456,9 +7576,13 @@ class APyFloat:
             Number of mantissa bits.
         bias : :class:`int`, optional
             Exponent bias. If not provided, *bias* is ``2**(exp_bits - 1) - 1``.
+        subnormals : :class:`bool`, optional
+            If false, flush subnormal values to signed zero. Defaults to true.
+
+            .. versionadded:: 0.6
+
         spec : floating-point scalar or array, optional
-            Use its exponent, mantissa, and bias fields. Real and complex types are
-            both accepted; only format fields are used.
+            Copy the format, including subnormal support, from a real or complex value.
 
             .. versionadded:: 0.6
 
@@ -7603,6 +7727,7 @@ class APyFloat:
         quantization: QuantizationMode | None = None,
         *,
         spec: object | None = None,
+        subnormals: bool | None = None,
     ) -> APyFloat:
         """
         Change format of the floating-point number.
@@ -7621,9 +7746,13 @@ class APyFloat:
         quantization : :class:`QuantizationMode`, optional.
             Quantization mode to use in this cast. If None, use the global
             quantization mode.
+        subnormals : :class:`bool`, optional
+            Preserve the current setting if omitted.
+
+            .. versionadded:: 0.6
+
         spec : floating-point scalar or array, optional
-            Use its exponent, mantissa, and bias fields. Real and complex types are
-            both accepted; only format fields are used.
+            Copy the format, including subnormal support, from a real or complex value.
 
             .. versionadded:: 0.6
 
@@ -7805,6 +7934,10 @@ class APyFloat:
         """
 
     @property
+    def subnormals(self) -> bool:
+        """Whether the format supports subnormal numbers."""
+
+    @property
     def bias(self) -> int:
         """
         Exponent bias.
@@ -7971,7 +8104,13 @@ class APyFloat:
         """
 
     @staticmethod
-    def zero(exp_bits: int, man_bits: int, bias: int | None = None) -> APyFloat:
+    def zero(
+        exp_bits: int,
+        man_bits: int,
+        bias: int | None = None,
+        *,
+        subnormals: bool = True,
+    ) -> APyFloat:
         """
         Create an :class:`APyFloat` object that is initialized to positive zero.
 
@@ -7985,6 +8124,10 @@ class APyFloat:
             Number of mantissa bits.
         bias : :class:`int`, optional
             Exponent bias. If not provided, *bias* is ``2**(exp_bits - 1) - 1``.
+        subnormals : :class:`bool`, optional
+            Whether the format supports subnormal numbers. Defaults to true.
+
+            .. versionadded:: 0.6
 
         Examples
         --------
@@ -8006,7 +8149,13 @@ class APyFloat:
         """
 
     @staticmethod
-    def inf(exp_bits: int, man_bits: int, bias: int | None = None) -> APyFloat:
+    def inf(
+        exp_bits: int,
+        man_bits: int,
+        bias: int | None = None,
+        *,
+        subnormals: bool = True,
+    ) -> APyFloat:
         """
         Create an :class:`APyFloat` object that is initialized to positive infinity.
 
@@ -8020,6 +8169,10 @@ class APyFloat:
             Number of mantissa bits.
         bias : :class:`int`, optional
             Exponent bias. If not provided, *bias* is ``2**(exp_bits - 1) - 1``.
+        subnormals : :class:`bool`, optional
+            Whether the format supports subnormal numbers. Defaults to true.
+
+            .. versionadded:: 0.6
 
         Examples
         --------
@@ -8041,7 +8194,13 @@ class APyFloat:
         """
 
     @staticmethod
-    def nan(exp_bits: int, man_bits: int, bias: int | None = None) -> APyFloat:
+    def nan(
+        exp_bits: int,
+        man_bits: int,
+        bias: int | None = None,
+        *,
+        subnormals: bool = True,
+    ) -> APyFloat:
         """
         Create an :class:`APyFloat` object that is initialized to NaN.
 
@@ -8055,6 +8214,10 @@ class APyFloat:
             Number of mantissa bits.
         bias : :class:`int`, optional
             Exponent bias. If not provided, *bias* is ``2**(exp_bits - 1) - 1``.
+        subnormals : :class:`bool`, optional
+            Whether the format supports subnormal numbers. Defaults to true.
+
+            .. versionadded:: 0.6
 
         Examples
         --------
@@ -8099,6 +8262,7 @@ class APyFloatArray:
         bias: int | None = None,
         *,
         spec: object | None = None,
+        subnormals: bool | None = None,
     ) -> None:
         """
         Create an :class:`APyFloatArray` object.
@@ -8118,9 +8282,13 @@ class APyFloatArray:
             Number of mantissa bits.
         bias : :class:`int`, optional
             Exponent bias. If not provided, *bias* is ``2**(exp_bits - 1) - 1``.
+        subnormals : :class:`bool`, optional
+            If false, flush subnormal values to signed zero. Defaults to true.
+
+            .. versionadded:: 0.6
+
         spec : floating-point scalar or array, optional
-            Use its exponent, mantissa, and bias fields. Real and complex types are
-            both accepted; only format fields are used.
+            Copy the format, including subnormal support, from a real or complex value.
 
             .. versionadded:: 0.6
 
@@ -8140,11 +8308,17 @@ class APyFloatArray:
     def __deepcopy__(self, memo: dict[int, Any]) -> APyFloatArray: ...
     def __getstate__(
         self,
-    ) -> tuple[tuple[int, int, int], list[int], list[tuple[bool, int, int]]]: ...
+    ) -> tuple[
+        tuple[int, int, int] | tuple[int, int, int, bool],
+        list[int],
+        list[tuple[bool, int, int]],
+    ]: ...
     def __setstate__(
         self,
         arg: tuple[
-            tuple[int, int, int], Sequence[int], Sequence[tuple[bool, int, int]]
+            tuple[int, int, int] | tuple[int, int, int, bool],
+            Sequence[int],
+            Sequence[tuple[bool, int, int]],
         ],
         /,
     ) -> None: ...
@@ -8357,6 +8531,10 @@ class APyFloatArray:
         """
 
     @property
+    def subnormals(self) -> bool:
+        """Whether the format supports subnormal numbers."""
+
+    @property
     def bias(self) -> int:
         """
         Exponent bias.
@@ -8566,6 +8744,7 @@ class APyFloatArray:
         bias: int | None = None,
         *,
         spec: object | None = None,
+        subnormals: bool | None = None,
     ) -> APyFloatArray:
         """
         Create an :class:`APyFloatArray` from iterable sequence of numbers.
@@ -8581,9 +8760,13 @@ class APyFloatArray:
             Number of mantissa bits in the created floating-point tensor.
         bias : :class:`int`, optional
             Bias in the created floating-point tensor. If not provided, *bias* is ``2**(exp_bits - 1) - 1``.
+        subnormals : :class:`bool`, optional
+            If false, flush subnormal values to signed zero. Defaults to true.
+
+            .. versionadded:: 0.6
+
         spec : floating-point scalar or array, optional
-            Use its exponent, mantissa, and bias fields. Real and complex types are
-            both accepted; only format fields are used.
+            Copy the format, including subnormal support, from a real or complex value.
 
             .. versionadded:: 0.6
 
@@ -8648,6 +8831,7 @@ class APyFloatArray:
         bias: int | None = None,
         *,
         spec: object | None = None,
+        subnormals: bool | None = None,
     ) -> APyFloatArray:
         """
         Create an :class:`APyFloatArray` from an ndarray.
@@ -8666,9 +8850,13 @@ class APyFloatArray:
             Number of mantissa bits in the created floating-point tensor.
         bias : :class:`int`, optional
             Bias in the created floating-point tensor. If not provided, *bias* is ``2**(exp_bits - 1) - 1``.
+        subnormals : :class:`bool`, optional
+            If false, flush subnormal values to signed zero. Defaults to true.
+
+            .. versionadded:: 0.6
+
         spec : floating-point scalar or array, optional
-            Use its exponent, mantissa, and bias fields. Real and complex types are
-            both accepted; only format fields are used.
+            Copy the format, including subnormal support, from a real or complex value.
 
             .. versionadded:: 0.6
 
@@ -8722,6 +8910,7 @@ class APyFloatArray:
         bias: int | None = None,
         *,
         spec: object | None = None,
+        subnormals: bool | None = None,
     ) -> APyFloatArray:
         """
         Create an :class:`APyFloatArray` object from bit-representations.
@@ -8736,9 +8925,13 @@ class APyFloatArray:
             Number of mantissa bits in the created floating-point tensor
         bias : :class:`int`, optional
             Exponent bias. If not provided, *bias* is ``2**(exp_bits - 1) - 1``.
+        subnormals : :class:`bool`, optional
+            If false, flush subnormal values to signed zero. Defaults to true.
+
+            .. versionadded:: 0.6
+
         spec : floating-point scalar or array, optional
-            Use its exponent, mantissa, and bias fields. Real and complex types are
-            both accepted; only format fields are used.
+            Copy the format, including subnormal support, from a real or complex value.
 
             .. versionadded:: 0.6
 
@@ -8779,6 +8972,7 @@ class APyFloatArray:
         bias: int | None = None,
         *,
         spec: object | None = None,
+        subnormals: bool | None = None,
     ) -> APyFloatArray:
         """
         Return a new array of the given shape and format with uninitialized elements.
@@ -8787,6 +8981,7 @@ class APyFloatArray:
         element before reading it. Use :meth:`APyFloatArray.zeros` if you need zeros.
 
         .. versionadded:: 0.6
+            Set ``subnormals=False`` to flush subnormal values to signed zero.
         """
 
     @staticmethod
@@ -8797,6 +8992,7 @@ class APyFloatArray:
         bias: int | None = None,
         *,
         spec: object | None = None,
+        subnormals: bool | None = None,
     ) -> APyFloatArray:
         """
         Initialize an array with zeros.
@@ -8811,9 +9007,13 @@ class APyFloatArray:
             Number of mantissa bits.
         bias : :class:`int`, optional
             Exponent bias. If not provided, *bias* is ``2**(exp_bits - 1) - 1``.
+        subnormals : :class:`bool`, optional
+            If false, flush subnormal values to signed zero. Defaults to true.
+
+            .. versionadded:: 0.6
+
         spec : floating-point scalar or array, optional
-            Use its exponent, mantissa, and bias fields. Real and complex types are
-            both accepted; only format fields are used.
+            Copy the format, including subnormal support, from a real or complex value.
 
             .. versionadded:: 0.6
 
@@ -8831,6 +9031,7 @@ class APyFloatArray:
         bias: int | None = None,
         *,
         spec: object | None = None,
+        subnormals: bool | None = None,
     ) -> APyFloatArray:
         """
         Initialize an array with ones.
@@ -8845,9 +9046,13 @@ class APyFloatArray:
             Number of mantissa bits.
         bias : :class:`int`, optional
             Exponent bias. If not provided, *bias* is ``2**(exp_bits - 1) - 1``.
+        subnormals : :class:`bool`, optional
+            If false, flush subnormal values to signed zero. Defaults to true.
+
+            .. versionadded:: 0.6
+
         spec : floating-point scalar or array, optional
-            Use its exponent, mantissa, and bias fields. Real and complex types are
-            both accepted; only format fields are used.
+            Copy the format, including subnormal support, from a real or complex value.
 
             .. versionadded:: 0.6
 
@@ -8866,6 +9071,7 @@ class APyFloatArray:
         bias: int | None = None,
         *,
         spec: object | None = None,
+        subnormals: bool | None = None,
     ) -> APyFloatArray:
         """
         Initialize an array with ones on the diagonal.
@@ -8882,9 +9088,13 @@ class APyFloatArray:
             Number of columns. Default is None, which results in an n x n output.
         bias : :class:`int`, optional
             Exponent bias. If not provided, *bias* is ``2**(exp_bits - 1) - 1``.
+        subnormals : :class:`bool`, optional
+            If false, flush subnormal values to signed zero. Defaults to true.
+
+            .. versionadded:: 0.6
+
         spec : floating-point scalar or array, optional
-            Use its exponent, mantissa, and bias fields. Real and complex types are
-            both accepted; only format fields are used.
+            Copy the format, including subnormal support, from a real or complex value.
 
             .. versionadded:: 0.6
 
@@ -8902,6 +9112,7 @@ class APyFloatArray:
         bias: int | None = None,
         *,
         spec: object | None = None,
+        subnormals: bool | None = None,
     ) -> APyFloatArray:
         """
         Initialize an identity matrix with ones on the diagonal.
@@ -8916,9 +9127,13 @@ class APyFloatArray:
             Number of mantissa bits.
         bias : :class:`int`, optional
             Exponent bias. If not provided, *bias* is ``2**(exp_bits - 1) - 1``.
+        subnormals : :class:`bool`, optional
+            If false, flush subnormal values to signed zero. Defaults to true.
+
+            .. versionadded:: 0.6
+
         spec : floating-point scalar or array, optional
-            Use its exponent, mantissa, and bias fields. Real and complex types are
-            both accepted; only format fields are used.
+            Copy the format, including subnormal support, from a real or complex value.
 
             .. versionadded:: 0.6
 
@@ -8958,8 +9173,8 @@ class APyFloatArray:
 
         - They represent exactly the same tensor shape
         - They store the exact same floating-point values in all tensor elements
-        - They have the exact same bit format (`exp_bits`, `man_bits`, and
-            `bias`)
+        - They have the exact same bit format (`exp_bits`, `man_bits`, `bias`, and
+            `subnormals`)
 
         Parameters
         ----------
@@ -9595,6 +9810,7 @@ class APyFloatArray:
         quantization: QuantizationMode | None = None,
         *,
         spec: object | None = None,
+        subnormals: bool | None = None,
     ) -> APyFloatArray:
         """
         Change format of the floating-point array.
@@ -9613,9 +9829,13 @@ class APyFloatArray:
         quantization : :class:`QuantizationMode`, optional.
             Quantization mode to use in this cast. If None, use the global
             quantization mode.
+        subnormals : :class:`bool`, optional
+            Preserve the current setting if omitted.
+
+            .. versionadded:: 0.6
+
         spec : floating-point scalar or array, optional
-            Use its exponent, mantissa, and bias fields. Real and complex types are
-            both accepted; only format fields are used.
+            Copy the format, including subnormal support, from a real or complex value.
 
             .. versionadded:: 0.6
 
@@ -9989,9 +10209,12 @@ class APyFloatAccumulatorContext(ContextManager):
     * ``reduction``: ``"sequential"`` (default), ``"tree"`` or the corresponding
       ``AccumulatorReduction`` member. Combine sums from left to right or in
       adjacent pairs at each level, respectively.
+    * ``subnormals``: set to ``False`` to flush tiny results to signed zero before
+      rounding. By default, the accumulator supports subnormals if either operand does.
 
     .. versionadded:: 0.6
-        The ``dot_size``, ``accumulators``, ``distribution``, and ``reduction`` settings.
+        The ``dot_size``, ``accumulators``, ``distribution``, ``reduction``, and
+        ``subnormals`` settings.
 
     Examples
     --------
@@ -10034,7 +10257,14 @@ class APyFloatAccumulatorContext(ContextManager):
         distribution: AccumulatorDistribution
         | Literal["interleaved", "blocked"] = "interleaved",
         reduction: AccumulatorReduction | Literal["sequential", "tree"] = "sequential",
+        subnormals: bool | None = None,
     ) -> None: ...
+    @property
+    def subnormals(self) -> bool | None:
+        """
+        Subnormal support in the accumulator, or None to inherit the promoted format.
+        """
+
     @property
     def dot_size(self) -> int | Literal["full"] | None:
         """

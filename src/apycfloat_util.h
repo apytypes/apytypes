@@ -369,6 +369,8 @@ private:
         }
         const auto man = true_man(x, work_spec) << (out.man_bits + 1 - width);
         if (exp <= 0) {
+            if (!out.subnormals)
+                return { x.sign, 0, 0 };
             return round_subnormal(
                 x.sign, man, 1 - exp, max_exp, out.man_bits, qntz, qntz_f
             );

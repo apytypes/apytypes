@@ -25,6 +25,7 @@ private:
     std::uint8_t exp_bits;
     std::uint8_t man_bits;
     exp_t bias;
+    bool subnormals;
 
     /* ****************************************************************************** *
      * *                          Python constructors                               * *
@@ -41,7 +42,8 @@ public:
         const nb::typed<nb::iterable, nb::any>& man_seq,
         int exp_bits,
         int man_bits,
-        std::optional<exp_t> bias = std::nullopt
+        std::optional<exp_t> bias = std::nullopt,
+        bool subnormals = true
     );
 
     /* ****************************************************************************** *
@@ -54,7 +56,8 @@ public:
         const std::vector<std::size_t>& shape,
         exp_t exp_bits,
         std::uint8_t man_bits,
-        std::optional<exp_t> bias = std::nullopt
+        std::optional<exp_t> bias = std::nullopt,
+        bool subnormals = true
     );
 
     explicit APyCFloatArray(const APyFloatArray& rhs);
@@ -68,6 +71,7 @@ public:
         , exp_bits(spec.exp_bits)
         , man_bits(spec.man_bits)
         , bias(spec.bias)
+        , subnormals(spec.subnormals)
     {
     }
 
@@ -79,6 +83,7 @@ private:
         , exp_bits(spec.exp_bits)
         , man_bits(spec.man_bits)
         , bias(spec.bias)
+        , subnormals(spec.subnormals)
     {
     }
 
@@ -90,18 +95,25 @@ public:
     //! Name of this array type (used when throwing errors)
     static constexpr auto ARRAY_NAME = std::string_view("APyCFloatArray");
 
-    APyCFloat create_scalar() const { return APyCFloat(exp_bits, man_bits, bias); }
+    APyCFloat create_scalar() const
+    {
+        return APyCFloat(exp_bits, man_bits, bias, subnormals);
+    }
 
     APyCFloatArray create_array(const std::vector<std::size_t>& shape) const
     {
-        return APyCFloatArray(shape, exp_bits, man_bits, bias);
+        return APyCFloatArray(shape, exp_bits, man_bits, bias, subnormals);
     }
 
     static APyCFloatArray
     create_array_static(const std::vector<std::size_t>& shape, const APyCFloat& fp)
     {
         return APyCFloatArray(
-            shape, fp.get_exp_bits(), fp.get_man_bits(), fp.get_bias()
+            shape,
+            fp.get_exp_bits(),
+            fp.get_man_bits(),
+            fp.get_bias(),
+            fp.get_subnormals()
         );
     }
 
@@ -120,7 +132,7 @@ public:
     //! Return the bit specification
     APY_INLINE APyFloatSpec spec() const noexcept
     {
-        return { exp_bits, man_bits, bias };
+        return { exp_bits, man_bits, bias, subnormals };
     }
 
     //! Test if using threadpool is justified based on number of multiply-accumulate
@@ -255,6 +267,7 @@ public:
 
     //! Return the bias.
     APY_INLINE exp_t get_bias() const noexcept { return bias; }
+    bool get_subnormals() const noexcept { return subnormals; }
 
     //! Return the bit width of the mantissa field.
     APY_INLINE std::uint8_t get_man_bits() const noexcept { return man_bits; }
@@ -310,13 +323,17 @@ public:
         const PyShapeParam_t& shape,
         std::uint8_t exp_bits,
         std::uint8_t man_bits,
-        std::optional<exp_t> bias = std::nullopt
+        std::optional<exp_t> bias = std::nullopt,
+        bool subnormals = true
     )
     {
         return APyCFloatArray(
             APyBufferForOverwrite {},
             cpp_shape_from_python_shape_like(shape),
-            { exp_bits, man_bits, bias ? *bias : APyFloat::ieee_bias(exp_bits) }
+            { exp_bits,
+              man_bits,
+              bias ? *bias : APyFloat::ieee_bias(exp_bits),
+              subnormals }
         );
     }
 
@@ -325,7 +342,8 @@ public:
         const PyShapeParam_t& shape,
         std::uint8_t exp_bits,
         std::uint8_t man_bits,
-        std::optional<exp_t> bias = std::nullopt
+        std::optional<exp_t> bias = std::nullopt,
+        bool subnormals = true
     );
 
     //! Create an `APyCFloatArray` initialized with ones
@@ -333,7 +351,8 @@ public:
         const PyShapeParam_t& shape,
         std::uint8_t exp_bits,
         std::uint8_t man_bits,
-        std::optional<exp_t> bias = std::nullopt
+        std::optional<exp_t> bias = std::nullopt,
+        bool subnormals = true
     );
 
     //! Create an `APyCFloatArray` with ones on the diagonal and zeros elsewhere
@@ -342,14 +361,16 @@ public:
         std::uint8_t exp_bits,
         std::uint8_t man_bits,
         std::optional<nb::int_> M,
-        std::optional<exp_t> bias = std::nullopt);
+        std::optional<exp_t> bias = std::nullopt,
+        bool subnormals = true);
 
     //! Create a square `APyCFloatArray` with ones on the diagonal and zeros elsewhere
     static APyCFloatArray identity(
         const nb::int_& N,
         std::uint8_t exp_bits,
         std::uint8_t man_bits,
-        std::optional<exp_t> bias = std::nullopt
+        std::optional<exp_t> bias = std::nullopt,
+        bool subnormals = true
     );
 
     //! Create an `APyCFloatArray` tensor object initialized with values from a sequence
@@ -358,7 +379,8 @@ public:
         const nb::typed<nb::iterable, nb::any>& cplx_seq,
         int exp_bits,
         int man_bits,
-        std::optional<exp_t> bias = std::nullopt
+        std::optional<exp_t> bias = std::nullopt,
+        bool subnormals = true
     );
 
     //! Create an `APyCFloatArray` tensor object initialized with values from a sequence
@@ -367,7 +389,8 @@ public:
         const nb::typed<nb::iterable, nb::any>& number_seq,
         int exp_bits,
         int man_bits,
-        std::optional<exp_t> bias = std::nullopt
+        std::optional<exp_t> bias = std::nullopt,
+        bool subnormals = true
     );
 
     //! Create an `APyCFloatArray` tensor object initialized with values from an ndarray
@@ -375,7 +398,8 @@ public:
         const nb::ndarray<nb::c_contig>& ndarray,
         int exp_bits,
         int man_bits,
-        std::optional<exp_t> bias = std::nullopt
+        std::optional<exp_t> bias = std::nullopt,
+        bool subnormals = true
     );
 
     //! Create an `APyCFloatArray` tensor object initialized from bit-representation
@@ -383,7 +407,8 @@ public:
         const nb::typed<nb::iterable, nb::any>& seq,
         int exp_bits,
         int man_bits,
-        std::optional<exp_t> bias
+        std::optional<exp_t> bias,
+        bool subnormals = true
     );
 
 private:
@@ -431,7 +456,8 @@ public:
         std::optional<int> exp_bits,
         std::optional<int> man_bits,
         std::optional<exp_t> bias = std::nullopt,
-        std::optional<QuantizationMode> quantization = std::nullopt
+        std::optional<QuantizationMode> quantization = std::nullopt,
+        std::optional<bool> new_subnormals = std::nullopt
     ) const;
 
     //! Convenience cast to IEEE 754 binary64 (double-precision) format.
@@ -455,7 +481,8 @@ public:
         std::uint8_t new_exp_bits,
         std::uint8_t new_man_bits,
         exp_t new_bias,
-        QuantizationMode quantization
+        QuantizationMode quantization,
+        bool new_subnormals = true
     ) const;
 };
 

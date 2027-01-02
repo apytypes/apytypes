@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Floating-point scalars, arrays and accumulators support `subnormals=False`
+  to flush tiny values to signed zero before rounding.
 - Select complex floating-point division algorithms with `ComplexDivisionMode`,
   `set_complex_division_mode` and `APyCFloatDivisionContext`. The default remains
   Smith's method. `EXACT` rounds each component only once.

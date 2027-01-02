@@ -135,7 +135,7 @@ public:
             = limb_vector_leading_zeros(positive.begin(), positive.end());
         const auto width = positive.size() * APY_LIMB_SIZE_BITS;
         if (leading == width) {
-            return float_zero_sum(qntz == QuantizationMode::TRN, dst.man_bits, qntz);
+            return float_zero_sum(qntz == QuantizationMode::TRN, dst, qntz);
         }
         const auto trailing
             = limb_vector_trailing_zeros(positive.begin(), positive.end());
@@ -236,7 +236,7 @@ static inline APyFloatData floating_point_fused_dot(
     }
     if (!nonzero) {
         return float_zero_sum(
-            same_sign ? c.sign : qntz == QuantizationMode::TRN, dst.man_bits, qntz
+            same_sign ? c.sign : qntz == QuantizationMode::TRN, dst, qntz
         );
     }
 

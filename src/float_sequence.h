@@ -32,9 +32,11 @@ static bool try_write_float_bits(
         for (std::size_t i = 0; i < count; ++i) {
             const auto bits = static_cast<std::uint64_t>(src[i]);
             const auto upper = bits >> format.man_bits;
-            dst[STRIDE * i] = { bool((upper >> format.exp_bits) & 1),
-                                exp_t(upper & exp_mask),
-                                bits & man_mask };
+            dst[STRIDE * i] = format.canonical(
+                { bool((upper >> format.exp_bits) & 1),
+                  exp_t(upper & exp_mask),
+                  bits & man_mask }
+            );
         }
         return true;
     };
@@ -121,7 +123,9 @@ static void write_float_components(
                 65,
                 format.exp_bits,
                 format.man_bits,
-                format.bias
+                format.bias,
+                QuantizationMode::RND_CONV,
+                format.subnormals
             );
         }
     } else if (shift < 0) {
@@ -169,20 +173,23 @@ APY_INLINE bool try_convert_real_leaf(
     APyFloatData& value
 )
 {
-    const auto [exp_bits, man_bits, bias] = spec;
+    const auto [exp_bits, man_bits, bias, subnormals] = spec;
     if (nb::isinstance<nb::float_>(item)) {
         checked_floating_point_from_double(
             PyFloat_AS_DOUBLE(item.ptr()), spec, max_exp, shift, value
         );
     } else if (auto num = integer_scalar(item)) {
-        value = APyFloat::from_integer(*num, exp_bits, man_bits, bias).get_data();
+        value = APyFloat::from_integer(*num, exp_bits, man_bits, bias, subnormals)
+                    .get_data();
     } else if (nb::isinstance<APyFixed>(item)) {
         const auto& num = nb::cast<const APyFixed&>(item);
-        value = APyFloat::from_fixed(num, exp_bits, man_bits, bias).get_data();
+        value = APyFloat::from_fixed(num, exp_bits, man_bits, bias, subnormals)
+                    .get_data();
     } else if (nb::isinstance<APyFloat>(item)) {
         const auto& num = nb::cast<const APyFloat&>(item);
         value
-            = num.cast(exp_bits, man_bits, bias, QuantizationMode::RND_CONV).get_data();
+            = num.cast(exp_bits, man_bits, bias, QuantizationMode::RND_CONV, subnormals)
+                  .get_data();
     } else {
         return false;
     }

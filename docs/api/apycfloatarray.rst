@@ -149,6 +149,8 @@
 
    .. autoproperty:: bias
 
+   .. autoproperty:: subnormals
+
    Array properties
    ^^^^^^^^^^^^^^^^
 

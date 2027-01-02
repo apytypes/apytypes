@@ -147,6 +147,7 @@ struct APyFloatAccumulatorOption {
     std::uint8_t man_bits;
     //! Exponent bias
     std::optional<exp_t> bias;
+    std::optional<bool> subnormals;
     //! Quantization mode
     QuantizationMode quantization;
     //! Pseudo RNG seed
@@ -158,9 +159,13 @@ struct APyFloatAccumulatorOption {
     AccumulatorDistribution distribution = AccumulatorDistribution::INTERLEAVED;
     AccumulatorReduction reduction = AccumulatorReduction::SEQUENTIAL;
 
-    APyFloatSpec get_spec(exp_t backup_bias) const noexcept
+    APyFloatSpec
+    get_spec(exp_t backup_bias, bool default_subnormals = true) const noexcept
     {
-        return APyFloatSpec { exp_bits, man_bits, bias.value_or(backup_bias) };
+        return APyFloatSpec { exp_bits,
+                              man_bits,
+                              bias.value_or(backup_bias),
+                              subnormals.value_or(default_subnormals) };
     }
 };
 

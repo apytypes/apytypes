@@ -715,7 +715,8 @@ public:
                         number,
                         spec.get_exp_bits(),
                         spec.get_man_bits(),
-                        spec.get_bias()
+                        spec.get_bias(),
+                        spec.spec().subnormals
                     );
                 }
             }();
@@ -879,13 +880,10 @@ public:
     {
         const auto lhs_spec = static_cast<const ARRAY_TYPE*>(this)->spec();
         const auto rhs_spec = rhs.spec();
-        const auto exp_bits = std::max(lhs_spec.exp_bits, rhs_spec.exp_bits);
         ARRAY_TYPE result(
             APyBufferForOverwrite {},
             binary_broadcast_shape(rhs, name),
-            { exp_bits,
-              std::max(lhs_spec.man_bits, rhs_spec.man_bits),
-              calc_bias(exp_bits, lhs_spec, rhs_spec) }
+            promoted_float_spec(lhs_spec, rhs_spec)
         );
         const auto qntz = get_float_quantization_mode();
         auto run = [&](const auto& kernel) {
@@ -1332,7 +1330,13 @@ private:
         } else if (x2 < x1) {
             return x1.next_down();
         } else if constexpr (std::is_same_v<REAL_SCALAR_TYPE, APyFloat>) {
-            return x2.cast(x1.get_exp_bits(), x1.get_man_bits(), x1.get_bias());
+            return x2.cast(
+                x1.get_exp_bits(),
+                x1.get_man_bits(),
+                x1.get_bias(),
+                std::nullopt,
+                x1.spec().subnormals
+            );
         } else {
             return x1;
         }

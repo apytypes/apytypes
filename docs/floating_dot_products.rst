@@ -24,6 +24,13 @@ format is also the default accumulator and result format. Use
 for the products, sums and result. Changing just the format does **not**
 fuse the multiplication and addition.
 
+The accumulator inherits subnormal support if either operand supports it.
+Pass ``subnormals=False`` to the context to flush tiny results to signed
+zero before each rounding step. With separate operations this applies to
+both products and sums. With fused operations only the group result is
+flushed: two exact products of half the smallest normal can sum to a
+normal value.
+
 Matrix multiplication applies this rule to each row and column pair.
 :func:`apytypes.convolve` uses the same arithmetic for each overlap.
 For :class:`apytypes.APyCFloatArray`, APyTypes normally rounds the four real
