@@ -1119,49 +1119,37 @@ bool APyFloat::operator>(const APyFloat& rhs) const { return rhs < *this; }
 
 bool APyFloat::operator==(const double rhs) const
 {
-    APyFloat rhs_fp(
-        sign_of_double(rhs), exp_of_double(rhs), man_of_double(rhs), 11, 52, 1023
-    );
+    APyFloat rhs_fp(fields_of_double(rhs), 11, 52, 1023);
     return (*this == rhs_fp);
 }
 
 bool APyFloat::operator!=(const double rhs) const
 {
-    APyFloat rhs_fp(
-        sign_of_double(rhs), exp_of_double(rhs), man_of_double(rhs), 11, 52, 1023
-    );
+    APyFloat rhs_fp(fields_of_double(rhs), 11, 52, 1023);
     return (*this != rhs_fp);
 }
 
 bool APyFloat::operator<=(const double rhs) const
 {
-    APyFloat rhs_fp(
-        sign_of_double(rhs), exp_of_double(rhs), man_of_double(rhs), 11, 52, 1023
-    );
+    APyFloat rhs_fp(fields_of_double(rhs), 11, 52, 1023);
     return (*this <= rhs_fp);
 }
 
 bool APyFloat::operator<(const double rhs) const
 {
-    APyFloat rhs_fp(
-        sign_of_double(rhs), exp_of_double(rhs), man_of_double(rhs), 11, 52, 1023
-    );
+    APyFloat rhs_fp(fields_of_double(rhs), 11, 52, 1023);
     return (*this < rhs_fp);
 }
 
 bool APyFloat::operator>=(const double rhs) const
 {
-    APyFloat rhs_fp(
-        sign_of_double(rhs), exp_of_double(rhs), man_of_double(rhs), 11, 52, 1023
-    );
+    APyFloat rhs_fp(fields_of_double(rhs), 11, 52, 1023);
     return (*this >= rhs_fp);
 }
 
 bool APyFloat::operator>(const double rhs) const
 {
-    APyFloat rhs_fp(
-        sign_of_double(rhs), exp_of_double(rhs), man_of_double(rhs), 11, 52, 1023
-    );
+    APyFloat rhs_fp(fields_of_double(rhs), 11, 52, 1023);
     return (*this > rhs_fp);
 }
 

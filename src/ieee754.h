@@ -38,26 +38,30 @@ static_assert(
     return d;
 }
 
+//! Extract the sign, biased exponent and fraction (without the hidden bit).
+[[maybe_unused]] static APY_INLINE APyFloatData fields_of_double(double d)
+{
+    const auto bits = type_pun_double_to_uint64_t(d);
+    return { bool(bits >> 63), exp_t((bits >> 52) & 0x7ff), bits & 0x000FFFFFFFFFFFFF };
+}
+
 [[maybe_unused]] static APY_INLINE bool sign_of_double(double d)
 {
-    std::uint64_t double_pun = type_pun_double_to_uint64_t(d);
-    return bool(double_pun & (std::uint64_t(1) << 63));
+    return fields_of_double(d).sign;
 }
 
 //! Return the biased exponent of a `double` as an `int`.
 //! Return value range: [0, 2048)
 [[maybe_unused]] static APY_INLINE int exp_of_double(double d)
 {
-    std::uint64_t double_pun = type_pun_double_to_uint64_t(d);
-    return static_cast<int>((double_pun << 1) >> 53);
+    return static_cast<int>(fields_of_double(d).exp);
 }
 
 //! Return significand/mantissa of a `double` (without the hidden one) as a `uint64_t`.
 //! Range of returned value: [0, 4503599627370496)
 [[maybe_unused]] static APY_INLINE std::uint64_t man_of_double(double d)
 {
-    std::uint64_t double_pun = type_pun_double_to_uint64_t(d);
-    return double_pun & 0x000FFFFFFFFFFFFF;
+    return fields_of_double(d).man;
 }
 
 //! [Un]set the sign of a `double` type from a `bool`

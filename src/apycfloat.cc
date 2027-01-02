@@ -225,17 +225,12 @@ APyCFloat APyCFloat::from_double(
     check_exponent_format(exp_bits, "APyCFloat.from_float");
     check_mantissa_format(man_bits, "APyCFloat.from_float");
 
-    APyFloat real(
-        sign_of_double(value), exp_of_double(value), man_of_double(value), 11, 52, 1023
-    );
-
-    const exp_t res_bias = bias ? *bias : ieee_bias(exp_bits);
-    return APyCFloat(
-        real.cast_from_double(exp_bits, man_bits, res_bias).get_data(),
-        exp_bits,
-        man_bits,
-        res_bias
-    );
+    const APyFloatSpec dst { std::uint8_t(exp_bits),
+                             std::uint8_t(man_bits),
+                             bias ? *bias : ieee_bias(exp_bits) };
+    APyFloatData re;
+    floating_point_from_double(value, dst, re);
+    return APyCFloat(re, dst.exp_bits, dst.man_bits, dst.bias);
 }
 
 APyCFloat APyCFloat::from_integer(
@@ -261,23 +256,15 @@ APyCFloat APyCFloat::from_complex(
     check_exponent_format(exp_bits, "APyCFloat.from_complex");
     check_mantissa_format(man_bits, "APyCFloat.from_complex");
 
-    const double real = value.real();
-    const double imag = value.imag();
-    const APyFloat apy_real(
-        sign_of_double(real), exp_of_double(real), man_of_double(real), 11, 52, 1023
-    );
-    const APyFloat apy_imag(
-        sign_of_double(imag), exp_of_double(imag), man_of_double(imag), 11, 52, 1023
-    );
-
-    const exp_t res_bias = bias ? *bias : ieee_bias(exp_bits);
-    return APyCFloat(
-        apy_real.cast_from_double(exp_bits, man_bits, res_bias).get_data(),
-        apy_imag.cast_from_double(exp_bits, man_bits, res_bias).get_data(),
-        exp_bits,
-        man_bits,
-        res_bias
-    );
+    const APyFloatSpec dst { std::uint8_t(exp_bits),
+                             std::uint8_t(man_bits),
+                             bias ? *bias : ieee_bias(exp_bits) };
+    const exp_t max_exp = (1u << dst.exp_bits) - 1;
+    const int shift = dst.man_bits - 52;
+    APyFloatData re, im;
+    checked_floating_point_from_double(value.real(), dst, max_exp, shift, re);
+    checked_floating_point_from_double(value.imag(), dst, max_exp, shift, im);
+    return APyCFloat(re, im, dst.exp_bits, dst.man_bits, dst.bias);
 }
 
 APyCFloat APyCFloat::from_fixed(
@@ -408,9 +395,7 @@ bool APyCFloat::operator!=(const APyFloat& rhs) const { return !(*this == rhs); 
 
 bool APyCFloat::operator==(double rhs) const
 {
-    APyFloat rhs_fp(
-        sign_of_double(rhs), exp_of_double(rhs), man_of_double(rhs), 11, 52, 1023
-    );
+    APyFloat rhs_fp(fields_of_double(rhs), 11, 52, 1023);
     return (*this == rhs_fp);
 }
 

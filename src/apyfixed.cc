@@ -406,49 +406,37 @@ bool APyFixed::operator>=(const nb::int_& rhs) const
 
 bool APyFixed::operator==(const double rhs) const
 {
-    APyFloat rhs_fp(
-        sign_of_double(rhs), exp_of_double(rhs), man_of_double(rhs), 11, 52, 1023
-    );
+    APyFloat rhs_fp(fields_of_double(rhs), 11, 52, 1023);
     return (*this == rhs_fp.to_fixed());
 }
 
 bool APyFixed::operator!=(const double rhs) const
 {
-    APyFloat rhs_fp(
-        sign_of_double(rhs), exp_of_double(rhs), man_of_double(rhs), 11, 52, 1023
-    );
+    APyFloat rhs_fp(fields_of_double(rhs), 11, 52, 1023);
     return (*this != rhs_fp.to_fixed());
 }
 
 bool APyFixed::operator<=(const double rhs) const
 {
-    APyFloat rhs_fp(
-        sign_of_double(rhs), exp_of_double(rhs), man_of_double(rhs), 11, 52, 1023
-    );
+    APyFloat rhs_fp(fields_of_double(rhs), 11, 52, 1023);
     return (*this <= rhs_fp.to_fixed());
 }
 
 bool APyFixed::operator<(const double rhs) const
 {
-    APyFloat rhs_fp(
-        sign_of_double(rhs), exp_of_double(rhs), man_of_double(rhs), 11, 52, 1023
-    );
+    APyFloat rhs_fp(fields_of_double(rhs), 11, 52, 1023);
     return (*this < rhs_fp.to_fixed());
 }
 
 bool APyFixed::operator>=(const double rhs) const
 {
-    APyFloat rhs_fp(
-        sign_of_double(rhs), exp_of_double(rhs), man_of_double(rhs), 11, 52, 1023
-    );
+    APyFloat rhs_fp(fields_of_double(rhs), 11, 52, 1023);
     return (*this >= rhs_fp.to_fixed());
 }
 
 bool APyFixed::operator>(const double rhs) const
 {
-    APyFloat rhs_fp(
-        sign_of_double(rhs), exp_of_double(rhs), man_of_double(rhs), 11, 52, 1023
-    );
+    APyFloat rhs_fp(fields_of_double(rhs), 11, 52, 1023);
     return (*this > rhs_fp.to_fixed());
 }
 
@@ -1226,23 +1214,21 @@ APyFixed APyFixed::from_double(
 
 APyFixed APyFixed::from_unspecified_double(double value)
 {
-    if (std::isnan(value) || std::isinf(value)) {
+    auto [sign, biased_exp, man] = fields_of_double(value);
+    if (biased_exp == 2047) {
         throw std::domain_error(fmt::format("Cannot convert {} to fixed-point", value));
     }
 
-    int exp = exp_of_double(value);
-    uint64_t man = man_of_double(value);
-
     // Append mantissa hidden one
-    if (exp) {
+    if (biased_exp) {
         man |= uint64_t(1) << 52;
     } else {
-        exp = 1;
+        biased_exp = 1;
     }
 
     const int zeros_to_trim = trailing_zeros_intrinsic(man);
     man >>= zeros_to_trim;
-    exp = exp + zeros_to_trim - 52 - 1023;
+    const int exp = int(biased_exp) + zeros_to_trim - 52 - 1023;
 
     // Create limb vector
     std::vector<apy_limb_t> limbs {};
@@ -1257,7 +1243,7 @@ APyFixed APyFixed::from_unspecified_double(double value)
     const int int_bits = exp + bits;
 
     // Adjust result from sign
-    if (sign_of_double(value)) {
+    if (sign) {
         limb_vector_negate_inplace(limbs.begin(), limbs.end());
     }
 

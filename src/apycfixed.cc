@@ -607,9 +607,7 @@ bool APyCFixed::operator!=(const APyFixed& rhs) const { return !(*this == rhs); 
 
 bool APyCFixed::operator==(double rhs) const
 {
-    APyFloat rhs_fp(
-        sign_of_double(rhs), exp_of_double(rhs), man_of_double(rhs), 11, 52, 1023
-    );
+    APyFloat rhs_fp(fields_of_double(rhs), 11, 52, 1023);
     return (*this == rhs_fp.to_fixed());
 }
 
@@ -617,22 +615,8 @@ bool APyCFixed::operator!=(double rhs) const { return !(*this == rhs); }
 
 bool APyCFixed::operator==(const std::complex<double>& rhs) const
 {
-    APyFloat rhs_real(
-        sign_of_double(rhs.real()),
-        exp_of_double(rhs.real()),
-        man_of_double(rhs.real()),
-        11,
-        52,
-        1023
-    );
-    APyFloat rhs_imag(
-        sign_of_double(rhs.imag()),
-        exp_of_double(rhs.imag()),
-        man_of_double(rhs.imag()),
-        11,
-        52,
-        1023
-    );
+    APyFloat rhs_real(fields_of_double(rhs.real()), 11, 52, 1023);
+    APyFloat rhs_imag(fields_of_double(rhs.imag()), 11, 52, 1023);
 
     APyFixed lhs_real(_bits, _int_bits);
     APyFixed lhs_imag(_bits, _int_bits);
