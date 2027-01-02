@@ -21,6 +21,45 @@
    threading
    utils
 
+Floating-point formats without subnormals
+------------------------------------------
+
+.. versionadded:: 0.6
+    The ``subnormals`` keyword argument.
+
+By default, real and complex floating-point types support gradual underflow.
+Pass ``subnormals=False`` to flush nonzero magnitudes below the smallest
+normal number, :math:`2^{1-\mathrm{bias}}`, to zero with the same sign.
+This happens **before rounding**, even if rounding would otherwise produce
+the smallest normal number. The quantization mode still applies to normal
+results. The real and imaginary parts are handled independently.
+
+This models the subnormal behavior of AMD's
+`Vitis HLS ap_float <https://docs.amd.com/r/en-US/ug1399-vitis-hls/Arbitrary-Precision-Floating-Point-Library-ap_float-int-W-int-E>`_.
+The `Floating-Point Operator guide <https://docs.amd.com/r/en-US/pg060-floating-point/Exception-Flags>`_
+specifies that underflow is detected before rounding.
+
+.. doctest::
+
+   >>> import apytypes as ap
+   >>> x = ap.fp(2.0**-14, exp_bits=5, man_bits=10, subnormals=False)
+   >>> (x * 0.5).is_zero
+   True
+   >>> (x.cast(subnormals=True) * 0.5).is_subnormal
+   True
+   >>> ap.fp(-2.0**-15, spec=x).to_bits() == 0x8000
+   True
+
+Raw field constructors, ``from_bits`` and bitwise operations also replace
+subnormal encodings with signed zeros. Such bit patterns therefore do not
+round-trip. The next positive value after zero is the smallest normal.
+
+A cast preserves subnormal support unless you specify ``subnormals`` or
+copy another format with ``spec``. Binary operations support subnormals if
+either APyTypes operand does. Python numbers and NumPy arrays adopt the
+APyTypes operand's format. You can override the result format for dot
+products and convolution with :class:`apytypes.APyFloatAccumulatorContext`.
+
 Arithmetic with Python complex numbers
 --------------------------------------
 

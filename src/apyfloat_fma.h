@@ -86,6 +86,8 @@ inline APyFloatData round_exact(
                                        : APyFloatData { sign, max_exp - 1, one - 1 };
     }
 
+    if (!dst.subnormals && biased <= 0)
+        return { sign, 0, 0 };
     // Move the rounding point for gradual underflow, not the rounded result.
     exp_t exp = biased > 0 ? exp_t(biased) : 0;
     const auto cut = top - dst.man_bits + (biased < 1 ? 1 - biased : 0);
@@ -186,7 +188,7 @@ static inline APyFloatData floating_point_fma(
     const auto leading = limb_vector_leading_zeros(high.begin(), high.end());
     if (leading == storage_bits) {
         return float_zero_sum(
-            subtract ? qntz == QuantizationMode::TRN : sign, dst.man_bits, qntz
+            subtract ? qntz == QuantizationMode::TRN : sign, dst, qntz
         );
     }
     // With a gap both terms are nonzero. Even for a borrow from a power of

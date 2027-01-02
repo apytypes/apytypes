@@ -32,20 +32,29 @@ static auto R_OP(const APyCFloat& rhs, const L_TYPE& lhs) -> decltype(OP()(rhs, 
     [[maybe_unused]] int exp_bits = rhs.get_exp_bits();
     [[maybe_unused]] int man_bits = rhs.get_man_bits();
     [[maybe_unused]] exp_t bias = rhs.get_bias();
+    [[maybe_unused]] const bool subnormals = rhs.get_subnormals();
     if constexpr (is_complex_v<L_TYPE>) {
-        return OP()(APyCFloat::from_complex(lhs, exp_bits, man_bits, bias), rhs);
+        return OP()(
+            APyCFloat::from_complex(lhs, exp_bits, man_bits, bias, subnormals), rhs
+        );
     } else if constexpr (std::is_floating_point_v<L_TYPE>) {
-        return OP()(APyCFloat::from_double(lhs, exp_bits, man_bits, bias), rhs);
+        return OP()(
+            APyCFloat::from_double(lhs, exp_bits, man_bits, bias, subnormals), rhs
+        );
     } else if constexpr (std::is_same_v<L_TYPE, APyFloat>) {
         APyFloatData data = lhs.get_data();
         APyFloatSpec spec = lhs.spec();
-        APyCFloat operand = APyCFloat(data, spec.exp_bits, spec.man_bits, spec.bias);
+        APyCFloat operand
+            = APyCFloat(data, spec.exp_bits, spec.man_bits, spec.bias, spec.subnormals);
         return OP()(operand, rhs);
     } else if constexpr (std::is_same_v<L_TYPE, APyFixed>) {
-        APyCFloat operand = APyCFloat::from_fixed(lhs, exp_bits, man_bits, bias);
+        APyCFloat operand
+            = APyCFloat::from_fixed(lhs, exp_bits, man_bits, bias, subnormals);
         return OP()(operand, rhs);
     } else {
-        return OP()(APyCFloat::from_integer(lhs, exp_bits, man_bits, bias), rhs);
+        return OP()(
+            APyCFloat::from_integer(lhs, exp_bits, man_bits, bias, subnormals), rhs
+        );
     }
 }
 
@@ -58,6 +67,7 @@ static auto L_OP(const APyCFloat& lhs, const R_TYPE& rhs) -> decltype(OP()(lhs, 
     [[maybe_unused]] int exp_bits = lhs.get_exp_bits();
     [[maybe_unused]] int man_bits = lhs.get_man_bits();
     [[maybe_unused]] exp_t bias = lhs.get_bias();
+    [[maybe_unused]] const bool subnormals = lhs.get_subnormals();
     constexpr bool compare
         = std::is_same_v<OP, STD_EQ<>> || std::is_same_v<OP, STD_NE<>>;
     if constexpr (compare && std::is_same_v<R_TYPE, nb::int_>) {
@@ -65,22 +75,31 @@ static auto L_OP(const APyCFloat& lhs, const R_TYPE& rhs) -> decltype(OP()(lhs, 
     } else if constexpr (compare && is_complex_v<R_TYPE>) {
         return OP()(lhs, APyCFloat::from_complex(rhs, 11, 52));
     } else if constexpr (is_complex_v<R_TYPE>) {
-        return OP()(lhs, APyCFloat::from_complex(rhs, exp_bits, man_bits, bias));
+        return OP()(
+            lhs, APyCFloat::from_complex(rhs, exp_bits, man_bits, bias, subnormals)
+        );
     } else if constexpr (std::is_floating_point_v<R_TYPE>) {
-        return OP()(lhs, APyCFloat::from_double(rhs, exp_bits, man_bits, bias));
+        return OP()(
+            lhs, APyCFloat::from_double(rhs, exp_bits, man_bits, bias, subnormals)
+        );
     } else if constexpr (std::is_same_v<R_TYPE, APyFloat>) {
         APyFloatData data = rhs.get_data();
         APyFloatSpec spec = rhs.spec();
-        APyCFloat operand = APyCFloat(data, spec.exp_bits, spec.man_bits, spec.bias);
+        APyCFloat operand
+            = APyCFloat(data, spec.exp_bits, spec.man_bits, spec.bias, spec.subnormals);
         return OP()(lhs, operand);
     } else if constexpr (std::is_same_v<R_TYPE, APyCFixed>) {
-        APyCFloat operand = APyCFloat::from_fixed(rhs, exp_bits, man_bits, bias);
+        APyCFloat operand
+            = APyCFloat::from_fixed(rhs, exp_bits, man_bits, bias, subnormals);
         return OP()(lhs, operand);
     } else if constexpr (std::is_same_v<R_TYPE, APyFixed>) {
-        APyCFloat operand = APyCFloat::from_fixed(rhs, exp_bits, man_bits, bias);
+        APyCFloat operand
+            = APyCFloat::from_fixed(rhs, exp_bits, man_bits, bias, subnormals);
         return OP()(lhs, operand);
     } else {
-        return OP()(lhs, APyCFloat::from_integer(rhs, exp_bits, man_bits, bias));
+        return OP()(
+            lhs, APyCFloat::from_integer(rhs, exp_bits, man_bits, bias, subnormals)
+        );
     }
 }
 
@@ -112,11 +131,19 @@ void bind_cfloat(nb::module_& m)
                std::optional<int> exp_bits,
                std::optional<int> man_bits,
                std::optional<nb::int_> bias,
-               const nb::object& spec) {
-                apply_float_spec(spec, exp_bits, man_bits, bias);
-                require_float_bit_spec(exp_bits, man_bits);
+               const nb::object& spec,
+               std::optional<nb::bool_> subnormals) {
+                const bool allow_subnormals = resolve_float_creation_spec(
+                    spec, exp_bits, man_bits, bias, subnormals
+                );
                 new (self) APyCFloat(
-                    sign, exp, man, nb::int_(*exp_bits), nb::int_(*man_bits), bias
+                    sign,
+                    exp,
+                    man,
+                    nb::int_(*exp_bits),
+                    nb::int_(*man_bits),
+                    bias,
+                    allow_subnormals
                 );
             },
             nb::arg("sign"),
@@ -127,6 +154,7 @@ void bind_cfloat(nb::module_& m)
             nb::arg("bias") = nb::none(),
             nb::kw_only(),
             nb::arg("spec") = nb::none(),
+            nb::arg("subnormals") = nb::none(),
             R"pbdoc(
             Construct an :class:`APyCFloat` from explicit sign, exponent, and mantissa
             fields.
@@ -135,6 +163,7 @@ void bind_cfloat(nb::module_& m)
             format fields are used.
 
             .. versionadded:: 0.6
+                Set ``subnormals=False`` to flush subnormal values to signed zero.
             )pbdoc"
         )
 
@@ -150,11 +179,19 @@ void bind_cfloat(nb::module_& m)
                std::optional<int> exp_bits,
                std::optional<int> man_bits,
                std::optional<nb::int_> bias,
-               const nb::object& spec) {
-                apply_float_spec(spec, exp_bits, man_bits, bias);
-                require_float_bit_spec(exp_bits, man_bits);
+               const nb::object& spec,
+               std::optional<nb::bool_> subnormals) {
+                const bool allow_subnormals = resolve_float_creation_spec(
+                    spec, exp_bits, man_bits, bias, subnormals
+                );
                 new (self) APyCFloat(
-                    sign, exp, man, nb::int_(*exp_bits), nb::int_(*man_bits), bias
+                    sign,
+                    exp,
+                    man,
+                    nb::int_(*exp_bits),
+                    nb::int_(*man_bits),
+                    bias,
+                    allow_subnormals
                 );
             },
             nb::arg("sign"),
@@ -165,6 +202,7 @@ void bind_cfloat(nb::module_& m)
             nb::arg("bias") = nb::none(),
             nb::kw_only(),
             nb::arg("spec") = nb::none(),
+            nb::arg("subnormals") = nb::none(),
             R"pbdoc(
             Create an :class:`APyCFloat` object and initialize both real and imaginary
             parts.
@@ -184,9 +222,13 @@ void bind_cfloat(nb::module_& m)
                 Number of mantissa bits.
             bias : :class:`int`, optional
                 Exponent bias.
+            subnormals : :class:`bool`, optional
+                If false, flush subnormal values to signed zero. Defaults to true.
+
+                .. versionadded:: 0.6
+
             spec : floating-point scalar or array, optional
-                Use its exponent, mantissa, and bias fields. Real and complex types are
-                both accepted; only format fields are used.
+                Copy the format, including subnormal support, from a real or complex value.
 
                 .. versionadded:: 0.6
 
@@ -331,10 +373,14 @@ void bind_cfloat(nb::module_& m)
                std::optional<int> exp_bits,
                std::optional<int> man_bits,
                std::optional<exp_t> bias,
-               const nb::object& spec) {
-                apply_float_spec(spec, exp_bits, man_bits, bias);
-                require_float_bit_spec(exp_bits, man_bits);
-                return APyCFloat::from_number(value, *exp_bits, *man_bits, bias);
+               const nb::object& spec,
+               std::optional<nb::bool_> subnormals) {
+                const bool allow_subnormals = resolve_float_creation_spec(
+                    spec, exp_bits, man_bits, bias, subnormals
+                );
+                return APyCFloat::from_number(
+                    value, *exp_bits, *man_bits, bias, allow_subnormals
+                );
             },
             nb::arg("value"),
             nb::arg("exp_bits") = nb::none(),
@@ -342,6 +388,7 @@ void bind_cfloat(nb::module_& m)
             nb::arg("bias") = nb::none(),
             nb::kw_only(),
             nb::arg("spec") = nb::none(),
+            nb::arg("subnormals") = nb::none(),
             R"pbdoc(
             Create an :class:`APyCFloat` object from an :class:`int`, :class:`float`, or
             :class:`complex`.
@@ -359,9 +406,13 @@ void bind_cfloat(nb::module_& m)
                 Number of mantissa bits.
             bias : :class:`int`, optional
                 Exponent bias. If not provided, *bias* is ``2**(exp_bits - 1) - 1``.
+            subnormals : :class:`bool`, optional
+                If false, flush subnormal values to signed zero. Defaults to true.
+
+                .. versionadded:: 0.6
+
             spec : floating-point scalar or array, optional
-                Use its exponent, mantissa, and bias fields. Real and complex types are
-                both accepted; only format fields are used.
+                Copy the format, including subnormal support, from a real or complex value.
 
                 .. versionadded:: 0.6
 
@@ -390,10 +441,14 @@ void bind_cfloat(nb::module_& m)
                std::optional<int> exp_bits,
                std::optional<int> man_bits,
                std::optional<exp_t> bias,
-               const nb::object& spec) {
-                apply_float_spec(spec, exp_bits, man_bits, bias);
-                require_float_bit_spec(exp_bits, man_bits);
-                return APyCFloat::from_number(value, *exp_bits, *man_bits, bias);
+               const nb::object& spec,
+               std::optional<nb::bool_> subnormals) {
+                const bool allow_subnormals = resolve_float_creation_spec(
+                    spec, exp_bits, man_bits, bias, subnormals
+                );
+                return APyCFloat::from_number(
+                    value, *exp_bits, *man_bits, bias, allow_subnormals
+                );
             },
             nb::arg("value"),
             nb::arg("exp_bits") = nb::none(),
@@ -401,6 +456,7 @@ void bind_cfloat(nb::module_& m)
             nb::arg("bias") = nb::none(),
             nb::kw_only(),
             nb::arg("spec") = nb::none(),
+            nb::arg("subnormals") = nb::none(),
             R"pbdoc(
             Alias for :func:`~apytypes.APyCFloat.from_complex`.
 
@@ -408,6 +464,7 @@ void bind_cfloat(nb::module_& m)
             its format fields.
 
             .. versionadded:: 0.6
+                Set ``subnormals=False`` to flush subnormal values to signed zero.
             )pbdoc"
         )
         .def_static(
@@ -416,10 +473,14 @@ void bind_cfloat(nb::module_& m)
                std::optional<int> exp_bits,
                std::optional<int> man_bits,
                std::optional<exp_t> bias,
-               const nb::object& spec) {
-                apply_float_spec(spec, exp_bits, man_bits, bias);
-                require_float_bit_spec(exp_bits, man_bits);
-                return APyCFloat::from_number(value, *exp_bits, *man_bits, bias);
+               const nb::object& spec,
+               std::optional<nb::bool_> subnormals) {
+                const bool allow_subnormals = resolve_float_creation_spec(
+                    spec, exp_bits, man_bits, bias, subnormals
+                );
+                return APyCFloat::from_number(
+                    value, *exp_bits, *man_bits, bias, allow_subnormals
+                );
             },
             nb::arg("value"),
             nb::arg("exp_bits") = nb::none(),
@@ -427,6 +488,7 @@ void bind_cfloat(nb::module_& m)
             nb::arg("bias") = nb::none(),
             nb::kw_only(),
             nb::arg("spec") = nb::none(),
+            nb::arg("subnormals") = nb::none(),
             R"pbdoc(
             Alias for :func:`~apytypes.APyCFloat.from_complex`.
 
@@ -434,6 +496,7 @@ void bind_cfloat(nb::module_& m)
             its format fields.
 
             .. versionadded:: 0.6
+                Set ``subnormals=False`` to flush subnormal values to signed zero.
             )pbdoc"
         )
         .def(
@@ -448,10 +511,14 @@ void bind_cfloat(nb::module_& m)
                std::optional<int> exp_bits,
                std::optional<int> man_bits,
                std::optional<exp_t> bias,
-               const nb::object& spec) {
-                apply_float_spec(spec, exp_bits, man_bits, bias);
-                require_float_bit_spec(exp_bits, man_bits);
-                return APyCFloat::from_bits(bits, *exp_bits, *man_bits, bias);
+               const nb::object& spec,
+               std::optional<nb::bool_> subnormals) {
+                const bool allow_subnormals = resolve_float_creation_spec(
+                    spec, exp_bits, man_bits, bias, subnormals
+                );
+                return APyCFloat::from_bits(
+                    bits, *exp_bits, *man_bits, bias, allow_subnormals
+                );
             },
             nb::arg("bits"),
             nb::arg("exp_bits") = nb::none(),
@@ -459,6 +526,7 @@ void bind_cfloat(nb::module_& m)
             nb::arg("bias") = nb::none(),
             nb::kw_only(),
             nb::arg("spec") = nb::none(),
+            nb::arg("subnormals") = nb::none(),
             R"pbdoc(
             Create an :class:`APyCFloat` object from a bit-representation.
             For convenience, leaving out the second item in the tuple
@@ -474,9 +542,13 @@ void bind_cfloat(nb::module_& m)
                 Number of mantissa bits.
             bias : :class:`int`, optional
                 Exponent bias. If not provided, *bias* is ``2**(exp_bits - 1) - 1``.
+            subnormals : :class:`bool`, optional
+                If false, flush subnormal values to signed zero. Defaults to true.
+
+                .. versionadded:: 0.6
+
             spec : floating-point scalar or array, optional
-                Use its exponent, mantissa, and bias fields. Real and complex types are
-                both accepted; only format fields are used.
+                Copy the format, including subnormal support, from a real or complex value.
 
                 .. versionadded:: 0.6
 
@@ -545,9 +617,10 @@ void bind_cfloat(nb::module_& m)
                std::optional<int> man_bits,
                std::optional<exp_t> bias,
                std::optional<QuantizationMode> quantization,
-               const nb::object& spec) {
-                apply_float_spec(spec, exp_bits, man_bits, bias);
-                return self.cast(exp_bits, man_bits, bias, quantization);
+               const nb::object& spec,
+               std::optional<bool> subnormals) {
+                apply_float_spec(spec, exp_bits, man_bits, bias, subnormals);
+                return self.cast(exp_bits, man_bits, bias, quantization, subnormals);
             },
             nb::arg("exp_bits") = nb::none(),
             nb::arg("man_bits") = nb::none(),
@@ -555,6 +628,7 @@ void bind_cfloat(nb::module_& m)
             nb::arg("quantization") = nb::none(),
             nb::kw_only(),
             nb::arg("spec") = nb::none(),
+            nb::arg("subnormals") = nb::none(),
             R"pbdoc(
             Change format of the complex-valued floating-point number.
 
@@ -572,9 +646,13 @@ void bind_cfloat(nb::module_& m)
             quantization : :class:`QuantizationMode`, optional.
                 Quantization mode to use in this cast. If None, use the global
                 quantization mode.
+            subnormals : :class:`bool`, optional
+                Preserve the current setting if omitted.
+
+                .. versionadded:: 0.6
+
             spec : floating-point scalar or array, optional
-                Use its exponent, mantissa, and bias fields. Real and complex types are
-                both accepted; only format fields are used.
+                Copy the format, including subnormal support, from a real or complex value.
 
                 .. versionadded:: 0.6
 
@@ -658,6 +736,11 @@ void bind_cfloat(nb::module_& m)
             -------
             :class:`int`
             )pbdoc")
+        .def_prop_ro(
+            "subnormals",
+            &APyCFloat::get_subnormals,
+            "Whether the format supports subnormal numbers."
+        )
         .def_prop_ro("bias", &APyCFloat::get_bias, R"pbdoc(
             Exponent bias.
 

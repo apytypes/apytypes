@@ -170,7 +170,9 @@ def fx(
     """
     _validate_spec(spec, int_bits, frac_bits, bits, force_complex or None)
     if spec is not None:
-        int_bits, frac_bits, bits, _, _, _, force_complex = _specifiers_from_spec(spec)
+        int_bits, frac_bits, bits, _, _, _, _, force_complex = _specifiers_from_spec(
+            spec
+        )
 
     if isinstance(value, Iterable):
         if force_complex:
@@ -240,6 +242,7 @@ def fp(
     man_bits: int,
     bias: int | None = None,
     *,
+    subnormals: bool | None = None,
     force_complex: Literal[False] = False,
 ) -> APyFloat: ...
 
@@ -251,6 +254,7 @@ def fp(
     man_bits: int,
     bias: int | None = None,
     *,
+    subnormals: bool | None = None,
     force_complex: Literal[True],
 ) -> APyCFloat: ...
 
@@ -262,6 +266,7 @@ def fp(
     man_bits: int,
     bias: int | None = None,
     *,
+    subnormals: bool | None = None,
     force_complex: bool = False,
 ) -> APyCFloat: ...
 
@@ -273,6 +278,7 @@ def fp(
     man_bits: int,
     bias: int | None = None,
     *,
+    subnormals: bool | None = None,
     force_complex: Literal[False] = False,
 ) -> APyFloatArray: ...
 
@@ -284,6 +290,7 @@ def fp(
     man_bits: int,
     bias: int | None = None,
     *,
+    subnormals: bool | None = None,
     force_complex: Literal[True],
 ) -> APyCFloatArray: ...
 
@@ -294,6 +301,7 @@ def fp(
     man_bits: int | None = None,
     bias: int | None = None,
     *,
+    subnormals: bool | None = None,
     force_complex: bool = False,
     spec: APyFloat | APyCFloat | APyFloatArray | APyCFloatArray | None = None,
 ) -> APyFloat | APyCFloat | APyFloatArray | APyCFloatArray:
@@ -322,6 +330,11 @@ def fp(
         Number of exponent bits. Required unless `spec` is given.
     man_bits : :class:`int`, optional
         Number of mantissa bits. Required unless `spec` is given.
+    subnormals : :class:`bool`, optional
+        If false, flush subnormal values to signed zero.
+
+        .. versionadded:: 0.6
+
     bias : :class:`int`, optional
         Exponent bias. If not provided, *bias* is ``2**(exp_bits - 1) - 1``.
     force_complex : :class:`bool`, default: :code:`False`
@@ -329,7 +342,7 @@ def fp(
         :class:`APyCFloatArray`, even if *value* is real.
     spec : :class:`APyFloat`, :class:`APyCFloat`, :class:`APyFloatArray`, or :class:`APyCFloatArray`, optional
         Specification object from which to infer bit-specifiers and complex-valuedness.
-        Cannot be used together with `exp_bits`, `man_bits`, `bias`, or `force_complex`.
+        Cannot be used together with `exp_bits`, `man_bits`, `bias`, `subnormals`, or `force_complex`.
 
             .. versionadded:: 0.6
 
@@ -339,29 +352,43 @@ def fp(
     :class:`APyCFloatArray`
 
     """
-    _validate_spec(spec, exp_bits, man_bits, bias, force_complex or None)
+    _validate_spec(spec, exp_bits, man_bits, bias, subnormals, force_complex or None)
     if spec is not None:
-        _, _, _, exp_bits, man_bits, bias, force_complex = _specifiers_from_spec(spec)
+        _, _, _, exp_bits, man_bits, bias, subnormals, force_complex = (
+            _specifiers_from_spec(spec)
+        )
 
     if isinstance(value, Iterable):
         if force_complex:
-            return APyCFloatArray.from_complex(value, exp_bits, man_bits, bias)
+            return APyCFloatArray.from_complex(
+                value, exp_bits, man_bits, bias, subnormals=subnormals
+            )
         else:
             # The complex fallback must see items consumed by the real conversion.
             if isinstance(value, Iterator):
                 value = list(value)
             try:
-                return APyFloatArray.from_float(value, exp_bits, man_bits, bias)
+                return APyFloatArray.from_float(
+                    value, exp_bits, man_bits, bias, subnormals=subnormals
+                )
             except TypeError:
-                return APyCFloatArray.from_float(value, exp_bits, man_bits, bias)
+                return APyCFloatArray.from_float(
+                    value, exp_bits, man_bits, bias, subnormals=subnormals
+                )
     else:
         if isinstance(value, complex):
-            return APyCFloat.from_complex(value, exp_bits, man_bits, bias)
+            return APyCFloat.from_complex(
+                value, exp_bits, man_bits, bias, subnormals=subnormals
+            )
         else:
             if force_complex:
-                return APyCFloat.from_complex(value, exp_bits, man_bits, bias)
+                return APyCFloat.from_complex(
+                    value, exp_bits, man_bits, bias, subnormals=subnormals
+                )
             else:
-                return APyFloat.from_float(value, exp_bits, man_bits, bias)
+                return APyFloat.from_float(
+                    value, exp_bits, man_bits, bias, subnormals=subnormals
+                )
 
 
 def _process_args(
@@ -419,7 +446,13 @@ def _process_args(
         bias = bias_sum // len(float_args) - 1
         if bias >= 1 << 32:
             raise OverflowError("fn(): exponent bias overflow")
-        return fargs, partial(fp, exp_bits=exp_bits, man_bits=man_bits, bias=bias)
+        return fargs, partial(
+            fp,
+            exp_bits=exp_bits,
+            man_bits=man_bits,
+            bias=bias,
+            subnormals=any(arg.subnormals for arg in float_args),
+        )
     else:
         raise TypeError("Expected APyTypes arguments")
 
@@ -639,6 +672,7 @@ def from_bits(
     exp_bits: int,
     man_bits: int,
     bias: int | None = None,
+    subnormals: bool | None = None,
     force_complex: Literal[False] = False,
 ) -> APyFloat: ...
 
@@ -653,6 +687,7 @@ def from_bits(
     exp_bits: int,
     man_bits: int,
     bias: int | None = None,
+    subnormals: bool | None = None,
     force_complex: Literal[True],
 ) -> APyCFloat: ...
 
@@ -667,6 +702,7 @@ def from_bits(
     exp_bits: int,
     man_bits: int,
     bias: int | None = None,
+    subnormals: bool | None = None,
     force_complex: bool,
 ) -> APyFloat | APyCFloat: ...
 
@@ -681,6 +717,7 @@ def from_bits(
     exp_bits: int,
     man_bits: int,
     bias: int | None = None,
+    subnormals: bool | None = None,
     force_complex: Literal[True],
 ) -> APyCFloat: ...
 
@@ -695,6 +732,7 @@ def from_bits(
     exp_bits: int,
     man_bits: int,
     bias: int | None = None,
+    subnormals: bool | None = None,
     force_complex: bool,
 ) -> APyFloatArray | APyCFloat: ...
 
@@ -709,6 +747,7 @@ def from_bits(
     exp_bits: int,
     man_bits: int,
     bias: int | None = None,
+    subnormals: bool | None = None,
     force_complex: Literal[False] = False,
 ) -> APyFloatArray: ...
 
@@ -723,6 +762,7 @@ def from_bits(
     exp_bits: int,
     man_bits: int,
     bias: int | None = None,
+    subnormals: bool | None = None,
     force_complex: Literal[True],
 ) -> APyCFloatArray: ...
 
@@ -737,6 +777,7 @@ def from_bits(
     exp_bits: int,
     man_bits: int,
     bias: int | None = None,
+    subnormals: bool | None = None,
     force_complex: bool,
 ) -> APyFloatArray | APyCFloatArray: ...
 
@@ -750,6 +791,7 @@ def from_bits(
     exp_bits: int | None = None,
     man_bits: int | None = None,
     bias: int | None = None,
+    subnormals: bool | None = None,
     force_complex: bool = False,
     spec: APyScalar | APyArray | None = None,
 ) -> (
@@ -782,6 +824,11 @@ def from_bits(
         Number of floating-point exponential bits.
     man_bits : :class:`int`, optional
         Number of floating-point mantissa bits.
+    subnormals : :class:`bool`, optional
+        If false, flush subnormal values to signed zero.
+
+        .. versionadded:: 0.6
+
     bias : :class:`int`, optional
         Exponent bias. If not provided, *bias* is ``2**(exp_bits - 1) - 1``.
     force_complex : :class:`bool`, optional
@@ -797,14 +844,29 @@ def from_bits(
     result : :class:`APyFixed`, :class:`APyFloat`, :class:`APyFixedArray`, :class:`APyFloatArray`, :class:`APyCFixed`, :class:`APyCFloat`, :class:`APyCFixedArray` or :class:`APyCFloatArray`
     """
     _validate_spec(
-        spec, int_bits, frac_bits, bits, exp_bits, man_bits, bias, force_complex or None
+        spec,
+        int_bits,
+        frac_bits,
+        bits,
+        exp_bits,
+        man_bits,
+        bias,
+        subnormals,
+        force_complex or None,
     )
     if spec is not None:
-        int_bits, frac_bits, bits, exp_bits, man_bits, bias, force_complex = (
-            _specifiers_from_spec(spec)
-        )
+        (
+            int_bits,
+            frac_bits,
+            bits,
+            exp_bits,
+            man_bits,
+            bias,
+            subnormals,
+            force_complex,
+        ) = _specifiers_from_spec(spec)
     apy_type = _determine_array_type(
-        int_bits, frac_bits, bits, exp_bits, man_bits, bias
+        int_bits, frac_bits, bits, exp_bits, man_bits, bias, subnormals
     )
     if apy_type is None:
         raise ValueError("from_bits: could not determine data type from bit-specifiers")
@@ -835,4 +897,6 @@ def from_bits(
             )
         if actual_type is APyCFloat and not isinstance(bit_patterns, tuple):
             bit_patterns = (bit_patterns,)
-        return actual_type.from_bits(bit_patterns, exp_bits, man_bits, bias)
+        return actual_type.from_bits(
+            bit_patterns, exp_bits, man_bits, bias, subnormals=subnormals
+        )

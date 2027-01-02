@@ -192,7 +192,8 @@ void bind_accumulator_context(nb::module_& m)
                 nb::object dot_size,
                 nb::handle accumulators,
                 nb::handle distribution,
-                nb::handle reduction
+                nb::handle reduction,
+                std::optional<bool> subnormals
             ) {
                 new (self) Context(
                     exp_bits,
@@ -203,7 +204,8 @@ void bind_accumulator_context(nb::module_& m)
                     parse_dot_size(std::move(dot_size), dot_size_type),
                     parse_size(accumulators, "accumulators"),
                     parse_mode<AccumulatorDistribution>(distribution, "distribution"),
-                    parse_mode<AccumulatorReduction>(reduction, "reduction")
+                    parse_mode<AccumulatorReduction>(reduction, "reduction"),
+                    subnormals
                 );
             },
             nb::arg("exp_bits") = nb::none(),
@@ -216,6 +218,7 @@ void bind_accumulator_context(nb::module_& m)
             nb::arg("accumulators") = 1,
             nb::arg("distribution") = "interleaved",
             nb::arg("reduction") = "sequential",
+            nb::arg("subnormals") = nb::none(),
             nb::sig(
                 "def __init__(self, exp_bits: int | None = None, "
                 "man_bits: int | None = None, bias: int | None = None, "
@@ -227,8 +230,14 @@ void bind_accumulator_context(nb::module_& m)
                 "typing.Literal['interleaved', 'blocked'] = 'interleaved', "
                 "reduction: AccumulatorReduction | typing.Literal['sequential', "
                 "'tree'] "
-                "= 'sequential') -> None"
+                "= 'sequential', subnormals: bool | None = None) -> None"
             )
+        )
+        .def_prop_ro(
+            "subnormals",
+            [](const Context& ctx) { return ctx.options().subnormals; },
+            "Subnormal support in the accumulator, or None to inherit the promoted "
+            "format."
         )
         .def_prop_ro(
             "dot_size",

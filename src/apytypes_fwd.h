@@ -11,6 +11,7 @@
 #include <stdexcept>
 #include <string>
 #include <tuple>
+#include <variant>
 
 /*
  * APyTypes debugging assertions
@@ -262,21 +263,47 @@ struct APyFloatSpec {
     std::uint8_t man_bits;
     //! Exponent bias
     exp_t bias;
+    bool subnormals = true;
+
+    //! Canonicalize raw encodings, preserving the sign of a flushed zero.
+    APyFloatData canonical(APyFloatData value) const noexcept
+    {
+        if (!subnormals && !value.exp)
+            value.man = 0;
+        return value;
+    }
 
     bool operator==(const APyFloatSpec& other) const noexcept
     {
-        return std::make_tuple(exp_bits, man_bits, bias)
-            == std::make_tuple(other.exp_bits, other.man_bits, other.bias);
+        return std::make_tuple(exp_bits, man_bits, bias, subnormals)
+            == std::make_tuple(
+                   other.exp_bits, other.man_bits, other.bias, other.subnormals
+            );
     }
     bool operator!=(const APyFloatSpec& other) const noexcept
     {
         return !(*this == other);
     }
 
-    using Tuple = std::tuple<std::uint8_t, std::uint8_t, exp_t>;
+    using LegacyTuple = std::tuple<std::uint8_t, std::uint8_t, exp_t>;
+    using Tuple = std::
+        variant<LegacyTuple, std::tuple<std::uint8_t, std::uint8_t, exp_t, bool>>;
+    static APyFloatSpec from_tuple(const Tuple& state) noexcept
+    {
+        return std::visit(
+            [](const auto& args) {
+                return std::apply(
+                    [](auto... fields) { return APyFloatSpec { fields... }; }, args
+                );
+            },
+            state
+        );
+    }
     Tuple to_tuple() const noexcept
     {
-        return std::make_tuple(exp_bits, man_bits, bias);
+        if (subnormals)
+            return LegacyTuple { exp_bits, man_bits, bias };
+        return std::make_tuple(exp_bits, man_bits, bias, subnormals);
     }
 };
 

@@ -138,7 +138,8 @@ APyFloatAccumulatorContext::APyFloatAccumulatorContext(
     DotSize dot_size,
     std::size_t accumulators,
     AccumulatorDistribution distribution,
-    AccumulatorReduction reduction
+    AccumulatorReduction reduction,
+    std::optional<bool> subnormals
 )
     : inherit_quantization(!quantization)
 {
@@ -163,6 +164,7 @@ APyFloatAccumulatorContext::APyFloatAccumulatorContext(
     context_mode.exp_bits = exp_bits.value();
     context_mode.man_bits = man_bits.value();
     context_mode.bias = bias;
+    context_mode.subnormals = subnormals;
     context_mode.quantization = quantization.value_or(QuantizationMode::RND_CONV);
     context_mode.seed = seed ? *seed : std::random_device {}();
     context_mode.rng_engine.seed(context_mode.seed);

@@ -45,18 +45,19 @@ APY_INLINE void apply_fixed_spec(
     int_bits = nb::cast<int>(spec.attr("int_bits"));
 }
 
-template <typename Bias>
+template <typename Bias, typename Bool>
 APY_INLINE void apply_float_spec(
     const nb::object& spec,
     std::optional<int>& exp_bits,
     std::optional<int>& man_bits,
-    std::optional<Bias>& bias
+    std::optional<Bias>& bias,
+    std::optional<Bool>& subnormals
 )
 {
     if (spec.is_none()) {
         return;
     }
-    if (exp_bits || man_bits || bias) {
+    if (exp_bits || man_bits || bias || subnormals) {
         throw nb::value_error(
             "`spec` cannot be combined with floating-point bit-specifiers"
         );
@@ -68,17 +69,28 @@ APY_INLINE void apply_float_spec(
     exp_bits = nb::cast<int>(spec.attr("exp_bits"));
     man_bits = nb::cast<int>(spec.attr("man_bits"));
     bias = nb::cast<Bias>(spec.attr("bias"));
+    subnormals = nb::cast<Bool>(spec.attr("subnormals"));
 }
 
-APY_INLINE void require_float_bit_spec(
-    const std::optional<int>& exp_bits, const std::optional<int>& man_bits
+// Keep the Python bool until the constructor default is resolved. Intel LLVM
+// 2025.3 can produce a noncanonical true from a disengaged optional<bool>'s
+// value_or(true), breaking format equality even when all fields look identical.
+template <typename Bias>
+APY_INLINE bool resolve_float_creation_spec(
+    const nb::object& spec,
+    std::optional<int>& exp_bits,
+    std::optional<int>& man_bits,
+    std::optional<Bias>& bias,
+    std::optional<nb::bool_>& subnormals
 )
 {
+    apply_float_spec(spec, exp_bits, man_bits, bias, subnormals);
     if (!exp_bits || !man_bits) {
         throw nb::value_error(
             "Floating-point format requires `exp_bits` and `man_bits`"
         );
     }
+    return !subnormals || static_cast<bool>(*subnormals);
 }
 
 //! Bind the same NumPy-compatible logical reductions on all array types.
@@ -140,8 +152,8 @@ static nb::object promote_ndarray(const nb::ndarray<nb::c_contig>& src, const T&
     if constexpr (std::is_same_v<decltype(self.spec()), APyFixedSpec>) {
         return nb::cast(Array::from_array(src, self.int_bits(), self.frac_bits()));
     } else {
-        const auto [exp_bits, man_bits, bias] = self.spec();
-        return nb::cast(Array::from_array(src, exp_bits, man_bits, bias));
+        const auto [exp_bits, man_bits, bias, subnormals] = self.spec();
+        return nb::cast(Array::from_array(src, exp_bits, man_bits, bias, subnormals));
     }
 }
 

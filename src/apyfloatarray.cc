@@ -39,14 +39,15 @@ void APyFloatArray::create_in_place(
     const nb::typed<nb::iterable, nb::any>& man_seq,
     int exp_bits,
     int man_bits,
-    std::optional<exp_t> bias
+    std::optional<exp_t> bias,
+    bool subnormals
 )
 {
     check_exponent_format(exp_bits, "APyFloatArray.__init__");
     check_mantissa_format(man_bits, "APyFloatArray.__init__");
 
     new (apyfloatarray)
-        APyFloatArray(sign_seq, exp_seq, man_seq, exp_bits, man_bits, bias);
+        APyFloatArray(sign_seq, exp_seq, man_seq, exp_bits, man_bits, bias, subnormals);
 }
 
 APyFloatArray::APyFloatArray(
@@ -55,7 +56,8 @@ APyFloatArray::APyFloatArray(
     const nb::iterable& man_seq,
     std::uint8_t exp_bits,
     std::uint8_t man_bits,
-    std::optional<exp_t> bias
+    std::optional<exp_t> bias,
+    bool subnormals
 )
     : APyArray(
           APyBufferForOverwrite {},
@@ -64,6 +66,7 @@ APyFloatArray::APyFloatArray(
     , exp_bits { exp_bits }
     , man_bits { man_bits }
     , bias { bias ? *bias : ieee_bias(exp_bits) }
+    , subnormals(subnormals)
 {
     constexpr std::string_view caller_name = "APyFloatArray.__init__";
 
@@ -120,7 +123,7 @@ APyFloatArray::APyFloatArray(
         exp_t exp = static_cast<exp_t>(nb::cast<nb::int_>(exps[i]));
         man_t man = static_cast<man_t>(nb::cast<nb::int_>(mans[i]));
 
-        _data[i] = { sign, exp, man };
+        _data[i] = spec().canonical({ sign, exp, man });
     }
 }
 
@@ -128,12 +131,14 @@ APyFloatArray::APyFloatArray(
     const std::vector<std::size_t>& shape,
     std::uint8_t exp_bits,
     std::uint8_t man_bits,
-    std::optional<exp_t> bias
+    std::optional<exp_t> bias,
+    bool subnormals
 )
     : APyArray(shape)
     , exp_bits(exp_bits)
     , man_bits(man_bits)
     , bias(bias ? *bias : APyFloat::ieee_bias(exp_bits))
+    , subnormals(subnormals)
 {
 }
 
@@ -147,12 +152,9 @@ APyFloatArray APyFloatArray::operator+(const APyFloatArray& rhs) const
         return broadcast_float<FloatingPointAdder>(rhs, "__add__");
     }
 
-    const std::uint8_t res_exp_bits = std::max(exp_bits, rhs.exp_bits);
-    const std::uint8_t res_man_bits = std::max(man_bits, rhs.man_bits);
-    const exp_t res_bias = calc_bias(res_exp_bits, spec(), rhs.spec());
     const QuantizationMode& qntz = get_float_quantization_mode();
     APyFloatArray res(
-        APyBufferForOverwrite {}, _shape, { res_exp_bits, res_man_bits, res_bias }
+        APyBufferForOverwrite {}, _shape, promoted_float_spec(spec(), rhs.spec())
     );
 
     // Perform addition
@@ -164,12 +166,9 @@ APyFloatArray APyFloatArray::operator+(const APyFloatArray& rhs) const
 
 APyFloatArray APyFloatArray::operator+(const APyFloat& rhs) const
 {
-    const std::uint8_t res_exp_bits = std::max(exp_bits, rhs.get_exp_bits());
-    const std::uint8_t res_man_bits = std::max(man_bits, rhs.get_man_bits());
-    const exp_t res_bias = calc_bias(res_exp_bits, spec(), rhs.spec());
     const QuantizationMode& qntz = get_float_quantization_mode();
     APyFloatArray res(
-        APyBufferForOverwrite {}, _shape, { res_exp_bits, res_man_bits, res_bias }
+        APyBufferForOverwrite {}, _shape, promoted_float_spec(spec(), rhs.spec())
     );
 
     // Perform addition
@@ -186,12 +185,9 @@ APyFloatArray APyFloatArray::operator-(const APyFloatArray& rhs) const
         return broadcast_float<FloatingPointSubtractor>(rhs, "__sub__");
     }
 
-    const std::uint8_t res_exp_bits = std::max(exp_bits, rhs.exp_bits);
-    const std::uint8_t res_man_bits = std::max(man_bits, rhs.man_bits);
-    const exp_t res_bias = calc_bias(res_exp_bits, spec(), rhs.spec());
     const QuantizationMode& qntz = get_float_quantization_mode();
     APyFloatArray res(
-        APyBufferForOverwrite {}, _shape, { res_exp_bits, res_man_bits, res_bias }
+        APyBufferForOverwrite {}, _shape, promoted_float_spec(spec(), rhs.spec())
     );
 
     // Perform subtraction
@@ -203,12 +199,9 @@ APyFloatArray APyFloatArray::operator-(const APyFloatArray& rhs) const
 
 APyFloatArray APyFloatArray::operator-(const APyFloat& rhs) const
 {
-    const std::uint8_t res_exp_bits = std::max(exp_bits, rhs.get_exp_bits());
-    const std::uint8_t res_man_bits = std::max(man_bits, rhs.get_man_bits());
-    const exp_t res_bias = calc_bias(res_exp_bits, spec(), rhs.spec());
     const QuantizationMode& qntz = get_float_quantization_mode();
     APyFloatArray res(
-        APyBufferForOverwrite {}, _shape, { res_exp_bits, res_man_bits, res_bias }
+        APyBufferForOverwrite {}, _shape, promoted_float_spec(spec(), rhs.spec())
     );
 
     // Perform the subtraction
@@ -222,7 +215,7 @@ APyFloatArray APyFloatArray::operator-(const APyFloat& rhs) const
 APyFloatArray APyFloatArray::next_up() const
 {
     auto result = create_array_for_overwrite(_shape);
-    APyFloat element(exp_bits, man_bits, bias);
+    APyFloat element(exp_bits, man_bits, bias, subnormals);
     for (std::size_t i = 0; i < _nitems; i++) {
         element.set_data(_data[i]);
         result._data[i] = element.next_up().get_data();
@@ -233,7 +226,7 @@ APyFloatArray APyFloatArray::next_up() const
 APyFloatArray APyFloatArray::next_down() const
 {
     auto result = create_array_for_overwrite(_shape);
-    APyFloat element(exp_bits, man_bits, bias);
+    APyFloat element(exp_bits, man_bits, bias, subnormals);
     for (std::size_t i = 0; i < _nitems; i++) {
         element.set_data(_data[i]);
         result._data[i] = element.next_down().get_data();
@@ -247,12 +240,9 @@ APyFloatArray APyFloatArray::operator*(const APyFloatArray& rhs) const
         return broadcast_float<FloatingPointMultiplier>(rhs, "__mul__");
     }
 
-    const std::uint8_t res_exp_bits = std::max(exp_bits, rhs.exp_bits);
-    const std::uint8_t res_man_bits = std::max(man_bits, rhs.man_bits);
-    const exp_t res_bias = calc_bias(res_exp_bits, spec(), rhs.spec());
     const QuantizationMode& qntz = get_float_quantization_mode();
     APyFloatArray res(
-        APyBufferForOverwrite {}, _shape, { res_exp_bits, res_man_bits, res_bias }
+        APyBufferForOverwrite {}, _shape, promoted_float_spec(spec(), rhs.spec())
     );
 
     auto mul = FloatingPointMultiplier<>(spec(), rhs.spec(), res.spec(), qntz);
@@ -264,12 +254,9 @@ APyFloatArray APyFloatArray::operator*(const APyFloatArray& rhs) const
 APyFloatArray APyFloatArray::operator*(const APyFloat& rhs) const
 {
     // Calculate new format
-    const std::uint8_t res_exp_bits = std::max(exp_bits, rhs.get_exp_bits());
-    const std::uint8_t res_man_bits = std::max(man_bits, rhs.get_man_bits());
-    const exp_t res_bias = calc_bias(res_exp_bits, spec(), rhs.spec());
     const QuantizationMode& qntz = get_float_quantization_mode();
     APyFloatArray res(
-        APyBufferForOverwrite {}, _shape, { res_exp_bits, res_man_bits, res_bias }
+        APyBufferForOverwrite {}, _shape, promoted_float_spec(spec(), rhs.spec())
     );
 
     // Perform multiplication
@@ -286,12 +273,9 @@ APyFloatArray APyFloatArray::operator/(const APyFloatArray& rhs) const
         return broadcast_float<FloatingPointDivider>(rhs, "__truediv__");
     }
 
-    const std::uint8_t res_exp_bits = std::max(exp_bits, rhs.get_exp_bits());
-    const std::uint8_t res_man_bits = std::max(man_bits, rhs.get_man_bits());
-    const exp_t res_bias = calc_bias(res_exp_bits, spec(), rhs.spec());
     const QuantizationMode& qntz = get_float_quantization_mode();
     APyFloatArray res(
-        APyBufferForOverwrite {}, _shape, { res_exp_bits, res_man_bits, res_bias }
+        APyBufferForOverwrite {}, _shape, promoted_float_spec(spec(), rhs.spec())
     );
 
     // Perform division
@@ -304,12 +288,9 @@ APyFloatArray APyFloatArray::operator/(const APyFloatArray& rhs) const
 APyFloatArray APyFloatArray::operator/(const APyFloat& rhs) const
 {
     // Calculate new format
-    const std::uint8_t res_exp_bits = std::max(exp_bits, rhs.get_exp_bits());
-    const std::uint8_t res_man_bits = std::max(man_bits, rhs.get_man_bits());
-    const exp_t res_bias = calc_bias(res_exp_bits, spec(), rhs.spec());
     const QuantizationMode& qntz = get_float_quantization_mode();
     APyFloatArray res(
-        APyBufferForOverwrite {}, _shape, { res_exp_bits, res_man_bits, res_bias }
+        APyBufferForOverwrite {}, _shape, promoted_float_spec(spec(), rhs.spec())
     );
 
     // Perform division
@@ -322,12 +303,9 @@ APyFloatArray APyFloatArray::operator/(const APyFloat& rhs) const
 
 APyFloatArray APyFloatArray::rdiv(const APyFloat& lhs) const
 {
-    const std::uint8_t res_exp_bits = std::max(exp_bits, lhs.get_exp_bits());
-    const std::uint8_t res_man_bits = std::max(man_bits, lhs.get_man_bits());
-    const exp_t res_bias = calc_bias(res_exp_bits, spec(), lhs.spec());
     const QuantizationMode& qntz = get_float_quantization_mode();
     APyFloatArray res(
-        APyBufferForOverwrite {}, _shape, { res_exp_bits, res_man_bits, res_bias }
+        APyBufferForOverwrite {}, _shape, promoted_float_spec(spec(), lhs.spec())
     );
 
     // Perform division
@@ -340,12 +318,9 @@ APyFloatArray APyFloatArray::rdiv(const APyFloat& lhs) const
 
 APyFloatArray APyFloatArray::rsub(const APyFloat& lhs) const
 {
-    const std::uint8_t res_exp_bits = std::max(exp_bits, lhs.get_exp_bits());
-    const std::uint8_t res_man_bits = std::max(man_bits, lhs.get_man_bits());
-    const exp_t res_bias = calc_bias(res_exp_bits, spec(), lhs.spec());
     const QuantizationMode& qntz = get_float_quantization_mode();
     APyFloatArray res(
-        APyBufferForOverwrite {}, _shape, { res_exp_bits, res_man_bits, res_bias }
+        APyBufferForOverwrite {}, _shape, promoted_float_spec(spec(), lhs.spec())
     );
 
     // Perform subtraction
@@ -463,13 +438,10 @@ APyFloatArray APyFloatArray::outer_product(const APyFloatArray& rhs) const
         throw nb::value_error(err_msg.c_str());
     }
 
-    const std::uint8_t res_exp_bits = std::max(exp_bits, rhs.exp_bits);
-    const std::uint8_t res_man_bits = std::max(man_bits, rhs.man_bits);
-    const exp_t res_bias = calc_bias(res_exp_bits, spec(), rhs.spec());
     APyFloatArray res(
         APyBufferForOverwrite {},
         { _shape[0], rhs._shape[0] },
-        { res_exp_bits, res_man_bits, res_bias }
+        promoted_float_spec(spec(), rhs.spec())
     );
 
     constexpr std::size_t SRC1_INCR = 0;
@@ -518,11 +490,12 @@ APyFloatArray APyFloatArray::zeros(
     const PyShapeParam_t& shape,
     std::uint8_t exp_bits,
     std::uint8_t man_bits,
-    std::optional<exp_t> bias
+    std::optional<exp_t> bias,
+    bool subnormals
 )
 {
     std::vector<std::size_t> new_shape = cpp_shape_from_python_shape_like(shape);
-    APyFloatArray result(new_shape, exp_bits, man_bits, bias);
+    APyFloatArray result(new_shape, exp_bits, man_bits, bias, subnormals);
     return result;
 }
 
@@ -530,10 +503,11 @@ APyFloatArray APyFloatArray::ones(
     const PyShapeParam_t& shape,
     std::uint8_t exp_bits,
     std::uint8_t man_bits,
-    std::optional<exp_t> bias
+    std::optional<exp_t> bias,
+    bool subnormals
 )
 {
-    return full(shape, APyFloat::one(exp_bits, man_bits, bias));
+    return full(shape, APyFloat::one(exp_bits, man_bits, bias, subnormals));
 }
 
 APyFloatArray APyFloatArray::eye(
@@ -541,22 +515,24 @@ APyFloatArray APyFloatArray::eye(
     std::uint8_t exp_bits,
     std::uint8_t man_bits,
     std::optional<nb::int_> M,
-    std::optional<exp_t> bias
+    std::optional<exp_t> bias,
+    bool subnormals
 )
 {
     // Use N for both dimensions if M is not provided
     PyShapeTuple_t shape = PyShapeTuple_t(nb::make_tuple(N, M.value_or(N)));
-    return diagonal(shape, APyFloat::one(exp_bits, man_bits, bias));
+    return diagonal(shape, APyFloat::one(exp_bits, man_bits, bias, subnormals));
 }
 
 APyFloatArray APyFloatArray::identity(
     const nb::int_& N,
     std::uint8_t exp_bits,
     std::uint8_t man_bits,
-    std::optional<exp_t> bias
+    std::optional<exp_t> bias,
+    bool subnormals
 )
 {
-    return eye(N, exp_bits, man_bits, std::nullopt, bias);
+    return eye(N, exp_bits, man_bits, std::nullopt, bias, subnormals);
 }
 
 APyFloatArray APyFloatArray::arange(
@@ -565,7 +541,8 @@ APyFloatArray APyFloatArray::arange(
     const nb::object& step,
     std::uint8_t exp_bits,
     std::uint8_t man_bits,
-    std::optional<exp_t> bias
+    std::optional<exp_t> bias,
+    bool subnormals
 )
 {
     check_exponent_format(exp_bits, "APyFloatArray.arange");
@@ -575,12 +552,13 @@ APyFloatArray APyFloatArray::arange(
     APyFloatArray result(
         APyBufferForOverwrite {},
         { apy_vals.size() },
-        { exp_bits, man_bits, bias ? *bias : ieee_bias(exp_bits) }
+        { exp_bits, man_bits, bias ? *bias : ieee_bias(exp_bits), subnormals }
     );
 
     for (std::size_t i = 0; i < apy_vals.size(); i++) {
         result._data[i]
-            = APyFloat::from_fixed(apy_vals[i], exp_bits, man_bits, bias).get_data();
+            = APyFloat::from_fixed(apy_vals[i], exp_bits, man_bits, bias, subnormals)
+                  .get_data();
     }
 
     return result;
@@ -591,14 +569,17 @@ APyFloatArray APyFloatArray::fullrange(
     const nb::object& stop,
     std::uint8_t exp_bits,
     std::uint8_t man_bits,
-    std::optional<exp_t> bias
+    std::optional<exp_t> bias,
+    bool subnormals
 )
 {
     check_exponent_format(exp_bits, "APyFloatArray.fullrange");
     check_mantissa_format(man_bits, "APyFloatArray.fullrange");
 
-    const APyFloat apy_start = APyFloat::from_number(start, exp_bits, man_bits, bias);
-    const APyFloat apy_stop = APyFloat::from_number(stop, exp_bits, man_bits, bias);
+    const APyFloat apy_start
+        = APyFloat::from_number(start, exp_bits, man_bits, bias, subnormals);
+    const APyFloat apy_stop
+        = APyFloat::from_number(stop, exp_bits, man_bits, bias, subnormals);
 
     if (apy_start.is_nan() || apy_stop.is_nan()) {
         throw nb::value_error(
@@ -607,7 +588,7 @@ APyFloatArray APyFloatArray::fullrange(
     }
 
     if ((apy_start > apy_stop)) {
-        return APyFloatArray({ 0 }, exp_bits, man_bits, bias);
+        return APyFloatArray({ 0 }, exp_bits, man_bits, bias, subnormals);
     }
 
     // Calculate size of resulting array
@@ -617,13 +598,17 @@ APyFloatArray APyFloatArray::fullrange(
     const std::int64_t exp_diff = static_cast<std::int64_t>(apy_stop.get_exp())
         - static_cast<std::int64_t>(apy_start.get_exp());
 
+    // Exponent-zero encodings other than signed zero are absent in FTZ formats.
+    const auto skipped = subnormals ? 0 : max_man;
+    const auto start_gap = apy_start.is_zero() ? 0 : skipped;
+    const auto stop_gap = apy_stop.is_zero() ? 0 : skipped;
     man_t tmp_man = apy_start.get_man();
     exp_t tmp_exp = apy_start.get_exp();
 
     if (apy_start.get_sign() && apy_stop.get_sign()) {
         // Both numbers are negative
-        num_elements
-            = -exp_diff * (max_man + 1) + apy_start.get_man() - apy_stop.get_man();
+        num_elements = -exp_diff * (max_man + 1) + apy_start.get_man()
+            - apy_stop.get_man() - start_gap + stop_gap;
         APyFloatArray result(
             APyBufferForOverwrite {}, { num_elements }, apy_start.spec()
         );
@@ -633,16 +618,16 @@ APyFloatArray APyFloatArray::fullrange(
             --tmp_man;
             if (tmp_man >= leading_one) {
                 --tmp_exp;
-                tmp_man = max_man;
+                tmp_man = tmp_exp ? max_man : max_man - skipped;
             }
         }
         return result;
     } else if (apy_start.get_sign() && !apy_stop.get_sign()) {
         // The start is negative, the stop is positive
         const std::size_t neg_numbers
-            = 1 + apy_start.get_exp() * (max_man + 1) + apy_start.get_man();
-        num_elements
-            = neg_numbers + apy_stop.get_exp() * (max_man + 1) + apy_stop.get_man();
+            = 1 + apy_start.get_exp() * (max_man + 1) + apy_start.get_man() - start_gap;
+        num_elements = neg_numbers + apy_stop.get_exp() * (max_man + 1)
+            + apy_stop.get_man() - stop_gap;
 
         APyFloatArray result(
             APyBufferForOverwrite {}, { num_elements }, apy_start.spec()
@@ -653,14 +638,14 @@ APyFloatArray APyFloatArray::fullrange(
             --tmp_man;
             if (tmp_man >= leading_one) {
                 --tmp_exp;
-                tmp_man = max_man;
+                tmp_man = tmp_exp ? max_man : max_man - skipped;
             }
             result._data[i] = { true, tmp_exp, tmp_man };
         }
         if (neg_numbers < num_elements) {
             result._data[neg_numbers] = { false, 0, 0 };
             for (std::size_t i = neg_numbers + 1; i < num_elements; i++) {
-                ++tmp_man;
+                tmp_man += tmp_exp ? 1 : 1 + skipped;
                 if (tmp_man >= leading_one) {
                     ++tmp_exp;
                     tmp_man = 0;
@@ -670,15 +655,15 @@ APyFloatArray APyFloatArray::fullrange(
         }
         return result;
     } else { // Both numbers are positive
-        num_elements
-            = exp_diff * (max_man + 1) - apy_start.get_man() + apy_stop.get_man();
+        num_elements = exp_diff * (max_man + 1) - apy_start.get_man()
+            + apy_stop.get_man() + start_gap - stop_gap;
         APyFloatArray result(
             APyBufferForOverwrite {}, { num_elements }, apy_start.spec()
         );
 
         for (std::size_t i = 0; i < num_elements; i++) {
             result._data[i] = { false, tmp_exp, tmp_man };
-            ++tmp_man;
+            tmp_man += tmp_exp ? 1 : 1 + skipped;
             if (tmp_man >= leading_one) {
                 ++tmp_exp;
                 tmp_man = 0;
@@ -720,20 +705,8 @@ APyFloatArray::convolve(const APyFloatArray& rhs, const ConvolutionMode conv_mod
     const std::optional<APyFloatAccumulatorOption> mode = get_accumulator_mode_float();
     const QuantizationMode& qntz
         = mode.has_value() ? mode->quantization : get_float_quantization_mode();
-    std::uint8_t res_exp_bits;
-    std::uint8_t res_man_bits;
-    exp_t res_bias;
-    if (mode.has_value()) {
-        res_exp_bits = mode->exp_bits;
-        res_man_bits = mode->man_bits;
-        res_bias = mode->bias.has_value() ? *mode->bias : ieee_bias(res_exp_bits);
-    } else {
-        res_exp_bits = std::max(exp_bits, rhs.exp_bits);
-        res_man_bits = std::max(man_bits, rhs.man_bits);
-        res_bias = calc_bias(res_exp_bits, spec(), rhs.spec());
-    }
     APyFloatArray result(
-        APyBufferForOverwrite {}, { len }, { res_exp_bits, res_man_bits, res_bias }
+        APyBufferForOverwrite {}, { len }, accumulator_spec(spec(), rhs.spec(), mode)
     );
 
     // Loop working variables
@@ -824,7 +797,7 @@ APyFloat fold_identity(APyFloatSpec spec, bool product)
 {
     // The bit pattern of 1 depends on the array's bias.
     return APyFloat::from_double(
-        product ? 1.0 : 0.0, spec.exp_bits, spec.man_bits, spec.bias
+        product ? 1.0 : 0.0, spec.exp_bits, spec.man_bits, spec.bias, spec.subnormals
     );
 }
 
@@ -853,7 +826,13 @@ FloatFoldResult reduce_float(
                 }
             };
             return src.array_fold(
-                axes, step, init, spec.exp_bits, spec.man_bits, spec.bias
+                axes,
+                step,
+                init,
+                spec.exp_bits,
+                spec.man_bits,
+                spec.bias,
+                spec.subnormals
             );
         });
     }
@@ -876,7 +855,9 @@ FloatFoldResult reduce_float(
     if (axes.size() == src._ndim) {
         APyFloatData value;
         fold_rows(&value, 1);
-        return APyFloat(value, spec.exp_bits, spec.man_bits, spec.bias);
+        return APyFloat(
+            value, spec.exp_bits, spec.man_bits, spec.bias, spec.subnormals
+        );
     }
     const std::vector<std::size_t> shape(
         src._shape.begin(), src._shape.end() - axes.size()
@@ -1024,9 +1005,12 @@ reduce_extreme(const APyFloatArray& src, const std::optional<PyShapeParam_t>& py
         SkipNaN ? 1 : 0,
         spec.exp_bits,
         spec.man_bits,
-        spec.bias
+        spec.bias,
+        spec.subnormals
     );
-    return src.array_fold(axes, fold, init, spec.exp_bits, spec.man_bits, spec.bias);
+    return src.array_fold(
+        axes, fold, init, spec.exp_bits, spec.man_bits, spec.bias, spec.subnormals
+    );
 }
 } // namespace
 
@@ -1071,6 +1055,9 @@ std::string APyFloatArray::repr() const
                                          fmt::format("man_bits={}", man_bits) };
     if (bias != ieee_bias(exp_bits)) {
         kw_args.push_back(fmt::format("bias={}", bias));
+    }
+    if (!subnormals) {
+        kw_args.push_back("subnormals=False");
     }
 
     return array_repr(formatters, kw_args);
@@ -1227,11 +1214,13 @@ void APyFloatArray::python_unpickle(
 )
 {
     auto&& [spec, shape, data] = state;
-    auto&& [exp_bits, man_bits, bias] = spec;
+    const auto [exp_bits, man_bits, bias, subnormals] = APyFloatSpec::from_tuple(spec);
     check_exponent_format(exp_bits, "APyFloatArray.__setstate__");
     check_mantissa_format(man_bits, "APyFloatArray.__setstate__");
-    APyFloatArray fp_res(shape, exp_bits, man_bits, bias);
-    auto from_tuple = [](auto&& tuple) { return APyFloatData::from_tuple(tuple); };
+    APyFloatArray fp_res(shape, exp_bits, man_bits, bias, subnormals);
+    auto from_tuple = [&](auto&& tuple) {
+        return fp_res.spec().canonical(APyFloatData::from_tuple(tuple));
+    };
     std::transform(
         std::begin(data), std::end(data), std::begin(fp_res._data), from_tuple
     );
@@ -1242,12 +1231,13 @@ APyFloatArray APyFloatArray::from_numbers(
     const nb::typed<nb::iterable, nb::any>& number_seq,
     int exp_bits,
     int man_bits,
-    std::optional<exp_t> bias
+    std::optional<exp_t> bias,
+    bool subnormals
 )
 {
     nb::ndarray<nb::c_contig> ndarray;
     if (try_float_ndarray(number_seq, ndarray)) {
-        return from_array(ndarray, exp_bits, man_bits, bias);
+        return from_array(ndarray, exp_bits, man_bits, bias, subnormals);
     }
 
     check_exponent_format(exp_bits, "APyFloatArray.from_float");
@@ -1255,7 +1245,8 @@ APyFloatArray APyFloatArray::from_numbers(
 
     const APyFloatSpec spec { std::uint8_t(exp_bits),
                               std::uint8_t(man_bits),
-                              bias ? *bias : ieee_bias(exp_bits) };
+                              bias ? *bias : ieee_bias(exp_bits),
+                              subnormals };
     const exp_t max_exp = (1u << spec.exp_bits) - 1;
     const int shift = spec.man_bits - 52;
     std::vector<std::size_t> shape;
@@ -1276,7 +1267,8 @@ APyFloatArray APyFloatArray::from_array(
     const nb::ndarray<nb::c_contig>& ndarray,
     int exp_bits,
     int man_bits,
-    std::optional<exp_t> bias
+    std::optional<exp_t> bias,
+    bool subnormals
 )
 {
     check_exponent_format(exp_bits, "APyFloatArray.from_array");
@@ -1299,7 +1291,8 @@ APyFloatArray APyFloatArray::from_array(
         shape,
         { std::uint8_t(exp_bits),
           std::uint8_t(man_bits),
-          bias ? *bias : ieee_bias(exp_bits) }
+          bias ? *bias : ieee_bias(exp_bits),
+          subnormals }
     );
     result._set_values_from_ndarray(ndarray);
     return result;
@@ -1351,12 +1344,13 @@ APyFloatArray APyFloatArray::from_bits(
     const nb::iterable& python_bit_patterns,
     int exp_bits,
     int man_bits,
-    std::optional<exp_t> bias
+    std::optional<exp_t> bias,
+    bool subnormals
 )
 {
     check_exponent_format(exp_bits, "APyFloatArray.from_bits");
     check_mantissa_format(man_bits, "APyFloatArray.from_bits");
-    APyFloat f(exp_bits, man_bits, bias);
+    APyFloat f(exp_bits, man_bits, bias, subnormals);
 
     if (nb::isinstance<nb::ndarray<>>(python_bit_patterns)) { // ndarray
         const auto ndarray = nb::cast<nb::ndarray<nb::c_contig>>(python_bit_patterns);
@@ -1547,7 +1541,7 @@ bool APyFloatArray::_check_and_set_man_bits_from_ndarray(
         const auto count = ndarray_man.size();
         const man_t mask = (1ULL << man_bits) - 1;
         for (std::size_t i = 0; i < count; ++i) {
-            _data[i].man = man_t(src[i]) & mask;
+            _data[i].man = !subnormals && !_data[i].exp ? 0 : man_t(src[i]) & mask;
         }
         return true;
     }
@@ -1558,7 +1552,8 @@ APyFloatArray APyFloatArray::cast(
     std::optional<int> new_exp_bits,
     std::optional<int> new_man_bits,
     std::optional<exp_t> new_bias,
-    std::optional<QuantizationMode> quantization
+    std::optional<QuantizationMode> quantization,
+    std::optional<bool> new_subnormals
 ) const
 {
     const auto actual_exp_bits = new_exp_bits.value_or(exp_bits);
@@ -1570,8 +1565,13 @@ APyFloatArray APyFloatArray::cast(
     return _cast(
         actual_exp_bits,
         actual_man_bits,
-        new_bias ? *new_bias : APyFloat::ieee_bias(actual_exp_bits),
-        quantization ? *quantization : get_float_quantization_mode()
+        new_bias.value_or(
+            new_subnormals && !new_exp_bits && !new_man_bits
+                ? bias
+                : APyFloat::ieee_bias(actual_exp_bits)
+        ),
+        quantization ? *quantization : get_float_quantization_mode(),
+        new_subnormals.value_or(subnormals)
     );
 }
 
@@ -1586,7 +1586,8 @@ APyFloatArray APyFloatArray::_cast(
         new_exp_bits,
         new_man_bits,
         new_bias,
-        quantization ? *quantization : get_float_quantization_mode()
+        quantization ? *quantization : get_float_quantization_mode(),
+        subnormals
     );
 }
 
@@ -1594,16 +1595,20 @@ APyFloatArray APyFloatArray::_cast(
     std::uint8_t new_exp_bits,
     std::uint8_t new_man_bits,
     exp_t new_bias,
-    QuantizationMode quantization
+    QuantizationMode quantization,
+    bool new_subnormals
 ) const
 {
     // If same bit specifiers, return a copy of this.
-    if (new_exp_bits == exp_bits && new_man_bits == man_bits && new_bias == bias) {
+    if (new_exp_bits == exp_bits && new_man_bits == man_bits && new_bias == bias
+        && new_subnormals == subnormals) {
         return *this;
     }
 
     APyFloatArray result(
-        APyBufferForOverwrite {}, _shape, { new_exp_bits, new_man_bits, new_bias }
+        APyBufferForOverwrite {},
+        _shape,
+        { new_exp_bits, new_man_bits, new_bias, new_subnormals }
     );
 
     const exp_t SRC_MAX_EXP = (1ULL << exp_bits) - 1;
@@ -1612,7 +1617,8 @@ APyFloatArray APyFloatArray::_cast(
     const std::int64_t BIAS_DELTA = std::int64_t(bias) - std::int64_t(new_bias);
 
     // Use the faster method only if the destination covers the source exponent range.
-    if (new_exp_bits >= exp_bits && new_man_bits >= man_bits && new_bias >= bias
+    if ((new_subnormals || !subnormals) && new_exp_bits >= exp_bits
+        && new_man_bits >= man_bits && new_bias >= bias
         && new_bias - bias <= DST_MAX_EXP - SRC_MAX_EXP) {
         for (std::size_t i = 0; i < _data.size(); i++) {
             result._data[i] = array_floating_point_cast_no_quant(
@@ -1687,20 +1693,8 @@ APyFloat APyFloatArray::checked_inner_product(const APyFloatArray& rhs) const
     const std::optional<APyFloatAccumulatorOption> mode = get_accumulator_mode_float();
     const QuantizationMode& qntz
         = mode.has_value() ? mode->quantization : get_float_quantization_mode();
-    std::uint8_t res_exp_bits;
-    std::uint8_t res_man_bits;
-    exp_t res_bias;
-    if (mode.has_value()) {
-        res_exp_bits = mode->exp_bits;
-        res_man_bits = mode->man_bits;
-        res_bias = mode->bias.has_value() ? *mode->bias : ieee_bias(res_exp_bits);
-    } else {
-        res_exp_bits = std::max(exp_bits, rhs.exp_bits);
-        res_man_bits = std::max(man_bits, rhs.man_bits);
-        res_bias = calc_bias(res_exp_bits, spec(), rhs.spec());
-    }
 
-    APyFloat result(res_exp_bits, res_man_bits, res_bias);
+    APyFloat result(accumulator_spec(spec(), rhs.spec(), mode));
 
     auto inner_product
         = FloatingPointInnerProduct(spec(), rhs.spec(), result.spec(), qntz, mode);
@@ -1735,22 +1729,10 @@ APyFloatArray APyFloatArray::checked_2d_matmul(const APyFloatArray& rhs) const
     const std::optional<APyFloatAccumulatorOption> mode = get_accumulator_mode_float();
     const QuantizationMode& qntz
         = mode.has_value() ? mode->quantization : get_float_quantization_mode();
-    std::uint8_t res_exp_bits;
-    std::uint8_t res_man_bits;
-    exp_t res_bias;
-    if (mode.has_value()) {
-        res_exp_bits = mode->exp_bits;
-        res_man_bits = mode->man_bits;
-        res_bias = mode->bias.has_value() ? *mode->bias : ieee_bias(res_exp_bits);
-    } else {
-        res_exp_bits = std::max(exp_bits, rhs.exp_bits);
-        res_man_bits = std::max(man_bits, rhs.man_bits);
-        res_bias = calc_bias(res_exp_bits, spec(), rhs.spec());
-    }
 
     // Resulting tensor
     APyFloatArray res(
-        APyBufferForOverwrite {}, res_shape, { res_exp_bits, res_man_bits, res_bias }
+        APyBufferForOverwrite {}, res_shape, accumulator_spec(spec(), rhs.spec(), mode)
     );
 
     // Specialized inner product functor
@@ -1839,7 +1821,7 @@ std::string APyFloatArray::to_string(int base) const
 
 APyFloatArray APyFloatArray::same_zeros() const
 {
-    return APyFloatArray(_shape, exp_bits, man_bits, bias);
+    return APyFloatArray(_shape, exp_bits, man_bits, bias, subnormals);
 }
 
 /*

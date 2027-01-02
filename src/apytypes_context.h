@@ -62,7 +62,8 @@ public:
         DotSize dot_size = DotProductMode::SEPARATE,
         std::size_t accumulators = 1,
         AccumulatorDistribution distribution = AccumulatorDistribution::INTERLEAVED,
-        AccumulatorReduction reduction = AccumulatorReduction::SEQUENTIAL
+        AccumulatorReduction reduction = AccumulatorReduction::SEQUENTIAL,
+        std::optional<bool> subnormals = std::nullopt
     );
     const APyFloatAccumulatorOption& options() const { return context_mode; }
     void enter_context() override;

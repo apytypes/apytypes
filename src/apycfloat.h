@@ -21,6 +21,7 @@ private:
     std::uint8_t exp_bits;
     std::uint8_t man_bits;
     exp_t bias;
+    bool subnormals;
 
     // Data of the `APyCFloat`
     APyFloatData _data[2]; // { real, imag }
@@ -68,13 +69,18 @@ public:
     APY_INLINE bool is_same_spec(const APyCFloat& other) const
     {
         return man_bits == other.man_bits && exp_bits == other.exp_bits
-            && bias == other.bias;
+            && bias == other.bias && subnormals == other.subnormals;
+    }
+
+    explicit APyCFloat(APyFloatSpec format)
+        : APyCFloat(format.exp_bits, format.man_bits, format.bias, format.subnormals)
+    {
     }
 
     //! Return the bit specification
     APY_INLINE APyFloatSpec spec() const noexcept
     {
-        return { exp_bits, man_bits, bias };
+        return { exp_bits, man_bits, bias, subnormals };
     }
 
     /* ****************************************************************************** *
@@ -83,14 +89,17 @@ public:
 
 public:
     //! Constructor only specifying the format, data fields are initialized to zero
-    APyCFloat(std::uint8_t exp_bits, std::uint8_t man_bits, exp_t bias);
+    APyCFloat(
+        std::uint8_t exp_bits, std::uint8_t man_bits, exp_t bias, bool subnormals = true
+    );
 
     //! Constructor setting data fields using a struct
     APyCFloat(
         const APyFloatData& real_data,
         std::uint8_t exp_bits,
         std::uint8_t man_bits,
-        exp_t bias
+        exp_t bias,
+        bool subnormals = true
     );
 
     //! Constructor setting data fields using a struct
@@ -99,7 +108,8 @@ public:
         const APyFloatData& imag_data,
         std::uint8_t exp_bits,
         std::uint8_t man_bits,
-        exp_t bias
+        exp_t bias,
+        bool subnormals = true
     );
 
     /* ****************************************************************************** *
@@ -110,7 +120,8 @@ public:
     APyCFloat(
         const nb::int_& exp_bits,
         const nb::int_& man_bits,
-        const std::optional<nb::int_>& bias
+        const std::optional<nb::int_>& bias,
+        bool subnormals = true
     );
 
     //! Python constructor setting the real field
@@ -120,7 +131,8 @@ public:
         const nb::int_& man,
         const nb::int_& exp_bits,
         const nb::int_& man_bits,
-        const std::optional<nb::int_>& bias
+        const std::optional<nb::int_>& bias,
+        bool subnormals = true
     );
 
     //! Python constructor setting both real and imaginary field
@@ -133,7 +145,8 @@ public:
         const nb::typed<nb::tuple, nb::int_, nb::int_>& man,
         const nb::int_& exp_bits,
         const nb::int_& man_bits,
-        const std::optional<nb::int_>& bias
+        const std::optional<nb::int_>& bias,
+        bool subnormals = true
     );
 
     /* ****************************************************************************** *
@@ -146,7 +159,8 @@ public:
         const nb::object& py_obj,
         int exp_bits,
         int man_bits,
-        std::optional<exp_t> bias = std::nullopt
+        std::optional<exp_t> bias = std::nullopt,
+        bool subnormals = true
     );
 
     //! Create `APyCFloat` from double
@@ -154,7 +168,8 @@ public:
         double value,
         int exp_bits,
         int man_bits,
-        std::optional<exp_t> bias = std::nullopt
+        std::optional<exp_t> bias = std::nullopt,
+        bool subnormals = true
     );
 
     //! Create `APyCFloat` from Python integer
@@ -162,7 +177,8 @@ public:
         const nb::int_& value,
         int exp_bits,
         int man_bits,
-        std::optional<exp_t> bias = std::nullopt
+        std::optional<exp_t> bias = std::nullopt,
+        bool subnormals = true
     );
 
     //! Create `APyCFloat` from Python complex
@@ -170,7 +186,8 @@ public:
         std::complex<double> value,
         int exp_bits,
         int man_bits,
-        std::optional<exp_t> bias = std::nullopt
+        std::optional<exp_t> bias = std::nullopt,
+        bool subnormals = true
     );
 
     //! Create `APyCFloat` from `APyCFixed`
@@ -178,7 +195,8 @@ public:
         const APyCFixed& value,
         int exp_bits,
         int man_bits,
-        std::optional<exp_t> bias = std::nullopt
+        std::optional<exp_t> bias = std::nullopt,
+        bool subnormals = true
     );
 
     //! Create `APyCFloat` from `APyFixed`
@@ -186,7 +204,8 @@ public:
         const APyFixed& value,
         int exp_bits,
         int man_bits,
-        std::optional<exp_t> bias = std::nullopt
+        std::optional<exp_t> bias = std::nullopt,
+        bool subnormals = true
     );
 
     //! Create `APyCFloat` from bit-representation
@@ -194,7 +213,8 @@ public:
         const nb::tuple& python_long_int_bit_pattern,
         int exp_bits,
         int man_bits,
-        std::optional<exp_t> bias = std::nullopt
+        std::optional<exp_t> bias = std::nullopt,
+        bool subnormals = true
     );
 
     /* ****************************************************************************** *
@@ -276,7 +296,8 @@ public:
         std::optional<int> new_exp_bits,
         std::optional<int> new_man_bits,
         std::optional<exp_t> new_bias,
-        std::optional<QuantizationMode> quantization
+        std::optional<QuantizationMode> quantization,
+        std::optional<bool> new_subnormals = std::nullopt
     ) const;
 
     //! Convenience method when target format is known to correspond to a
@@ -301,7 +322,8 @@ public:
         std::uint8_t exp_bits,
         std::uint8_t man_bits,
         exp_t bias,
-        QuantizationMode quantization
+        QuantizationMode quantization,
+        bool new_subnormals = true
     ) const;
 
     //! Return the Python string representation
@@ -331,6 +353,7 @@ public:
 
     //! Return the bias
     exp_t get_bias() const noexcept { return bias; }
+    bool get_subnormals() const noexcept { return subnormals; }
 
     //! True if and only if value is zero.
     APY_INLINE bool is_zero() const
@@ -345,7 +368,8 @@ public:
     static APyCFloat
     one(std::uint8_t exp_bits,
         std::uint8_t man_bits,
-        std::optional<exp_t> bias = std::nullopt);
+        std::optional<exp_t> bias = std::nullopt,
+        bool subnormals = true);
 
     //! Python pickling
     std::tuple<APyFloatSpec::Tuple, std::array<APyFloatData::Tuple, 2>>

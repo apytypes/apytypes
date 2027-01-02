@@ -112,7 +112,7 @@ round_double_mantissa(man_t man, int discard, bool hidden_lsb)
     }
 
     if (exp <= 0) {
-        if (exp < -std::int64_t(dst.man_bits)) {
+        if (!dst.subnormals || exp < -std::int64_t(dst.man_bits)) {
             out = { sign, 0, 0 };
             return;
         }
@@ -329,6 +329,28 @@ calc_bias(int new_exp_bits, const APyFloatSpec& spec1, const APyFloatSpec& spec2
     return calc_bias(
         new_exp_bits, spec1.exp_bits, spec1.bias, spec2.exp_bits, spec2.bias
     );
+}
+
+//! Combine independent format properties for ordinary binary operations.
+static APY_INLINE APyFloatSpec
+promoted_float_spec(const APyFloatSpec& a, const APyFloatSpec& b)
+{
+    const auto e = std::max(a.exp_bits, b.exp_bits);
+    return { e,
+             std::max(a.man_bits, b.man_bits),
+             calc_bias(e, a, b),
+             a.subnormals || b.subnormals };
+}
+
+static APY_INLINE APyFloatSpec accumulator_spec(
+    const APyFloatSpec& a,
+    const APyFloatSpec& b,
+    const std::optional<APyFloatAccumulatorOption>& mode
+)
+{
+    return mode
+        ? mode->get_spec(ieee_bias(mode->exp_bits), a.subnormals || b.subnormals)
+        : promoted_float_spec(a, b);
 }
 
 /* ********************************************************************************** *
@@ -560,9 +582,11 @@ static APY_INLINE APyFloatData float_zero_or_min(bool sign, int man_bits, bool u
 }
 
 static APY_INLINE APyFloatData
-float_zero_sum(bool sign, int man_bits, QuantizationMode mode)
+float_zero_sum(bool sign, const APyFloatSpec& spec, QuantizationMode mode)
 {
-    return float_zero_or_min(sign, man_bits, mode == QuantizationMode::JAM);
+    return float_zero_or_min(
+        sign, spec.man_bits, spec.subnormals && mode == QuantizationMode::JAM
+    );
 }
 
 static APY_INLINE APyFloatData
@@ -651,6 +675,8 @@ template <typename QNTZ_FUNC_SIGNATURE>
     }
 
     if (exp <= 0) {
+        if (!dst_spec.subnormals)
+            return { src.sign, 0, 0 };
         return round_subnormal(
             src.sign,
             man | (man_t(1) << src_spec.man_bits),
@@ -720,6 +746,8 @@ template <typename QNTZ_FUNC_SIGNATURE>
     }
 
     if (exp <= 0) {
+        if (!dst_spec.subnormals)
+            return { src.sign, 0, 0 };
         return round_subnormal(
             src.sign,
             man | SRC_HIDDEN_ONE,
@@ -788,6 +816,8 @@ template <typename QNTZ_FUNC_SIGNATURE>
     }
 
     if (exp <= 0) {
+        if (!dst_spec.subnormals)
+            return { src.sign, 0, 0 };
         return round_subnormal(
             src.sign,
             man | SRC_HIDDEN_ONE,
@@ -830,9 +860,7 @@ template <auto Op> struct FloatingPointLogic {
         , result(a)
     {
         if (a != b) {
-            result.exp_bits = std::max(a.exp_bits, b.exp_bits);
-            result.man_bits = std::max(a.man_bits, b.man_bits);
-            result.bias = calc_bias(result.exp_bits, a, b);
+            result = promoted_float_spec(a, b);
             cast_lhs = lhs != result;
             cast_rhs = rhs != result;
             mode = get_float_quantization_mode();
@@ -842,9 +870,9 @@ template <auto Op> struct FloatingPointLogic {
 
     APyFloatData operator()(APyFloatData x, APyFloatData y) const
     {
-        return Op(
-            cast_lhs ? floating_point_cast(x, lhs, result, mode, round) : x,
-            cast_rhs ? floating_point_cast(y, rhs, result, mode, round) : y
+        return result.canonical(
+            Op(cast_lhs ? floating_point_cast(x, lhs, result, mode, round) : x,
+               cast_rhs ? floating_point_cast(y, rhs, result, mode, round) : y)
         );
     }
 };
@@ -910,8 +938,9 @@ template <class Array> static Array floating_point_array_not(const Array& src)
     VECTORIZE_LOOP
     for (std::size_t i = 0; i < result._data.size(); ++i) {
         const auto& value = src._data[i];
-        result._data[i]
-            = { !value.sign, exp_t(~value.exp & exp_mask), ~value.man & man_mask };
+        result._data[i] = src.spec().canonical(
+            { !value.sign, exp_t(~value.exp & exp_mask), ~value.man & man_mask }
+        );
     }
     return result;
 }
@@ -1136,7 +1165,8 @@ APyFloatData floating_point_from_fixed_point(
     int exp_bits,
     int man_bits,
     exp_t bias,
-    QuantizationMode q_mode = QuantizationMode::RND_CONV
+    QuantizationMode q_mode = QuantizationMode::RND_CONV,
+    bool subnormals = true
 )
 {
     APY_ASSERT(std::distance(cbegin_it, cend_it) == ptrdiff_t(bits_to_limbs(bits)));
@@ -1160,6 +1190,8 @@ APyFloatData floating_point_from_fixed_point(
     // fraction bits the tie between zero and the first normal rounds to zero.
     int shift = man_bits - top;
     if (exp <= 0) {
+        if (!subnormals)
+            return { sign, 0, 0 };
         if (exp < -std::int64_t(man_bits)) {
             return float_underflow(sign, man_bits, q_mode);
         }
@@ -1246,6 +1278,8 @@ template <typename QNTZ_FUNC_SIGNATURE>
          */
         int new_exp = int(src.exp) + exp;
         if (new_exp <= 0 /* result is subnormal */) {
+            if (!src_spec.subnormals)
+                return { src.sign, 0, 0 };
             res = { src.sign, /* exp = */ 0, src.man };
             int shift = std::min(-new_exp + (src.exp > 0), int(_MAN_LIMIT_BITS));
 
@@ -1672,7 +1706,7 @@ template <
         new_man <<= 1;
     } else {
         if (new_man == 0 && !same_sign && x.exp == y.exp) {
-            z = float_zero_sum(qntz == QuantizationMode::TRN, spec.man_bits, qntz);
+            z = float_zero_sum(qntz == QuantizationMode::TRN, spec, qntz);
             return;
         }
 
@@ -1684,6 +1718,10 @@ template <
             new_man <<= shift + 1;
             new_exp -= shift;
         } else {
+            if (!spec.subnormals) {
+                z = { x_sign, 0, 0 };
+                return;
+            }
             new_man <<= new_exp;
             new_exp = 0;
         }
@@ -1771,13 +1809,13 @@ template <
     } else if (is_zero(x)) {
         // If `x` is zero, then so is `y`
         const bool res_sign = same_sign ? x_sign : qntz == QuantizationMode::TRN;
-        z = float_zero_sum(res_sign, dst_spec.man_bits, qntz);
+        z = float_zero_sum(res_sign, dst_spec, qntz);
         return;
     }
 
     // Check cancellation. Since we know |x|>= |y|, entering here means same magnitude
     if (!same_sign && !floating_point_less_than_abs(y, y_spec, x, x_spec)) {
-        z = float_zero_sum(qntz == QuantizationMode::TRN, dst_spec.man_bits, qntz);
+        z = float_zero_sum(qntz == QuantizationMode::TRN, dst_spec, qntz);
         return;
     }
 
@@ -1839,6 +1877,10 @@ template <
             new_man <<= shift + 1;
             new_exp -= shift;
         } else {
+            if (!dst_spec.subnormals) {
+                z = { x_sign, 0, 0 };
+                return;
+            }
             new_man <<= new_exp;
             new_exp = 0;
         }
@@ -1864,7 +1906,8 @@ static APY_FORCE_INLINE APyFloatData add_wide_significands(
     bool sign,
     bool same_sign,
     QuantizationMode qntz,
-    decltype(get_qntz_func(qntz)) round
+    decltype(get_qntz_func(qntz)) round,
+    bool subnormals = true
 )
 {
     const man_t one = man_t(1) << bits;
@@ -1899,7 +1942,8 @@ static APY_FORCE_INLINE APyFloatData add_wide_significands(
         sum <<= std::min<std::int64_t>(shift, exp - 1);
         exp = exp > shift ? exp - shift : 0;
     }
-
+    if (!subnormals && !exp)
+        return { sign, 0, 0 };
     if (exp >= max_exp) {
         return do_infinity(qntz, sign) ? APyFloatData { sign, max_exp, 0 }
                                        : APyFloatData { sign, max_exp - 1, one - 1 };
@@ -2088,12 +2132,12 @@ template <
     } else if (is_zero(x)) {
         // If `x` is zero, then so is `y`
         const bool res_sign = same_sign ? x_sign : qntz == QuantizationMode::TRN;
-        z = float_zero_sum(res_sign, dst_spec.man_bits, qntz);
+        z = float_zero_sum(res_sign, dst_spec, qntz);
         return;
     }
 
     if (!same_sign && !floating_point_less_than_abs(y, y_spec, x, x_spec)) {
-        z = float_zero_sum(qntz == QuantizationMode::TRN, dst_spec.man_bits, qntz);
+        z = float_zero_sum(qntz == QuantizationMode::TRN, dst_spec, qntz);
         return;
     }
 
@@ -2128,7 +2172,8 @@ template <
             x_sign,
             same_sign,
             qntz,
-            round
+            round,
+            dst_spec.subnormals
         );
         return;
     }
@@ -2162,6 +2207,11 @@ template <
         }
     }
 
+    if (!dst_spec.subnormals && !new_exp
+        && !apy_res.positive_greater_than_equal_pow2(0)) {
+        z = { x_sign, 0, 0 };
+        return;
+    }
     // Quantize mantissa
     quantize_apymantissa(apy_res, x_sign, dst_spec.man_bits, qntz);
 
@@ -2286,6 +2336,10 @@ template <
     }
 
     if (tmp_exp <= 0) {
+        if (!dst_spec.subnormals) {
+            z = { res_sign, 0, 0 };
+            return;
+        }
         if (tmp_exp < -std::int64_t(dst_spec.man_bits)
             && qntz != QuantizationMode::STOCH_WEIGHTED) {
             z = float_underflow(res_sign, dst_spec.man_bits, qntz);
@@ -2417,6 +2471,10 @@ template <
 
     // Bound the subnormal shift before narrowing it to the fixed-point format.
     if (new_exp <= 0) {
+        if (!dst_spec.subnormals) {
+            z = { res_sign, 0, 0 };
+            return;
+        }
         const auto half_min_exp = -std::int64_t(dst_spec.man_bits);
         if (new_exp < half_min_exp) {
             if (qntz != QuantizationMode::STOCH_WEIGHTED) {
@@ -2525,6 +2583,10 @@ struct FixedMantissaDivision {
 
         // Handle subnormal case
         if (new_exp <= 0) {
+            if (!z_spec.subnormals) {
+                z = { sign, 0, 0 };
+                return;
+            }
             apy_man_res >>= unsigned(1 - new_exp);
             new_exp = 0;
         }
@@ -2664,6 +2726,10 @@ template <bool Wide, bool SameFormatTiesEven = false> struct WordMantissaDivisio
         const bool sticky = remainder != 0 && twice_remainder != my;
         man_t man = (quotient << 2) | (man_t(guard) << 1) | sticky;
         if (exp <= 0) {
+            if (!spec.subnormals) {
+                z = { sign, 0, 0 };
+                return;
+            }
             const auto shift = std::min<std::int64_t>(1 - exp, _MAN_T_SIZE_BITS - 1);
             man = (man >> shift) | ((man & ((man_t(1) << shift) - 1)) != 0);
             exp = 0;
@@ -3497,7 +3563,7 @@ static APY_INLINE bool
 supports_packed_add(const APyFloatSpec& spec, QuantizationMode qntz)
 {
     constexpr int width = std::numeric_limits<Word>::digits;
-    return qntz == QuantizationMode::RND_CONV && spec.man_bits > 0
+    return spec.subnormals && qntz == QuantizationMode::RND_CONV && spec.man_bits > 0
         && spec.man_bits + 5 <= width && spec.exp_bits + spec.man_bits <= width;
 }
 
@@ -3650,7 +3716,7 @@ public:
             src2,
             dst,
             n,
-            Q == QuantizationMode::RND_CONV,
+            dst_spec.subnormals && Q == QuantizationMode::RND_CONV,
             dst_spec.man_bits,
             RES_MAX_EXP,
             fallback
@@ -3913,8 +3979,8 @@ public:
             && qntz != QuantizationMode::STOCH_WEIGHTED) {
             round = get_qntz_func(qntz);
         }
-        same_spec_rne = qntz == QuantizationMode::RND_CONV && src1_spec == dst_spec
-            && src2_spec == dst_spec;
+        same_spec_rne = dst_spec.subnormals && qntz == QuantizationMode::RND_CONV
+            && src1_spec == dst_spec && src2_spec == dst_spec;
     }
 
     void operator()(

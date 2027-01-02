@@ -799,6 +799,7 @@ def empty(
     exp_bits: int,
     man_bits: int,
     bias: int | None = None,
+    subnormals: bool | None = None,
     force_complex: Literal[False] | None = None,
 ) -> APyFloatArray: ...
 @overload
@@ -808,6 +809,7 @@ def empty(
     exp_bits: int,
     man_bits: int,
     bias: int | None = None,
+    subnormals: bool | None = None,
     force_complex: Literal[True],
 ) -> APyCFloatArray: ...
 
@@ -822,6 +824,7 @@ def empty(
     exp_bits: int | None = None,
     man_bits: int | None = None,
     bias: int | None = None,
+    subnormals: bool | None = None,
     force_complex: bool | None = None,
 ) -> APyArray: ...
 
@@ -835,6 +838,7 @@ def empty(
     exp_bits: int | None = None,
     man_bits: int | None = None,
     bias: int | None = None,
+    subnormals: bool | None = None,
     force_complex: bool | None = None,
     spec: APyScalar | APyArray | None = None,
 ) -> APyArray:
@@ -863,6 +867,11 @@ def empty(
         Number of exponent bits.
     man_bits : :class:`int`, optional
         Number of mantissa bits.
+    subnormals : :class:`bool`, optional
+        If false, flush subnormal values to signed zero.
+
+        .. versionadded:: 0.6
+
     bias : :class:`int`, optional
         Exponent bias. Defaults to ``2**(exp_bits - 1) - 1``.
     force_complex : :class:`bool`, optional
@@ -874,20 +883,37 @@ def empty(
     .. versionadded:: 0.6
     """
     _validate_spec(
-        spec, int_bits, frac_bits, bits, exp_bits, man_bits, bias, force_complex
+        spec,
+        int_bits,
+        frac_bits,
+        bits,
+        exp_bits,
+        man_bits,
+        bias,
+        subnormals,
+        force_complex,
     )
     if spec is not None:
-        int_bits, frac_bits, bits, exp_bits, man_bits, bias, force_complex = (
-            _specifiers_from_spec(spec)
-        )
-    a_type = _determine_array_type(int_bits, frac_bits, bits, exp_bits, man_bits, bias)
+        (
+            int_bits,
+            frac_bits,
+            bits,
+            exp_bits,
+            man_bits,
+            bias,
+            subnormals,
+            force_complex,
+        ) = _specifiers_from_spec(spec)
+    a_type = _determine_array_type(
+        int_bits, frac_bits, bits, exp_bits, man_bits, bias, subnormals
+    )
     if a_type is APyFixedArray:
         fixed_type = APyCFixedArray if force_complex else APyFixedArray
         return fixed_type.empty(shape, int_bits, frac_bits, bits)
     if a_type is APyFloatArray:
         exp_bits, man_bits = _require_float_bits(exp_bits, man_bits)
         float_type = APyCFloatArray if force_complex else APyFloatArray
-        return float_type.empty(shape, exp_bits, man_bits, bias)
+        return float_type.empty(shape, exp_bits, man_bits, bias, subnormals=subnormals)
     raise ValueError("empty: could not determine array type from bit-specifiers")
 
 
@@ -968,6 +994,7 @@ def zeros(
     exp_bits: int,
     man_bits: int,
     bias: int | None = None,
+    subnormals: bool | None = None,
     force_complex: Literal[False] | None = None,
 ) -> APyFloatArray: ...
 @overload
@@ -977,6 +1004,7 @@ def zeros(
     exp_bits: int,
     man_bits: int,
     bias: int | None = None,
+    subnormals: bool | None = None,
     force_complex: Literal[True],
 ) -> APyCFloatArray: ...
 
@@ -991,6 +1019,7 @@ def zeros(
     exp_bits: int | None = None,
     man_bits: int | None = None,
     bias: int | None = None,
+    subnormals: bool | None = None,
     force_complex: bool | None = None,
 ) -> APyArray: ...
 
@@ -1004,6 +1033,7 @@ def zeros(
     exp_bits: int | None = None,
     man_bits: int | None = None,
     bias: int | None = None,
+    subnormals: bool | None = None,
     force_complex: bool | None = None,
     spec: APyScalar | APyArray | None = None,
 ) -> APyArray:
@@ -1030,6 +1060,11 @@ def zeros(
         Number of floating-point exponential bits.
     man_bits : :class:`int`, optional
         Number of floating-point mantissa bits.
+    subnormals : :class:`bool`, optional
+        If false, flush subnormal values to signed zero.
+
+        .. versionadded:: 0.6
+
     bias : :class:`int`, optional
         Exponent bias. If not provided, *bias* is ``2**(exp_bits - 1) - 1``.
     force_complex : :class:`bool`, optional
@@ -1047,13 +1082,30 @@ def zeros(
         The initialized array with zeros.
     """
     _validate_spec(
-        spec, int_bits, frac_bits, bits, exp_bits, man_bits, bias, force_complex
+        spec,
+        int_bits,
+        frac_bits,
+        bits,
+        exp_bits,
+        man_bits,
+        bias,
+        subnormals,
+        force_complex,
     )
     if spec is not None:
-        int_bits, frac_bits, bits, exp_bits, man_bits, bias, force_complex = (
-            _specifiers_from_spec(spec)
-        )
-    a_type = _determine_array_type(int_bits, frac_bits, bits, exp_bits, man_bits, bias)
+        (
+            int_bits,
+            frac_bits,
+            bits,
+            exp_bits,
+            man_bits,
+            bias,
+            subnormals,
+            force_complex,
+        ) = _specifiers_from_spec(spec)
+    a_type = _determine_array_type(
+        int_bits, frac_bits, bits, exp_bits, man_bits, bias, subnormals
+    )
     if a_type is None:
         raise ValueError("zeros: could not determine array type from bit-specifiers")
 
@@ -1063,7 +1115,13 @@ def zeros(
     elif a_type is APyFloatArray:
         exp_bits, man_bits = _require_float_bits(exp_bits, man_bits)
         zeros = APyCFloatArray.zeros if force_complex else APyFloatArray.zeros
-        return zeros(shape=shape, exp_bits=exp_bits, man_bits=man_bits, bias=bias)
+        return zeros(
+            shape=shape,
+            exp_bits=exp_bits,
+            man_bits=man_bits,
+            bias=bias,
+            subnormals=subnormals,
+        )
     else:
         raise ValueError("Only fixed-point and floating-point array types supported")
 
@@ -1145,6 +1203,7 @@ def ones(
     exp_bits: int,
     man_bits: int,
     bias: int | None = None,
+    subnormals: bool | None = None,
     force_complex: Literal[False] | None = None,
 ) -> APyFloatArray: ...
 @overload
@@ -1154,6 +1213,7 @@ def ones(
     exp_bits: int,
     man_bits: int,
     bias: int | None = None,
+    subnormals: bool | None = None,
     force_complex: Literal[True],
 ) -> APyCFloatArray: ...
 
@@ -1168,6 +1228,7 @@ def ones(
     exp_bits: int | None = None,
     man_bits: int | None = None,
     bias: int | None = None,
+    subnormals: bool | None = None,
     force_complex: bool | None = None,
 ) -> APyArray: ...
 
@@ -1181,6 +1242,7 @@ def ones(
     exp_bits: int | None = None,
     man_bits: int | None = None,
     bias: int | None = None,
+    subnormals: bool | None = None,
     force_complex: bool | None = None,
     spec: APyScalar | APyArray | None = None,
 ) -> APyArray:
@@ -1207,6 +1269,11 @@ def ones(
         Number of floating-point exponential bits.
     man_bits : :class:`int`, optional
         Number of floating-point mantissa bits.
+    subnormals : :class:`bool`, optional
+        If false, flush subnormal values to signed zero.
+
+        .. versionadded:: 0.6
+
     bias : :class:`int`, optional
         Exponent bias. If not provided, *bias* is ``2**(exp_bits - 1) - 1``.
     force_complex : :class:`bool`, optional
@@ -1224,13 +1291,30 @@ def ones(
         The array initialized filled with ones.
     """
     _validate_spec(
-        spec, int_bits, frac_bits, bits, exp_bits, man_bits, bias, force_complex
+        spec,
+        int_bits,
+        frac_bits,
+        bits,
+        exp_bits,
+        man_bits,
+        bias,
+        subnormals,
+        force_complex,
     )
     if spec is not None:
-        int_bits, frac_bits, bits, exp_bits, man_bits, bias, force_complex = (
-            _specifiers_from_spec(spec)
-        )
-    a_type = _determine_array_type(int_bits, frac_bits, bits, exp_bits, man_bits, bias)
+        (
+            int_bits,
+            frac_bits,
+            bits,
+            exp_bits,
+            man_bits,
+            bias,
+            subnormals,
+            force_complex,
+        ) = _specifiers_from_spec(spec)
+    a_type = _determine_array_type(
+        int_bits, frac_bits, bits, exp_bits, man_bits, bias, subnormals
+    )
     if a_type is None:
         raise ValueError("ones: could not determine array type from bit-specifiers")
 
@@ -1240,7 +1324,13 @@ def ones(
     elif a_type is APyFloatArray:
         exp_bits, man_bits = _require_float_bits(exp_bits, man_bits)
         ones = APyCFloatArray.ones if force_complex else APyFloatArray.ones
-        return ones(shape=shape, exp_bits=exp_bits, man_bits=man_bits, bias=bias)
+        return ones(
+            shape=shape,
+            exp_bits=exp_bits,
+            man_bits=man_bits,
+            bias=bias,
+            subnormals=subnormals,
+        )
     else:
         raise ValueError("Only fixed-point and floating-point array types supported")
 
@@ -1329,6 +1419,7 @@ def eye(
     exp_bits: int,
     man_bits: int,
     bias: int | None = None,
+    subnormals: bool | None = None,
     force_complex: Literal[False] | None = None,
 ) -> APyFloatArray: ...
 @overload
@@ -1339,6 +1430,7 @@ def eye(
     exp_bits: int,
     man_bits: int,
     bias: int | None = None,
+    subnormals: bool | None = None,
     force_complex: Literal[True],
 ) -> APyCFloatArray: ...
 
@@ -1354,6 +1446,7 @@ def eye(
     exp_bits: int | None = None,
     man_bits: int | None = None,
     bias: int | None = None,
+    subnormals: bool | None = None,
     force_complex: bool | None = None,
 ) -> APyArray: ...
 
@@ -1368,6 +1461,7 @@ def eye(
     exp_bits: int | None = None,
     man_bits: int | None = None,
     bias: int | None = None,
+    subnormals: bool | None = None,
     force_complex: bool | None = None,
     spec: APyScalar | APyArray | None = None,
 ) -> APyArray:
@@ -1397,6 +1491,11 @@ def eye(
         Number of floating-point exponential bits.
     man_bits : :class:`int`, optional
         Number of floating-point mantissa bits.
+    subnormals : :class:`bool`, optional
+        If false, flush subnormal values to signed zero.
+
+        .. versionadded:: 0.6
+
     bias : :class:`int`, optional
         Exponent bias. If not provided, *bias* is ``2**(exp_bits - 1) - 1``.
     force_complex : :class:`bool`, optional
@@ -1415,13 +1514,30 @@ def eye(
         whose values are equal to one.
     """
     _validate_spec(
-        spec, int_bits, frac_bits, bits, exp_bits, man_bits, bias, force_complex
+        spec,
+        int_bits,
+        frac_bits,
+        bits,
+        exp_bits,
+        man_bits,
+        bias,
+        subnormals,
+        force_complex,
     )
     if spec is not None:
-        int_bits, frac_bits, bits, exp_bits, man_bits, bias, force_complex = (
-            _specifiers_from_spec(spec)
-        )
-    a_type = _determine_array_type(int_bits, frac_bits, bits, exp_bits, man_bits, bias)
+        (
+            int_bits,
+            frac_bits,
+            bits,
+            exp_bits,
+            man_bits,
+            bias,
+            subnormals,
+            force_complex,
+        ) = _specifiers_from_spec(spec)
+    a_type = _determine_array_type(
+        int_bits, frac_bits, bits, exp_bits, man_bits, bias, subnormals
+    )
     if a_type is None:
         raise ValueError("eye: could not determine array type from bit-specifiers")
 
@@ -1431,7 +1547,14 @@ def eye(
     elif a_type is APyFloatArray:
         exp_bits, man_bits = _require_float_bits(exp_bits, man_bits)
         eye = APyCFloatArray.eye if force_complex else APyFloatArray.eye
-        return eye(n=n, m=m, exp_bits=exp_bits, man_bits=man_bits, bias=bias)
+        return eye(
+            n=n,
+            m=m,
+            exp_bits=exp_bits,
+            man_bits=man_bits,
+            bias=bias,
+            subnormals=subnormals,
+        )
     else:
         raise ValueError("Only fixed-point and floating-point array types supported")
 
@@ -1505,6 +1628,7 @@ def identity(
     exp_bits: int,
     man_bits: int,
     bias: int | None = None,
+    subnormals: bool | None = None,
     force_complex: Literal[False] | None = None,
 ) -> APyFloatArray: ...
 @overload
@@ -1514,6 +1638,7 @@ def identity(
     exp_bits: int,
     man_bits: int,
     bias: int | None = None,
+    subnormals: bool | None = None,
     force_complex: Literal[True],
 ) -> APyCFloatArray: ...
 
@@ -1528,6 +1653,7 @@ def identity(
     exp_bits: int | None = None,
     man_bits: int | None = None,
     bias: int | None = None,
+    subnormals: bool | None = None,
     force_complex: bool | None = None,
 ) -> APyArray: ...
 
@@ -1541,6 +1667,7 @@ def identity(
     exp_bits: int | None = None,
     man_bits: int | None = None,
     bias: int | None = None,
+    subnormals: bool | None = None,
     force_complex: bool | None = None,
     spec: APyScalar | APyArray | None = None,
 ) -> APyArray:
@@ -1567,6 +1694,11 @@ def identity(
         Number of floating-point exponential bits.
     man_bits : :class:`int`, optional
         Number of floating-point mantissa bits.
+    subnormals : :class:`bool`, optional
+        If false, flush subnormal values to signed zero.
+
+        .. versionadded:: 0.6
+
     bias : :class:`int`, optional
         Exponent bias. If not provided, *bias* is ``2**(exp_bits - 1) - 1``.
     force_complex : :class:`bool`, optional
@@ -1585,13 +1717,30 @@ def identity(
         elsewhere.
     """
     _validate_spec(
-        spec, int_bits, frac_bits, bits, exp_bits, man_bits, bias, force_complex
+        spec,
+        int_bits,
+        frac_bits,
+        bits,
+        exp_bits,
+        man_bits,
+        bias,
+        subnormals,
+        force_complex,
     )
     if spec is not None:
-        int_bits, frac_bits, bits, exp_bits, man_bits, bias, force_complex = (
-            _specifiers_from_spec(spec)
-        )
-    a_type = _determine_array_type(int_bits, frac_bits, bits, exp_bits, man_bits, bias)
+        (
+            int_bits,
+            frac_bits,
+            bits,
+            exp_bits,
+            man_bits,
+            bias,
+            subnormals,
+            force_complex,
+        ) = _specifiers_from_spec(spec)
+    a_type = _determine_array_type(
+        int_bits, frac_bits, bits, exp_bits, man_bits, bias, subnormals
+    )
     if a_type is None:
         raise ValueError("identity: could not determine array type from bit-specifiers")
 
@@ -1601,7 +1750,9 @@ def identity(
     elif a_type is APyFloatArray:
         identity = APyCFloatArray.identity if force_complex else APyFloatArray.identity
         exp_bits, man_bits = _require_float_bits(exp_bits, man_bits)
-        return identity(n=n, exp_bits=exp_bits, man_bits=man_bits, bias=bias)
+        return identity(
+            n=n, exp_bits=exp_bits, man_bits=man_bits, bias=bias, subnormals=subnormals
+        )
     else:
         raise ValueError("Only fixed-point and floating-point array types supported")
 
@@ -1672,6 +1823,7 @@ def full(
     exp_bits: int,
     man_bits: int,
     bias: int | None = None,
+    subnormals: bool | None = None,
 ) -> APyFloatArray: ...
 
 
@@ -1714,6 +1866,7 @@ def full(
     exp_bits: int | None = None,
     man_bits: int | None = None,
     bias: int | None = None,
+    subnormals: bool | None = None,
 ) -> APyArray: ...
 
 
@@ -1727,6 +1880,7 @@ def full(
     exp_bits: int | None = None,
     man_bits: int | None = None,
     bias: int | None = None,
+    subnormals: bool | None = None,
     spec: APyScalar | APyArray | None = None,
 ) -> APyArray:
     """
@@ -1757,6 +1911,11 @@ def full(
         Number of floating-point exponential bits.
     man_bits : :class:`int`, optional
         Number of floating-point mantissa bits.
+    subnormals : :class:`bool`, optional
+        If false, flush subnormal values to signed zero.
+
+        .. versionadded:: 0.6
+
     bias : :class:`int`, optional
         Exponent bias. If not provided, *bias* is ``2**(exp_bits - 1) - 1``.
     spec : :class:`APyScalar` or :class:`APyArray`, optional
@@ -1774,12 +1933,14 @@ def full(
 
     if spec is not None and isinstance(fill_value, APyScalar):
         raise ValueError("fill_value cannot be an APy value when spec is provided")
-    _validate_spec(spec, int_bits, frac_bits, bits, exp_bits, man_bits, bias)
+    _validate_spec(
+        spec, int_bits, frac_bits, bits, exp_bits, man_bits, bias, subnormals
+    )
     if spec is not None:
         fill_value = _fill_value_for_spec(fill_value, spec)
     else:
         fill_value = _determine_fill_value(
-            fill_value, int_bits, frac_bits, bits, exp_bits, man_bits, bias
+            fill_value, int_bits, frac_bits, bits, exp_bits, man_bits, bias, subnormals
         )
     if isinstance(fill_value, APyFixed):
         return APyFixedArray.full(shape, fill_value)
@@ -1820,6 +1981,7 @@ def zeros_like(
     exp_bits: int | None = None,
     man_bits: int | None = None,
     bias: int | None = None,
+    subnormals: bool | None = None,
 ) -> APyFloatArray: ...
 
 
@@ -1830,6 +1992,7 @@ def zeros_like(
     exp_bits: int | None = None,
     man_bits: int | None = None,
     bias: int | None = None,
+    subnormals: bool | None = None,
 ) -> APyCFloatArray: ...
 
 
@@ -1843,6 +2006,7 @@ def zeros_like(
     exp_bits: int | None = None,
     man_bits: int | None = None,
     bias: int | None = None,
+    subnormals: bool | None = None,
 ) -> APyArray: ...
 
 
@@ -1855,6 +2019,7 @@ def zeros_like(
     exp_bits: int | None = None,
     man_bits: int | None = None,
     bias: int | None = None,
+    subnormals: bool | None = None,
 ) -> APyArray:
     """
     Return an array of all zeros with the same shape and type as `a`.
@@ -1878,6 +2043,11 @@ def zeros_like(
         Number of floating-point exponential bits.
     man_bits : :class:`int`, optional
         Number of floating-point mantissa bits.
+    subnormals : :class:`bool`, optional
+        If false, flush subnormal values to signed zero.
+
+        .. versionadded:: 0.6
+
     bias : :class:`int`, optional
         Exponent bias. If not provided, *bias* is ``2**(exp_bits - 1) - 1``.
 
@@ -1886,7 +2056,9 @@ def zeros_like(
     result : :class:`APyFloatArray` or :class:`APyFixedArray`
         The initialized array with all zeros.
     """
-    _validate_format_override(a, int_bits, frac_bits, bits, exp_bits, man_bits, bias)
+    _validate_format_override(
+        a, int_bits, frac_bits, bits, exp_bits, man_bits, bias, subnormals
+    )
     if isinstance(a, APyFixedArray | APyCFixedArray):
         if int_bits is None and frac_bits is None and bits is None:
             return a.zeros(a.shape, a.int_bits, a.frac_bits)
@@ -1894,10 +2066,22 @@ def zeros_like(
             return a.zeros(a.shape, int_bits, frac_bits, bits)
     elif isinstance(a, APyFloatArray | APyCFloatArray):
         if exp_bits is None and man_bits is None and bias is None:
-            return a.zeros(a.shape, a.exp_bits, a.man_bits, a.bias)
+            return a.zeros(
+                a.shape,
+                a.exp_bits,
+                a.man_bits,
+                a.bias,
+                subnormals=a.subnormals if subnormals is None else subnormals,
+            )
         else:
             exp_bits, man_bits = _require_float_bits(exp_bits, man_bits)
-            return a.zeros(a.shape, exp_bits, man_bits, bias)
+            return a.zeros(
+                a.shape,
+                exp_bits,
+                man_bits,
+                bias,
+                subnormals=a.subnormals if subnormals is None else subnormals,
+            )
     else:
         raise ValueError("Only fixed-point and floating-point array types supported")
 
@@ -1929,6 +2113,7 @@ def ones_like(
     exp_bits: int | None = None,
     man_bits: int | None = None,
     bias: int | None = None,
+    subnormals: bool | None = None,
 ) -> APyFloatArray: ...
 
 
@@ -1939,6 +2124,7 @@ def ones_like(
     exp_bits: int | None = None,
     man_bits: int | None = None,
     bias: int | None = None,
+    subnormals: bool | None = None,
 ) -> APyCFloatArray: ...
 
 
@@ -1952,6 +2138,7 @@ def ones_like(
     exp_bits: int | None = None,
     man_bits: int | None = None,
     bias: int | None = None,
+    subnormals: bool | None = None,
 ) -> APyArray: ...
 
 
@@ -1964,6 +2151,7 @@ def ones_like(
     exp_bits: int | None = None,
     man_bits: int | None = None,
     bias: int | None = None,
+    subnormals: bool | None = None,
 ) -> APyArray:
     """
     Return an array of all ones (stored value) with the same shape and type as `a`.
@@ -1986,6 +2174,11 @@ def ones_like(
         Number of floating-point exponential bits.
     man_bits : :class:`int`, optional
         Number of floating-point mantissa bits.
+    subnormals : :class:`bool`, optional
+        If false, flush subnormal values to signed zero.
+
+        .. versionadded:: 0.6
+
     bias : :class:`int`, optional
         Exponent bias. If not provided, *bias* is ``2**(exp_bits - 1) - 1``.
 
@@ -1994,7 +2187,9 @@ def ones_like(
     result : :class:`APyFloatArray` or :class:`APyFixedArray`
         The array initialized filled with all ones.
     """
-    _validate_format_override(a, int_bits, frac_bits, bits, exp_bits, man_bits, bias)
+    _validate_format_override(
+        a, int_bits, frac_bits, bits, exp_bits, man_bits, bias, subnormals
+    )
     if isinstance(a, APyFixedArray | APyCFixedArray):
         if int_bits is None and frac_bits is None and bits is None:
             return a.ones(a.shape, a.int_bits, a.frac_bits)
@@ -2002,10 +2197,22 @@ def ones_like(
             return a.ones(a.shape, int_bits, frac_bits, bits)
     elif isinstance(a, APyFloatArray | APyCFloatArray):
         if exp_bits is None and man_bits is None and bias is None:
-            return a.ones(a.shape, a.exp_bits, a.man_bits, a.bias)
+            return a.ones(
+                a.shape,
+                a.exp_bits,
+                a.man_bits,
+                a.bias,
+                subnormals=a.subnormals if subnormals is None else subnormals,
+            )
         else:
             exp_bits, man_bits = _require_float_bits(exp_bits, man_bits)
-            return a.ones(a.shape, exp_bits, man_bits, bias)
+            return a.ones(
+                a.shape,
+                exp_bits,
+                man_bits,
+                bias,
+                subnormals=a.subnormals if subnormals is None else subnormals,
+            )
     else:
         raise ValueError("Only fixed-point and floating-point array types supported")
 
@@ -2021,6 +2228,7 @@ def full_like(
     exp_bits: int | None = None,
     man_bits: int | None = None,
     bias: int | None = None,
+    subnormals: bool | None = None,
 ) -> APyFixedArray: ...
 
 
@@ -2035,6 +2243,7 @@ def full_like(
     exp_bits: int | None = None,
     man_bits: int | None = None,
     bias: int | None = None,
+    subnormals: bool | None = None,
 ) -> APyFloatArray: ...
 
 
@@ -2049,6 +2258,7 @@ def full_like(
     exp_bits: int | None = None,
     man_bits: int | None = None,
     bias: int | None = None,
+    subnormals: bool | None = None,
 ) -> APyCFixedArray: ...
 
 
@@ -2063,6 +2273,7 @@ def full_like(
     exp_bits: int | None = None,
     man_bits: int | None = None,
     bias: int | None = None,
+    subnormals: bool | None = None,
 ) -> APyCFloatArray: ...
 
 
@@ -2077,6 +2288,7 @@ def full_like(
     exp_bits: int | None = None,
     man_bits: int | None = None,
     bias: int | None = None,
+    subnormals: bool | None = None,
 ) -> APyArray: ...
 
 
@@ -2090,6 +2302,7 @@ def full_like(
     exp_bits: int | None = None,
     man_bits: int | None = None,
     bias: int | None = None,
+    subnormals: bool | None = None,
 ) -> APyArray:
     """
     Return an array filled with `fill_value` and the same shape and type as `a`.
@@ -2115,6 +2328,11 @@ def full_like(
         Number of floating-point exponential bits.
     man_bits : :class:`int`, optional
         Number of floating-point mantissa bits.
+    subnormals : :class:`bool`, optional
+        If false, flush subnormal values to signed zero.
+
+        .. versionadded:: 0.6
+
     bias : :class:`int`, optional
         Exponent bias. When overriding the floating-point format, this defaults
         to ``2**(exp_bits - 1) - 1``.
@@ -2130,13 +2348,21 @@ def full_like(
         raise TypeError(f"Cannot make full array of type {type(a)}")
 
     if all(
-        arg is None for arg in (int_bits, frac_bits, bits, exp_bits, man_bits, bias)
+        arg is None
+        for arg in (int_bits, frac_bits, bits, exp_bits, man_bits, bias, subnormals)
     ):
         return full(a.shape, _fill_value_for_spec(fill_value, a))
 
-    _validate_format_override(a, int_bits, frac_bits, bits, exp_bits, man_bits, bias)
+    _validate_format_override(
+        a, int_bits, frac_bits, bits, exp_bits, man_bits, bias, subnormals
+    )
+    if isinstance(a, APyFloatArray | APyCFloatArray):
+        if subnormals is None:
+            subnormals = a.subnormals
+        if exp_bits is None and man_bits is None and bias is None:
+            exp_bits, man_bits, bias = a.exp_bits, a.man_bits, a.bias
     fill_value = _determine_fill_value(
-        fill_value, int_bits, frac_bits, bits, exp_bits, man_bits, bias
+        fill_value, int_bits, frac_bits, bits, exp_bits, man_bits, bias, subnormals
     )
     if isinstance(fill_value, APyFixed) and isinstance(a, APyCFixedArray):
         fill_value = APyCFixed.from_complex(fill_value, spec=fill_value)
@@ -2190,6 +2416,7 @@ def arange(
     exp_bits: int,
     man_bits: int | None = None,
     bias: int | None = None,
+    subnormals: bool | None = None,
 ) -> APyFloatArray: ...
 
 
@@ -2202,6 +2429,7 @@ def arange(
     man_bits: int,
     exp_bits: int | None = None,
     bias: int | None = None,
+    subnormals: bool | None = None,
 ) -> APyFloatArray: ...
 
 
@@ -2212,6 +2440,7 @@ def arange(
     step: APyScalar | int | float = 1,
     *,
     bias: int,
+    subnormals: bool | None = None,
     man_bits: int | None = None,
     exp_bits: int | None = None,
 ) -> APyFloatArray: ...
@@ -2277,6 +2506,7 @@ def arange(
     exp_bits: int | None = None,
     man_bits: int | None = None,
     bias: int | None = None,
+    subnormals: bool | None = None,
 ) -> APyArray: ...
 
 
@@ -2291,6 +2521,7 @@ def arange(
     exp_bits: int | None = None,
     man_bits: int | None = None,
     bias: int | None = None,
+    subnormals: bool | None = None,
 ) -> APyArray:
     """
     Create an array with evenly spaced values within a given interval.
@@ -2323,6 +2554,11 @@ def arange(
         Number of floating-point exponential bits.
     man_bits : :class:`int`, optional
         Number of floating-point mantissa bits.
+    subnormals : :class:`bool`, optional
+        If false, flush subnormal values to signed zero.
+
+        .. versionadded:: 0.6
+
     bias : :class:`int`, optional
         Exponent bias. If not provided, *bias* is ``2**(exp_bits - 1) - 1``.
 
@@ -2332,7 +2568,7 @@ def arange(
         Array with evenly spaced values within a given interval.
     """
     explicit_type = _determine_array_type(
-        int_bits, frac_bits, bits, exp_bits, man_bits, bias
+        int_bits, frac_bits, bits, exp_bits, man_bits, bias, subnormals
     )
 
     # Deduced bit specifiers
@@ -2345,6 +2581,7 @@ def arange(
         tmp_man_bits,
         tmp_bias,
     ) = [None] * 6
+    inferred_subnormals = None
 
     for var in (start, stop, step):
         if isinstance(var, APyFixed):
@@ -2374,6 +2611,7 @@ def arange(
             tmp_exp_bits = var.exp_bits if tmp_exp_bits is None else tmp_exp_bits
             tmp_man_bits = var.man_bits if tmp_man_bits is None else tmp_man_bits
             tmp_bias = var.bias if tmp_bias is None else tmp_bias
+            inferred_subnormals = var.subnormals or bool(inferred_subnormals)
 
             if (
                 (exp_bits is None and (tmp_exp_bits != var.exp_bits))
@@ -2400,7 +2638,13 @@ def arange(
         )
     elif deduced_type is APyFloatArray:
         return APyFloatArray._arange(
-            start, stop, step, tmp_exp_bits, tmp_man_bits, tmp_bias
+            start,
+            stop,
+            step,
+            tmp_exp_bits,
+            tmp_man_bits,
+            tmp_bias,
+            subnormals=inferred_subnormals if subnormals is None else subnormals,
         )
     else:
         raise ValueError("Could not determine array type")
@@ -2447,6 +2691,7 @@ def fullrange(
     exp_bits: int,
     man_bits: int | None = None,
     bias: int | None = None,
+    subnormals: bool | None = None,
 ) -> APyFloatArray: ...
 
 
@@ -2458,6 +2703,7 @@ def fullrange(
     man_bits: int,
     exp_bits: int | None = None,
     bias: int | None = None,
+    subnormals: bool | None = None,
 ) -> APyFloatArray: ...
 
 
@@ -2467,6 +2713,7 @@ def fullrange(
     stop: APyScalar | int | float | None = None,
     *,
     bias: int,
+    subnormals: bool | None = None,
     man_bits: int | None = None,
     exp_bits: int | None = None,
 ) -> APyFloatArray: ...
@@ -2511,6 +2758,7 @@ def fullrange(
     exp_bits: int | None = None,
     man_bits: int | None = None,
     bias: int | None = None,
+    subnormals: bool | None = None,
 ) -> APyArray: ...
 
 
@@ -2524,6 +2772,7 @@ def fullrange(
     exp_bits: int | None = None,
     man_bits: int | None = None,
     bias: int | None = None,
+    subnormals: bool | None = None,
 ) -> APyArray:
     """
     Create an array with all values within a given interval.
@@ -2553,6 +2802,11 @@ def fullrange(
         Number of floating-point exponential bits.
     man_bits : :class:`int`, optional
         Number of floating-point mantissa bits.
+    subnormals : :class:`bool`, optional
+        If false, flush subnormal values to signed zero.
+
+        .. versionadded:: 0.6
+
     bias : :class:`int`, optional
         Exponent bias. If not provided, *bias* is ``2**(exp_bits - 1) - 1``.
 
@@ -2562,7 +2816,7 @@ def fullrange(
         Array with all values within a given interval.
     """
     explicit_type = _determine_array_type(
-        int_bits, frac_bits, bits, exp_bits, man_bits, bias
+        int_bits, frac_bits, bits, exp_bits, man_bits, bias, subnormals
     )
 
     # Deduced bit specifiers
@@ -2575,6 +2829,7 @@ def fullrange(
         tmp_man_bits,
         tmp_bias,
     ) = [None] * 6
+    inferred_subnormals = None
 
     for var in (start, stop):
         if isinstance(var, APyFixed):
@@ -2604,6 +2859,7 @@ def fullrange(
             tmp_exp_bits = var.exp_bits if tmp_exp_bits is None else tmp_exp_bits
             tmp_man_bits = var.man_bits if tmp_man_bits is None else tmp_man_bits
             tmp_bias = var.bias if tmp_bias is None else tmp_bias
+            inferred_subnormals = var.subnormals or bool(inferred_subnormals)
 
             if (
                 (exp_bits is None and (tmp_exp_bits != var.exp_bits))
@@ -2628,7 +2884,12 @@ def fullrange(
         )
     elif deduced_type is APyFloatArray:
         return APyFloatArray._fullrange(
-            start, stop, tmp_exp_bits, tmp_man_bits, tmp_bias
+            start,
+            stop,
+            tmp_exp_bits,
+            tmp_man_bits,
+            tmp_bias,
+            subnormals=inferred_subnormals if subnormals is None else subnormals,
         )
     else:
         raise ValueError("Could not determine array type")
@@ -2792,6 +3053,7 @@ def import_csv(
     exp_bits: int,
     man_bits: int,
     bias: int | None = None,
+    subnormals: bool | None = None,
     layout: Literal["default", "vunit"] = "default",
     vunit_3d_shape: tuple[int, ...] | None = None,
 ) -> APyFloatArray: ...
@@ -2808,6 +3070,7 @@ def import_csv(
     exp_bits: int | None = None,
     man_bits: int | None = None,
     bias: int | None = None,
+    subnormals: bool | None = None,
     force_complex: bool = False,
     layout: Literal["default", "vunit"] = "default",
     vunit_3d_shape: tuple[int, ...] | None = None,
@@ -2824,6 +3087,7 @@ def import_csv(
     exp_bits: int | None = None,
     man_bits: int | None = None,
     bias: int | None = None,
+    subnormals: bool | None = None,
     force_complex: bool = False,
     layout: Literal["default", "vunit"] = "default",
     vunit_3d_shape: tuple[int, ...] | None = None,
@@ -2861,6 +3125,11 @@ def import_csv(
         Number of floating-point exponential bits.
     man_bits : :class:`int`, optional
         Number of floating-point mantissa bits.
+    subnormals : :class:`bool`, optional
+        If false, flush subnormal values to signed zero.
+
+        .. versionadded:: 0.6
+
     bias : :class:`int`, optional
         Exponent bias. If not provided, *bias* is ``2**(exp_bits - 1) - 1``.
     force_complex : :class:`bool`, optional
@@ -2905,7 +3174,9 @@ def import_csv(
 
     """
 
-    a_type = _determine_array_type(int_bits, frac_bits, bits, exp_bits, man_bits, bias)
+    a_type = _determine_array_type(
+        int_bits, frac_bits, bits, exp_bits, man_bits, bias, subnormals
+    )
 
     if not a_type:
         raise ValueError("Could not determine array type from bit-specifiers")
@@ -2936,7 +3207,11 @@ def import_csv(
         )
     else:
         arr = APyFloatArray.from_bits(
-            bit_values, exp_bits=exp_bits, man_bits=man_bits, bias=bias
+            bit_values,
+            exp_bits=exp_bits,
+            man_bits=man_bits,
+            bias=bias,
+            subnormals=subnormals,
         )
 
     if layout == "vunit":
@@ -3118,12 +3393,20 @@ def _validate_spec(
 def _specifiers_from_spec(
     spec: APyScalar | APyArray,
 ) -> tuple[
-    int | None, int | None, int | None, int | None, int | None, int | None, bool
+    int | None,
+    int | None,
+    int | None,
+    int | None,
+    int | None,
+    int | None,
+    bool | None,
+    bool,
 ]:
     if isinstance(spec, APyFixed | APyCFixed | APyFixedArray | APyCFixedArray):
         return (
             spec.int_bits,
             spec.frac_bits,
+            None,
             None,
             None,
             None,
@@ -3138,6 +3421,7 @@ def _specifiers_from_spec(
             spec.exp_bits,
             spec.man_bits,
             spec.bias,
+            spec.subnormals,
             isinstance(spec, APyCFloat | APyCFloatArray),
         )
     raise TypeError(f"Unsupported spec type: {type(spec)}")
@@ -3146,12 +3430,12 @@ def _specifiers_from_spec(
 def _fill_value_for_spec(
     fill_value: APyScalar | int | float | complex, spec: APyScalar | APyArray
 ) -> APyScalar:
-    int_bits, frac_bits, _, exp_bits, man_bits, bias, force_complex = (
+    int_bits, frac_bits, _, exp_bits, man_bits, bias, subnormals, force_complex = (
         _specifiers_from_spec(spec)
     )
     if exp_bits is not None:
         return (APyCFloat if force_complex else APyFloat).from_float(
-            fill_value, exp_bits, man_bits, bias
+            fill_value, exp_bits, man_bits, bias, subnormals=subnormals
         )
     return (APyCFixed if force_complex else APyFixed).from_float(
         fill_value, int_bits, frac_bits
@@ -3165,8 +3449,14 @@ def _determine_array_type(
     exp_bits: int | None,
     man_bits: int | None,
     bias: int | None,
+    subnormals: bool | None = None,
 ) -> type[APyFixedArray] | type[APyFloatArray] | None:
-    is_float_array = exp_bits is not None or man_bits is not None or bias is not None
+    is_float_array = (
+        exp_bits is not None
+        or man_bits is not None
+        or bias is not None
+        or subnormals is not None
+    )
     is_fixed_array = bits is not None or int_bits is not None or frac_bits is not None
 
     if is_float_array and not is_fixed_array:
@@ -3191,9 +3481,15 @@ def _validate_format_override(
     exp_bits: int | None,
     man_bits: int | None,
     bias: int | None,
+    subnormals: bool | None = None,
 ) -> None:
     fixed = int_bits is not None or frac_bits is not None or bits is not None
-    floating = exp_bits is not None or man_bits is not None or bias is not None
+    floating = (
+        exp_bits is not None
+        or man_bits is not None
+        or bias is not None
+        or subnormals is not None
+    )
     if fixed and floating:
         raise ValueError("Cannot mix fixed-point and floating-point specifiers")
     if fixed and isinstance(
@@ -3218,9 +3514,10 @@ def _determine_fill_value(
     exp_bits: int | None = None,
     man_bits: int | None = None,
     bias: int | None = None,
+    subnormals: bool | None = None,
 ) -> APyScalar:
     _validate_format_override(
-        fill_value, int_bits, frac_bits, bits, exp_bits, man_bits, bias
+        fill_value, int_bits, frac_bits, bits, exp_bits, man_bits, bias, subnormals
     )
     if isinstance(fill_value, int | float | complex):
         if man_bits is None and exp_bits is None and bias is None:
@@ -3229,17 +3526,26 @@ def _determine_fill_value(
         else:
             exp_bits, man_bits = _require_float_bits(exp_bits, man_bits)
             FloatType = APyCFloat if isinstance(fill_value, complex) else APyFloat
-            return FloatType.from_float(fill_value, exp_bits, man_bits, bias)
+            return FloatType.from_float(
+                fill_value, exp_bits, man_bits, bias, subnormals=subnormals
+            )
     elif isinstance(fill_value, APyFixed | APyCFixed):
         if int_bits is None and frac_bits is None and bits is None:
             return fill_value
         else:
             return fill_value.cast(int_bits=int_bits, frac_bits=frac_bits, bits=bits)
     elif isinstance(fill_value, APyFloat | APyCFloat):
-        if exp_bits is None and man_bits is None and bias is None:
+        if (
+            exp_bits is None
+            and man_bits is None
+            and bias is None
+            and subnormals is None
+        ):
             return fill_value
         else:
-            return fill_value.cast(exp_bits=exp_bits, man_bits=man_bits, bias=bias)
+            return fill_value.cast(
+                exp_bits=exp_bits, man_bits=man_bits, bias=bias, subnormals=subnormals
+            )
     else:
         raise ValueError(
             "Only `int`, `float`, `complex`, and apytypes' scalars are supported "

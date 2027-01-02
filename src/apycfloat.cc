@@ -19,10 +19,13 @@
  * *                       More C++ accessible constructors                         * *
  * ********************************************************************************** */
 
-APyCFloat::APyCFloat(std::uint8_t exp_bits, std::uint8_t man_bits, exp_t bias)
+APyCFloat::APyCFloat(
+    std::uint8_t exp_bits, std::uint8_t man_bits, exp_t bias, bool subnormals
+)
     : exp_bits(exp_bits)
     , man_bits(man_bits)
     , bias(bias)
+    , subnormals(subnormals)
     , _data {}
 {
 }
@@ -31,12 +34,14 @@ APyCFloat::APyCFloat(
     const APyFloatData& real_data,
     std::uint8_t exp_bits,
     std::uint8_t man_bits,
-    exp_t bias
+    exp_t bias,
+    bool subnormals
 )
     : exp_bits(exp_bits)
     , man_bits(man_bits)
     , bias(bias)
-    , _data { real_data }
+    , subnormals(subnormals)
+    , _data { spec().canonical(real_data) }
 {
 }
 
@@ -45,12 +50,14 @@ APyCFloat::APyCFloat(
     const APyFloatData& imag_data,
     std::uint8_t exp_bits,
     std::uint8_t man_bits,
-    exp_t bias
+    exp_t bias,
+    bool subnormals
 )
     : exp_bits(exp_bits)
     , man_bits(man_bits)
     , bias(bias)
-    , _data { real_data, imag_data }
+    , subnormals(subnormals)
+    , _data { spec().canonical(real_data), spec().canonical(imag_data) }
 {
 }
 
@@ -61,11 +68,13 @@ APyCFloat::APyCFloat(
 APyCFloat::APyCFloat(
     const nb::int_& exp_bits,
     const nb::int_& man_bits,
-    const std::optional<nb::int_>& bias
+    const std::optional<nb::int_>& bias,
+    bool subnormals
 )
     : exp_bits(check_exponent_format(static_cast<int>(exp_bits), "APyCFloat.__init__"))
     , man_bits(check_mantissa_format(static_cast<int>(man_bits), "APyCFloat.__init__"))
     , bias(bias.has_value() ? static_cast<int>(*bias) : ieee_bias(APyCFloat::exp_bits))
+    , subnormals(subnormals)
     , _data {}
 {
 }
@@ -76,9 +85,10 @@ APyCFloat::APyCFloat(
     const nb::int_& man,
     const nb::int_& exp_bits,
     const nb::int_& man_bits,
-    const std::optional<nb::int_>& bias
+    const std::optional<nb::int_>& bias,
+    bool subnormals
 )
-    : APyCFloat(exp_bits, man_bits, bias)
+    : APyCFloat(exp_bits, man_bits, bias, subnormals)
 {
     exp_t real_exp = static_cast<exp_t>(exp);
     man_t real_man = static_cast<man_t>(man);
@@ -88,7 +98,7 @@ APyCFloat::APyCFloat(
     } else { /* std::holds_alternative<nb::int_>(sign) */
         real_sign = nb::cast<int>(std::get<nb::int_>(sign));
     }
-    real() = { real_sign, real_exp, real_man };
+    real() = spec().canonical({ real_sign, real_exp, real_man });
 }
 
 APyCFloat::APyCFloat(
@@ -100,9 +110,10 @@ APyCFloat::APyCFloat(
     const nb::typed<nb::tuple, nb::int_, nb::int_>& man_tuple,
     const nb::int_& exp_bits,
     const nb::int_& man_bits,
-    const std::optional<nb::int_>& bias
+    const std::optional<nb::int_>& bias,
+    bool subnormals
 )
-    : APyCFloat(exp_bits, man_bits, bias)
+    : APyCFloat(exp_bits, man_bits, bias, subnormals)
 {
     // Sanitize input: all tuples have equally many items
     if (sign_tuple.size() != exp_tuple.size()
@@ -150,7 +161,9 @@ APyCFloat::APyCFloat(
     if (!nb::try_cast<nb::int_>(man_tuple[0], re_man)) {
         throw nb::value_error("APyCFloat.__init__: mantissa is non-integer");
     }
-    real() = { re_sign, static_cast<exp_t>(re_exp), static_cast<man_t>(re_man) };
+    real() = spec().canonical(
+        { re_sign, static_cast<exp_t>(re_exp), static_cast<man_t>(re_man) }
+    );
 
     if (n_tuple_elements == 2) {
         // Two elements in all tuples, also initialize the imaginary part
@@ -161,7 +174,9 @@ APyCFloat::APyCFloat(
         if (!nb::try_cast<nb::int_>(man_tuple[1], im_man)) {
             throw nb::value_error("APyCFloat.__init__: mantissa is non-integer");
         }
-        imag() = { im_sign, static_cast<exp_t>(im_exp), static_cast<man_t>(im_man) };
+        imag() = spec().canonical(
+            { im_sign, static_cast<exp_t>(im_exp), static_cast<man_t>(im_man) }
+        );
     }
 }
 
@@ -170,44 +185,54 @@ APyCFloat::APyCFloat(
  * ********************************************************************************** */
 
 APyCFloat APyCFloat::from_number(
-    const nb::object& py_obj, int exp_bits, int man_bits, std::optional<exp_t> bias
+    const nb::object& py_obj,
+    int exp_bits,
+    int man_bits,
+    std::optional<exp_t> bias,
+    bool subnormals
 )
 {
     if (auto integer = integer_scalar(py_obj)) {
-        return APyCFloat::from_integer(*integer, exp_bits, man_bits, bias);
+        return APyCFloat::from_integer(*integer, exp_bits, man_bits, bias, subnormals);
     } else if (nb::isinstance<nb::float_>(py_obj)) {
         double val = static_cast<double>(nb::cast<nb::float_>(py_obj));
-        return APyCFloat::from_double(val, exp_bits, man_bits, bias);
+        return APyCFloat::from_double(val, exp_bits, man_bits, bias, subnormals);
     } else if (nb::isinstance<APyCFloat>(py_obj)) {
         // Cast both components directly, without rounding through binary64.
         const auto& fp = nb::cast<const APyCFloat&>(py_obj);
-        return fp.cast(exp_bits, man_bits, bias, QuantizationMode::RND_CONV);
+        return fp.cast(
+            exp_bits, man_bits, bias, QuantizationMode::RND_CONV, subnormals
+        );
     } else if (nb::isinstance<std::complex<double>>(py_obj)) {
         std::complex<double> cplx = nb::cast<std::complex<double>>(py_obj);
-        return APyCFloat::from_complex(cplx, exp_bits, man_bits, bias);
+        return APyCFloat::from_complex(cplx, exp_bits, man_bits, bias, subnormals);
     } else if (nb::isinstance<APyFloat>(py_obj)) {
         check_exponent_format(exp_bits, "APyCFloat.from_number");
         check_mantissa_format(man_bits, "APyCFloat.from_number");
         const exp_t res_bias = bias ? *bias : ieee_bias(exp_bits);
-        APyFloatSpec spec { std::uint8_t(exp_bits), std::uint8_t(man_bits), res_bias };
+        APyFloatSpec spec {
+            std::uint8_t(exp_bits), std::uint8_t(man_bits), res_bias, subnormals
+        };
         APyFloat fp = nb::cast<APyFloat>(py_obj);
         if (spec != fp.spec()) {
-            fp = fp.cast(exp_bits, man_bits, res_bias, QuantizationMode::RND_CONV);
+            fp = fp.cast(
+                exp_bits, man_bits, res_bias, QuantizationMode::RND_CONV, subnormals
+            );
         }
-        return APyCFloat(fp.get_data(), exp_bits, man_bits, res_bias);
+        return APyCFloat(fp.get_data(), exp_bits, man_bits, res_bias, subnormals);
     } else if (nb::isinstance<APyFixed>(py_obj)) {
         const APyFixed& fx = nb::cast<const APyFixed&>(py_obj);
-        return APyCFloat::from_fixed(fx, exp_bits, man_bits, bias);
+        return APyCFloat::from_fixed(fx, exp_bits, man_bits, bias, subnormals);
     } else if (nb::isinstance<APyCFixed>(py_obj)) {
         const APyCFixed& fx = nb::cast<const APyCFixed&>(py_obj);
-        return APyCFloat::from_fixed(fx, exp_bits, man_bits, bias);
+        return APyCFloat::from_fixed(fx, exp_bits, man_bits, bias, subnormals);
     } else {
         // Last resort, try casting the Python object to a `std::complex`. This is
         // useful since the Python type `numpy.complex128` does not match any nanobind
         // type.
         std::complex<double> cplx;
         if (nb::try_cast<std::complex<double>>(py_obj, cplx)) {
-            return APyCFloat::from_complex(cplx, exp_bits, man_bits, bias);
+            return APyCFloat::from_complex(cplx, exp_bits, man_bits, bias, subnormals);
         } else {
             const nb::type_object type = nb::cast<nb::type_object>(py_obj.type());
             const nb::str type_string = nb::str(type);
@@ -219,7 +244,7 @@ APyCFloat APyCFloat::from_number(
 }
 
 APyCFloat APyCFloat::from_double(
-    double value, int exp_bits, int man_bits, std::optional<exp_t> bias
+    double value, int exp_bits, int man_bits, std::optional<exp_t> bias, bool subnormals
 )
 {
     check_exponent_format(exp_bits, "APyCFloat.from_float");
@@ -227,14 +252,19 @@ APyCFloat APyCFloat::from_double(
 
     const APyFloatSpec dst { std::uint8_t(exp_bits),
                              std::uint8_t(man_bits),
-                             bias ? *bias : ieee_bias(exp_bits) };
+                             bias ? *bias : ieee_bias(exp_bits),
+                             subnormals };
     APyFloatData re;
     floating_point_from_double(value, dst, re);
-    return APyCFloat(re, dst.exp_bits, dst.man_bits, dst.bias);
+    return APyCFloat(re, dst.exp_bits, dst.man_bits, dst.bias, dst.subnormals);
 }
 
 APyCFloat APyCFloat::from_integer(
-    const nb::int_& value, int exp_bits, int man_bits, std::optional<exp_t> bias
+    const nb::int_& value,
+    int exp_bits,
+    int man_bits,
+    std::optional<exp_t> bias,
+    bool subnormals
 )
 {
     check_exponent_format(exp_bits, "APyCFloat.from_integer");
@@ -242,15 +272,21 @@ APyCFloat APyCFloat::from_integer(
 
     const exp_t res_bias = bias ? *bias : ieee_bias(exp_bits);
     return APyCFloat(
-        APyFloat::from_integer(value, exp_bits, man_bits, res_bias).get_data(),
+        APyFloat::from_integer(value, exp_bits, man_bits, res_bias, subnormals)
+            .get_data(),
         exp_bits,
         man_bits,
-        res_bias
+        res_bias,
+        subnormals
     );
 }
 
 APyCFloat APyCFloat::from_complex(
-    std::complex<double> value, int exp_bits, int man_bits, std::optional<exp_t> bias
+    std::complex<double> value,
+    int exp_bits,
+    int man_bits,
+    std::optional<exp_t> bias,
+    bool subnormals
 )
 {
     check_exponent_format(exp_bits, "APyCFloat.from_complex");
@@ -258,17 +294,22 @@ APyCFloat APyCFloat::from_complex(
 
     const APyFloatSpec dst { std::uint8_t(exp_bits),
                              std::uint8_t(man_bits),
-                             bias ? *bias : ieee_bias(exp_bits) };
+                             bias ? *bias : ieee_bias(exp_bits),
+                             subnormals };
     const exp_t max_exp = (1u << dst.exp_bits) - 1;
     const int shift = dst.man_bits - 52;
     APyFloatData re, im;
     checked_floating_point_from_double(value.real(), dst, max_exp, shift, re);
     checked_floating_point_from_double(value.imag(), dst, max_exp, shift, im);
-    return APyCFloat(re, im, dst.exp_bits, dst.man_bits, dst.bias);
+    return APyCFloat(re, im, dst.exp_bits, dst.man_bits, dst.bias, dst.subnormals);
 }
 
 APyCFloat APyCFloat::from_fixed(
-    const APyCFixed& fixed, int exp_bits, int man_bits, std::optional<exp_t> opt_bias
+    const APyCFixed& fixed,
+    int exp_bits,
+    int man_bits,
+    std::optional<exp_t> opt_bias,
+    bool subnormals
 )
 {
     check_exponent_format(exp_bits, "APyCFloat.from_fixed");
@@ -282,7 +323,9 @@ APyCFloat APyCFloat::from_fixed(
         fixed.int_bits(),    // int_bits
         exp_bits,            // exp_bits
         man_bits,            // man_bits
-        bias                 // bias
+        bias,
+        QuantizationMode::RND_CONV,
+        subnormals
     );
     APyFloatData im = floating_point_from_fixed_point(
         fixed.imag_cbegin(), // src_cbegin
@@ -291,14 +334,20 @@ APyCFloat APyCFloat::from_fixed(
         fixed.int_bits(),    // int_bits
         exp_bits,            // exp_bits
         man_bits,            // man_bits
-        bias                 // bias
+        bias,
+        QuantizationMode::RND_CONV,
+        subnormals
     );
 
-    return APyCFloat(re, im, exp_bits, man_bits, bias);
+    return APyCFloat(re, im, exp_bits, man_bits, bias, subnormals);
 }
 
 APyCFloat APyCFloat::from_fixed(
-    const APyFixed& fixed, int exp_bits, int man_bits, std::optional<exp_t> opt_bias
+    const APyFixed& fixed,
+    int exp_bits,
+    int man_bits,
+    std::optional<exp_t> opt_bias,
+    bool subnormals
 )
 {
     check_exponent_format(exp_bits, "APyCFloat.from_fixed");
@@ -312,17 +361,20 @@ APyCFloat APyCFloat::from_fixed(
         fixed.int_bits(),        // int_bits
         exp_bits,                // exp_bits
         man_bits,                // man_bits
-        bias                     // bias
+        bias,
+        QuantizationMode::RND_CONV,
+        subnormals
     );
 
-    return APyCFloat(re, exp_bits, man_bits, bias);
+    return APyCFloat(re, exp_bits, man_bits, bias, subnormals);
 }
 
 APyCFloat APyCFloat::from_bits(
     const nb::tuple& python_long_int_bit_pattern,
     int exp_bits,
     int man_bits,
-    std::optional<exp_t> opt_bias
+    std::optional<exp_t> opt_bias,
+    bool subnormals
 )
 {
     check_exponent_format(exp_bits, "APyCFloat.from_bits");
@@ -340,7 +392,8 @@ APyCFloat APyCFloat::from_bits(
         // Single element, real part
         nb::int_ real_bits;
         if (nb::try_cast<nb::int_>(python_long_int_bit_pattern[0], real_bits)) {
-            real = APyFloat::from_bits(real_bits, exp_bits, man_bits, bias).get_data();
+            real = APyFloat::from_bits(real_bits, exp_bits, man_bits, bias, subnormals)
+                       .get_data();
         } else {
             throw nb::value_error(
                 "APyCFloat.from_bits: tuple initializer with non-integer element"
@@ -350,14 +403,16 @@ APyCFloat APyCFloat::from_bits(
         // Two elements, real followed by imaginary part
         nb::int_ real_bits, imag_bits;
         if (nb::try_cast<nb::int_>(python_long_int_bit_pattern[0], real_bits)) {
-            real = APyFloat::from_bits(real_bits, exp_bits, man_bits, bias).get_data();
+            real = APyFloat::from_bits(real_bits, exp_bits, man_bits, bias, subnormals)
+                       .get_data();
         } else {
             throw nb::value_error(
                 "APyCFloat.from_bits: tuple initializer with non-integer element"
             );
         }
         if (nb::try_cast<nb::int_>(python_long_int_bit_pattern[1], imag_bits)) {
-            imag = APyFloat::from_bits(imag_bits, exp_bits, man_bits, bias).get_data();
+            imag = APyFloat::from_bits(imag_bits, exp_bits, man_bits, bias, subnormals)
+                       .get_data();
         } else {
             throw nb::value_error(
                 "APyCFloat.from_bits: tuple initializer with non-integer element"
@@ -369,7 +424,7 @@ APyCFloat APyCFloat::from_bits(
         );
     }
 
-    return APyCFloat(real, imag, exp_bits, man_bits, bias);
+    return APyCFloat(real, imag, exp_bits, man_bits, bias, subnormals);
 }
 
 /* ********************************************************************************** *
@@ -378,17 +433,18 @@ APyCFloat APyCFloat::from_bits(
 
 bool APyCFloat::operator==(const APyCFloat& rhs) const
 {
-    return APyFloat(real(), exp_bits, man_bits, bias)
-        == APyFloat(rhs.real(), rhs.exp_bits, rhs.man_bits, rhs.bias)
-        && APyFloat(imag(), exp_bits, man_bits, bias)
-        == APyFloat(rhs.imag(), rhs.exp_bits, rhs.man_bits, rhs.bias);
+    return APyFloat(real(), exp_bits, man_bits, bias, subnormals)
+        == APyFloat(rhs.real(), rhs.exp_bits, rhs.man_bits, rhs.bias, rhs.subnormals)
+        && APyFloat(imag(), exp_bits, man_bits, bias, subnormals)
+        == APyFloat(rhs.imag(), rhs.exp_bits, rhs.man_bits, rhs.bias, rhs.subnormals);
 }
 
 bool APyCFloat::operator!=(const APyCFloat& rhs) const { return !(*this == rhs); }
 
 bool APyCFloat::operator==(const APyFloat& rhs) const
 {
-    return ::is_zero(imag()) && APyFloat(real(), exp_bits, man_bits, bias) == rhs;
+    return ::is_zero(imag())
+        && APyFloat(real(), exp_bits, man_bits, bias, subnormals) == rhs;
 }
 
 bool APyCFloat::operator!=(const APyFloat& rhs) const { return !(*this == rhs); }
@@ -430,10 +486,7 @@ bool APyCFloat::operator!=(const APyFixed& rhs) const { return !(*this == rhs); 
 
 APyCFloat APyCFloat::operator+(const APyCFloat& rhs) const
 {
-    const std::uint8_t res_exp_bits = std::max(exp_bits, rhs.exp_bits);
-    const std::uint8_t res_man_bits = std::max(man_bits, rhs.man_bits);
-    const exp_t res_bias = calc_bias(res_exp_bits, spec(), rhs.spec());
-    APyCFloat res(res_exp_bits, res_man_bits, res_bias);
+    APyCFloat res(promoted_float_spec(spec(), rhs.spec()));
     QuantizationMode qntz = get_float_quantization_mode();
 
     // Perform the addition
@@ -445,10 +498,7 @@ APyCFloat APyCFloat::operator+(const APyCFloat& rhs) const
 
 APyCFloat APyCFloat::operator-(const APyCFloat& rhs) const
 {
-    const std::uint8_t res_exp_bits = std::max(exp_bits, rhs.exp_bits);
-    const std::uint8_t res_man_bits = std::max(man_bits, rhs.man_bits);
-    const exp_t res_bias = calc_bias(res_exp_bits, spec(), rhs.spec());
-    APyCFloat res(res_exp_bits, res_man_bits, res_bias);
+    APyCFloat res(promoted_float_spec(spec(), rhs.spec()));
     QuantizationMode qntz = get_float_quantization_mode();
 
     // Perform the subtraction
@@ -460,10 +510,7 @@ APyCFloat APyCFloat::operator-(const APyCFloat& rhs) const
 
 APyCFloat APyCFloat::operator*(const APyCFloat& rhs) const
 {
-    const std::uint8_t res_exp_bits = std::max(exp_bits, rhs.exp_bits);
-    const std::uint8_t res_man_bits = std::max(man_bits, rhs.man_bits);
-    const exp_t res_bias = calc_bias(res_exp_bits, spec(), rhs.spec());
-    APyCFloat res(res_exp_bits, res_man_bits, res_bias);
+    APyCFloat res(promoted_float_spec(spec(), rhs.spec()));
     QuantizationMode qntz = get_float_quantization_mode();
 
     // Perform the product
@@ -475,10 +522,7 @@ APyCFloat APyCFloat::operator*(const APyCFloat& rhs) const
 
 APyCFloat APyCFloat::operator/(const APyCFloat& rhs) const
 {
-    const std::uint8_t res_exp_bits = std::max(exp_bits, rhs.exp_bits);
-    const std::uint8_t res_man_bits = std::max(man_bits, rhs.man_bits);
-    const exp_t res_bias = calc_bias(res_exp_bits, spec(), rhs.spec());
-    APyCFloat res(res_exp_bits, res_man_bits, res_bias);
+    APyCFloat res(promoted_float_spec(spec(), rhs.spec()));
     QuantizationMode qntz = get_float_quantization_mode();
 
     // Perform the division
@@ -494,28 +538,28 @@ APyCFloat APyCFloat::operator-() const
     APyFloatData imag_data = imag();
     real_data.sign ^= 1;
     imag_data.sign ^= 1;
-    return APyCFloat(real_data, imag_data, exp_bits, man_bits, bias);
+    return APyCFloat(real_data, imag_data, exp_bits, man_bits, bias, subnormals);
 }
 
 APyCFloat APyCFloat::operator&(const APyCFloat& rhs) const
 {
     const FloatingPointLogic<floating_point_logic_and> op(spec(), rhs.spec());
-    const auto [e, m, b] = op.result;
-    return APyCFloat(op(real(), rhs.real()), op(imag(), rhs.imag()), e, m, b);
+    const auto [e, m, b, sub] = op.result;
+    return APyCFloat(op(real(), rhs.real()), op(imag(), rhs.imag()), e, m, b, sub);
 }
 
 APyCFloat APyCFloat::operator|(const APyCFloat& rhs) const
 {
     const FloatingPointLogic<floating_point_logic_or> op(spec(), rhs.spec());
-    const auto [e, m, b] = op.result;
-    return APyCFloat(op(real(), rhs.real()), op(imag(), rhs.imag()), e, m, b);
+    const auto [e, m, b, sub] = op.result;
+    return APyCFloat(op(real(), rhs.real()), op(imag(), rhs.imag()), e, m, b, sub);
 }
 
 APyCFloat APyCFloat::operator^(const APyCFloat& rhs) const
 {
     const FloatingPointLogic<floating_point_logic_xor> op(spec(), rhs.spec());
-    const auto [e, m, b] = op.result;
-    return APyCFloat(op(real(), rhs.real()), op(imag(), rhs.imag()), e, m, b);
+    const auto [e, m, b, sub] = op.result;
+    return APyCFloat(op(real(), rhs.real()), op(imag(), rhs.imag()), e, m, b, sub);
 }
 
 APyCFloat APyCFloat::operator~() const
@@ -529,7 +573,7 @@ APyCFloat APyCFloat::operator~() const
     imag_data.sign = !imag_data.sign;
     imag_data.exp = ~imag_data.exp & ((1ULL << exp_bits) - 1);
     imag_data.man = ~imag_data.man & ((1ULL << man_bits) - 1);
-    return APyCFloat(real_data, imag_data, exp_bits, man_bits, bias);
+    return APyCFloat(real_data, imag_data, exp_bits, man_bits, bias, subnormals);
 }
 
 /* ********************************************************************************** *
@@ -540,7 +584,8 @@ APyCFloat APyCFloat::cast(
     std::optional<int> new_exp_bits,
     std::optional<int> new_man_bits,
     std::optional<exp_t> new_bias,
-    std::optional<QuantizationMode> quantization
+    std::optional<QuantizationMode> quantization,
+    std::optional<bool> new_subnormals
 ) const
 {
     const auto actual_exp_bits = new_exp_bits.value_or(exp_bits);
@@ -552,37 +597,54 @@ APyCFloat APyCFloat::cast(
     return checked_cast(
         actual_exp_bits,
         actual_man_bits,
-        new_bias ? *new_bias : ieee_bias(actual_exp_bits),
-        quantization ? *quantization : get_float_quantization_mode()
+        new_bias.value_or(
+            new_subnormals && !new_exp_bits && !new_man_bits
+                ? bias
+                : ieee_bias(actual_exp_bits)
+        ),
+        quantization ? *quantization : get_float_quantization_mode(),
+        new_subnormals.value_or(subnormals)
     );
 }
 
 APyCFloat APyCFloat::cast_to_double(std::optional<QuantizationMode> qntz) const
 {
-    return checked_cast(11, 52, 1023, qntz ? *qntz : get_float_quantization_mode());
+    return checked_cast(
+        11, 52, 1023, qntz ? *qntz : get_float_quantization_mode(), subnormals
+    );
 }
 
 APyCFloat APyCFloat::cast_to_single(std::optional<QuantizationMode> qntz) const
 {
-    return checked_cast(8, 23, 127, qntz ? *qntz : get_float_quantization_mode());
+    return checked_cast(
+        8, 23, 127, qntz ? *qntz : get_float_quantization_mode(), subnormals
+    );
 }
 
 APyCFloat APyCFloat::cast_to_half(std::optional<QuantizationMode> qntz) const
 {
-    return checked_cast(5, 10, 15, qntz ? *qntz : get_float_quantization_mode());
+    return checked_cast(
+        5, 10, 15, qntz ? *qntz : get_float_quantization_mode(), subnormals
+    );
 }
 
 APyCFloat APyCFloat::cast_to_bfloat16(std::optional<QuantizationMode> qntz) const
 {
-    return checked_cast(8, 7, 127, qntz ? *qntz : get_float_quantization_mode());
+    return checked_cast(
+        8, 7, 127, qntz ? *qntz : get_float_quantization_mode(), subnormals
+    );
 }
 
 APyCFloat APyCFloat::checked_cast(
-    std::uint8_t exp_bits, std::uint8_t man_bits, exp_t bias, QuantizationMode qntz
+    std::uint8_t exp_bits,
+    std::uint8_t man_bits,
+    exp_t bias,
+    QuantizationMode qntz,
+    bool new_subnormals
 ) const
 {
     const auto qntz_func = get_qntz_func(qntz);
-    APyCFloat res(exp_bits, man_bits, bias);
+    APyCFloat res(exp_bits, man_bits, bias, new_subnormals);
     res.real() = floating_point_cast(real(), spec(), res.spec(), qntz, qntz_func);
     res.imag() = floating_point_cast(imag(), spec(), res.spec(), qntz, qntz_func);
     return res;
@@ -592,7 +654,7 @@ std::string APyCFloat::repr() const
 {
     return fmt::format(
         "APyCFloat(sign=({}, {}), exp=({}, {}), man=({}, {}), exp_bits={}, "
-        "man_bits={}{})",
+        "man_bits={}{}{})",
         real().sign ? '1' : '0',
         imag().sign ? '1' : '0',
         real().exp,
@@ -601,14 +663,15 @@ std::string APyCFloat::repr() const
         imag().man,
         exp_bits,
         man_bits,
-        bias == ieee_bias(exp_bits) ? "" : fmt::format(", bias={}", bias)
+        bias == ieee_bias(exp_bits) ? "" : fmt::format(", bias={}", bias),
+        subnormals ? "" : ", subnormals=False"
     );
 }
 
 std::string APyCFloat::latex() const
 {
-    const APyFloat real_val(real(), exp_bits, man_bits, bias);
-    const APyFloat imag_val(imag(), exp_bits, man_bits, bias);
+    const APyFloat real_val(real(), exp_bits, man_bits, bias, subnormals);
+    const APyFloat imag_val(imag(), exp_bits, man_bits, bias, subnormals);
 
     const std::string real_normalized_str = real_val._latex_power_of_two_normalized();
     const std::string imag_normalized_str = imag_val._latex_power_of_two_normalized();
@@ -659,8 +722,8 @@ std::string APyCFloat::latex() const
 std::complex<double> APyCFloat::to_complex() const
 {
     return std::complex<double>(
-        APyFloat(real(), exp_bits, man_bits, bias).to_double(),
-        APyFloat(imag(), exp_bits, man_bits, bias).to_double()
+        APyFloat(real(), exp_bits, man_bits, bias, subnormals).to_double(),
+        APyFloat(imag(), exp_bits, man_bits, bias, subnormals).to_double()
     );
 }
 
@@ -724,22 +787,26 @@ bool APyCFloat::is_identical(const nb::object& other, bool ignore_zero_sign) con
 
 APyFloat APyCFloat::get_real() const
 {
-    APyFloat result(exp_bits, man_bits, bias);
+    APyFloat result(exp_bits, man_bits, bias, subnormals);
     result.set_data(real());
     return result;
 }
 
 APyFloat APyCFloat::get_imag() const
 {
-    APyFloat result(exp_bits, man_bits, bias);
+    APyFloat result(exp_bits, man_bits, bias, subnormals);
     result.set_data(imag());
     return result;
 }
 
-APyCFloat
-APyCFloat::one(std::uint8_t exp_bits, std::uint8_t man_bits, std::optional<exp_t> bias)
+APyCFloat APyCFloat::one(
+    std::uint8_t exp_bits,
+    std::uint8_t man_bits,
+    std::optional<exp_t> bias,
+    bool subnormals
+)
 {
-    return from_double(1.0, exp_bits, man_bits, bias);
+    return from_double(1.0, exp_bits, man_bits, bias, subnormals);
 }
 
 std::tuple<APyFloatSpec::Tuple, std::array<APyFloatData::Tuple, 2>>
@@ -757,12 +824,12 @@ void APyCFloat::python_unpickle(
 )
 {
     auto&& [spec, data] = state;
-    auto&& [exp_bits, man_bits, bias] = spec;
+    const auto [exp_bits, man_bits, bias, subnormals] = APyFloatSpec::from_tuple(spec);
     check_exponent_format(exp_bits, "APyCFloat.__setstate__");
     check_mantissa_format(man_bits, "APyCFloat.__setstate__");
     auto&& re = APyFloatData::from_tuple(data[0]);
     auto&& im = APyFloatData::from_tuple(data[1]);
-    new (apycfloat_ptr) APyCFloat(re, im, exp_bits, man_bits, bias);
+    new (apycfloat_ptr) APyCFloat(re, im, exp_bits, man_bits, bias, subnormals);
 }
 
 APyCFloat APyCFloat::conj() const
