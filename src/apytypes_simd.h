@@ -19,6 +19,31 @@ namespace simd {
 //! "4 x 64-bit' }"
 std::string get_simd_version_str();
 
+// The original array loop handles short tails and blocks containing specials.
+struct FloatAddSub {
+    APyFloatSpec spec;
+    QuantizationMode mode;
+    bool subtract;
+    bool repeat_pair; // A zero stride repeats [real, imaginary] instead of one value.
+    std::size_t lhs_inc, rhs_inc;
+    const void* context;
+    void (*scalar)(
+        const void*,
+        const APyFloatData*,
+        const APyFloatData*,
+        APyFloatData*,
+        std::size_t
+    );
+};
+
+void vector_float_add_sub(
+    const FloatAddSub& op,
+    const APyFloatData* lhs,
+    const APyFloatData* rhs,
+    APyFloatData* dst,
+    std::size_t size
+);
+
 /*!
  * For each element in the iterator regions [ `*_begin`, `*_begin + size` ):
  * * Shift element in `src1_begin` left by `src1_shift_amount`

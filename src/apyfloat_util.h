@@ -13,6 +13,7 @@
 #include "apytypes_intrinsics.h"
 #include "apytypes_mp.h"
 #include "apytypes_scratch_vector.h"
+#include "apytypes_simd.h"
 #include "apytypes_util.h"
 #include "broadcast.h"
 #include "ieee754.h"
@@ -382,23 +383,6 @@ floating_point_logic_xor(APyFloatData lhs, APyFloatData rhs)
  * *                     Floating-point quantization functions                      * *
  * ********************************************************************************** */
 
-//! Test if a quantization `mode` shall saturate to infinity or greatest normal number
-[[maybe_unused]] static APY_INLINE bool do_infinity(QuantizationMode mode, bool sign)
-{
-    switch (mode) {
-    case QuantizationMode::TRN_ZERO:     // TO_ZERO
-    case QuantizationMode::JAM:          // JAM
-    case QuantizationMode::JAM_UNBIASED: // JAM_UNBIASED
-        return false;
-    case QuantizationMode::TRN: // TO_NEG
-        return sign;
-    case QuantizationMode::TRN_INF: // TO_POS
-        return !sign;
-    default:
-        return true;
-    }
-}
-
 static APY_INLINE APyFloatData
 float_overflow(bool sign, exp_t max_exp, man_t one, QuantizationMode mode)
 {
@@ -503,39 +487,6 @@ template <QuantizationMode QNTZ, bool SUPPORT_NEGATIVE_BITS_TO_QUANTIZE = false>
             man = man_msb_constant - 1;
         }
     }
-}
-
-//! Dispatch a runtime quantization mode to a compile-time mode tag.
-template <typename Func>
-static APY_INLINE auto dispatch_quantization_mode(QuantizationMode qntz, Func func)
-{
-#define DISPATCH_MODE(Q)                                                               \
-    case QuantizationMode::Q:                                                          \
-        return func(std::integral_constant<QuantizationMode, QuantizationMode::Q> {})
-
-    switch (qntz) {
-        DISPATCH_MODE(RND_CONV);
-        DISPATCH_MODE(RND_CONV_ODD);
-        DISPATCH_MODE(TRN_INF);
-        DISPATCH_MODE(TRN);
-        DISPATCH_MODE(TRN_AWAY);
-        DISPATCH_MODE(TRN_ZERO);
-        DISPATCH_MODE(TRN_MAG);
-        DISPATCH_MODE(RND_INF);
-        DISPATCH_MODE(RND_ZERO);
-        DISPATCH_MODE(RND);
-        DISPATCH_MODE(RND_MIN_INF);
-        DISPATCH_MODE(JAM);
-        DISPATCH_MODE(JAM_UNBIASED);
-        DISPATCH_MODE(STOCH_WEIGHTED);
-        DISPATCH_MODE(STOCH_EQUAL);
-    }
-#undef DISPATCH_MODE
-
-    throw NotImplementedException(
-        "get_qntz_func(): unknown quantization, did you pass `int` as "
-        "`QuantizationMode`?"
-    );
 }
 
 //! Return a specialized quantization function
@@ -4035,6 +3986,16 @@ public:
     )
     {
         using F = _FloatingPointAddSub<IS_SUBTRACT, SRC1_INC, SRC2_INC, DST_INC>;
+        if constexpr (DST_INC == 1 && SRC1_INC <= 1 && SRC2_INC <= 1) {
+            // Weighted rounding needs the full alignment remainder. The wide
+            // stochastic path also has its own random draw sequence.
+            if (src1_spec == dst_spec && src2_spec == dst_spec
+                && qntz != QuantizationMode::STOCH_WEIGHTED
+                && !(qntz == QuantizationMode::STOCH_EQUAL && dst_spec.man_bits > 59)) {
+                vector_spec = dst_spec;
+                vector_mode = qntz;
+            }
+        }
         if (qntz == QuantizationMode::STOCH_WEIGHTED) {
             _add_general = _FloatingPointAddSubGeneral<IS_SUBTRACT>(
                 src1_spec, src2_spec, dst_spec, qntz
@@ -4102,7 +4063,32 @@ public:
         std::size_t nitems = 1
     ) const
     {
-        std::invoke(f, this, src1, src2, dst, nitems);
+        if (nitems >= 8 && vector_spec.exp_bits) {
+            const auto scalar = [](const void* ctx,
+                                   const APyFloatData* a,
+                                   const APyFloatData* b,
+                                   APyFloatData* z,
+                                   std::size_t n) {
+                const auto* self = static_cast<const _FloatingPointAddSub*>(ctx);
+                std::invoke(self->f, self, a, b, z, n);
+            };
+            simd::vector_float_add_sub(
+                { vector_spec,
+                  vector_mode,
+                  IS_SUBTRACT,
+                  false,
+                  SRC1_INC,
+                  SRC2_INC,
+                  this,
+                  scalar },
+                src1,
+                src2,
+                dst,
+                nitems
+            );
+        } else {
+            std::invoke(f, this, src1, src2, dst, nitems);
+        }
     }
 
 private:
@@ -4110,6 +4096,8 @@ private:
     _FloatingPointAddSubSameWl<IS_SUBTRACT> _add_same_wl;
     _FloatingPointAddSubDiffWl<IS_SUBTRACT> _add_diff_wl;
     _FloatingPointAddSubGeneral<IS_SUBTRACT> _add_general;
+    APyFloatSpec vector_spec {};
+    QuantizationMode vector_mode {};
 
     // Pointer to the correct adder function based on the floating-point specs
     void (_FloatingPointAddSub::*f)(

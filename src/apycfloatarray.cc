@@ -845,7 +845,9 @@ APyFloatArray APyCFloatArray::get_imag() const
 APyCFloatArray APyCFloatArray::operator+(const APyCFloatArray& rhs) const
 {
     if (_shape != rhs._shape) {
-        return broadcast_float<FloatingPointAdder, 2>(rhs, "__add__");
+        return broadcast_float<FloatingPointAdder, 2, ComplexFloatingPointAdder>(
+            rhs, "__add__"
+        );
     }
 
     const QuantizationMode& qntz = get_float_quantization_mode();
@@ -878,7 +880,10 @@ APyCFloatArray APyCFloatArray::operator+() const { return *this; }
 APyCFloatArray APyCFloatArray::operator-(const APyCFloatArray& rhs) const
 {
     if (_shape != rhs._shape) {
-        return broadcast_float<FloatingPointSubtractor, 2>(rhs, "__sub__");
+        return broadcast_float<
+            FloatingPointSubtractor,
+            2,
+            ComplexFloatingPointSubtractor>(rhs, "__sub__");
     }
 
     const QuantizationMode& qntz = get_float_quantization_mode();

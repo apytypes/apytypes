@@ -451,6 +451,59 @@ def test_packed_add_sub_boundaries(op, e, m):
 
 
 @pytest.mark.float_array
+@pytest.mark.parametrize("op", [operator.add, operator.sub])
+@pytest.mark.parametrize("mode", list(QuantizationMode))
+@pytest.mark.parametrize("m", [0, 7, 23, 28, 29, 30, 52, 59, 60, 61])
+def test_same_format_vector_add_sub(op, mode, m):
+    # Keep specials in a separate block so finite lanes also exercise SIMD.
+    # Include the 32/64-bit carry boundaries and shifts wider than a lane.
+    e, bias = 8, 120
+    sign = 1 << (e + m)
+    one = 1 << m
+    unit = bias << m
+    inf = sign - one
+    half = (bias - m - 1) << m
+    pairs = [
+        (0, 0),
+        (unit, unit),
+        (one, one - 1),
+        (one - 1, 1),
+        (unit, half),
+        (unit + 1, half),
+        (unit, half + 1),
+        (unit - 1, half - 1),
+        (unit, 1),
+        (unit + 1, unit - 1),
+        (inf - 1, inf - 1),
+        (inf - 1, 1),
+        (inf - 1, (254 - m - 1) << m),
+    ]
+    pairs = [(x | a, y | b) for a in (0, sign) for b in (0, sign) for x, y in pairs]
+    pairs += [(inf, inf), (inf | sign, unit), (unit, half), *pairs[:16]]
+    lhs = APyFloatArray.from_bits([x for x, _ in pairs], e, m, bias)
+    rhs = APyFloatArray.from_bits([y for _, y in pairs], e, m, bias)
+    scalar = APyFloat.from_bits(half, e, m, bias)
+    with APyFloatQuantizationContext(mode, seed=42):
+        actual = [op(lhs, rhs), op(lhs, scalar), op(scalar, lhs)]
+    with APyFloatQuantizationContext(mode, seed=42):
+        expected = [
+            [op(x, y).to_bits() for x, y in zip(lhs, rhs, strict=True)],
+            [op(x, scalar).to_bits() for x in lhs],
+            [op(scalar, x).to_bits() for x in lhs],
+        ]
+    assert [a.to_bits() for a in actual] == expected
+
+
+@pytest.mark.float_array
+def test_add_sub_jam_without_finite_nonzero_values():
+    zeros = APyFloatArray.from_bits([0, 2] * 16, 1, 0)
+    with APyFloatQuantizationContext(QuantizationMode.JAM):
+        for op in (operator.add, operator.sub):
+            expected = [op(x, zeros[0]).to_bits() for x in zeros]
+            assert op(zeros, zeros[0]).to_bits() == expected
+
+
+@pytest.mark.float_array
 @pytest.mark.parametrize("m", [0, 59, 60, 61])
 def test_unpacked_add_sub_half_ulp(m):
     # At zero fraction bits the implicit one is the odd retained bit.

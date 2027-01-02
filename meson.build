@@ -172,6 +172,7 @@ py3.extension_module(
         'src/apytypes_context_wrapper.cc',
         'src/apytypes_mp.cc',
         'src/apytypes_simd.cc',
+        'src/apyfloat_simd.cc',
         'src/apytypes_wrapper.cc',
     ]),
     dependencies : [py3_dep, nanobind_dep, hwy_dep, fmt_dep, threadpool_dep],

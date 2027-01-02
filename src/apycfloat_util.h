@@ -55,6 +55,15 @@ public:
     )
         : functor(src1_spec, src2_spec, dst_spec, qntz)
     {
+        if constexpr (DST_INC == 1 && SRC1_INC + SRC2_INC == 1) {
+            // Stochastic scalar operations visit all real parts before imaginary.
+            if (src1_spec == dst_spec && src2_spec == dst_spec
+                && qntz != QuantizationMode::STOCH_EQUAL
+                && qntz != QuantizationMode::STOCH_WEIGHTED) {
+                vector_spec = dst_spec;
+                vector_mode = qntz;
+            }
+        }
     }
 
     // Perform `nitems` complex-valued floating-point additions/subtractions
@@ -65,12 +74,50 @@ public:
         std::size_t nitems = 1
     ) const
     {
+        if (nitems >= 4 && vector_spec.exp_bits) {
+            const auto fallback = [](const void* ctx,
+                                     const APyFloatData* a,
+                                     const APyFloatData* b,
+                                     APyFloatData* z,
+                                     std::size_t n) {
+                static_cast<const _ComplexFloatingPointAddSub*>(ctx)->scalar(
+                    a, b, z, n / 2
+                );
+            };
+            simd::vector_float_add_sub(
+                { vector_spec,
+                  vector_mode,
+                  IS_SUBTRACT,
+                  true,
+                  SRC1_INC,
+                  SRC2_INC,
+                  this,
+                  fallback },
+                src1,
+                src2,
+                dst,
+                2 * nitems
+            );
+        } else {
+            scalar(src1, src2, dst, nitems);
+        }
+    }
+
+private:
+    void scalar(
+        const APyFloatData* src1,
+        const APyFloatData* src2,
+        APyFloatData* dst,
+        std::size_t nitems
+    ) const
+    {
         functor(src1 + 0, src2 + 0, dst + 0, nitems); // real
         functor(src1 + 1, src2 + 1, dst + 1, nitems); // imag
     }
 
-private:
     _FloatingPointAddSub<IS_SUBTRACT, 2 * SRC1_INC, 2 * SRC2_INC, 2 * DST_INC> functor;
+    APyFloatSpec vector_spec {};
+    QuantizationMode vector_mode {};
 };
 
 template <std::size_t SRC1_INC = 1, std::size_t SRC2_INC = 1, std::size_t DST_INC = 1>

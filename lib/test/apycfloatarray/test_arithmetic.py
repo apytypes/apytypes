@@ -1,3 +1,5 @@
+import operator
+
 import pytest
 
 from apytypes import (
@@ -9,6 +11,42 @@ from apytypes import (
     APyFloatQuantizationContext,
     QuantizationMode,
 )
+
+
+@pytest.mark.parametrize("op", [operator.add, operator.sub])
+@pytest.mark.parametrize("mode", list(QuantizationMode))
+@pytest.mark.parametrize("m", [7, 29, 30, 52, 61])
+def test_complex_add_sub_repeated_pair(op, mode, m):
+    # Distinct signs, exponents and mantissas in the two broadcast lanes.
+    # Include a special-value block and an odd final element for scalar cleanup.
+    half = 2.0 ** (-m - 1)
+    z = complex(half, -3 * half)
+    values = [1 + 1j, -1.5 + 2j, z, -z, complex(-0.0, 0.0)] * 7
+    values[16] = complex(float("inf"), -1.25)
+    row = APyCFloatArray.from_complex(values, 8, m)
+    column = APyCFloatArray.from_complex([[z], [-2.5 + 1.75j]], 8, m)
+    scalar = column[0, 0]
+    for reverse in (False, True):
+
+        def apply(a, b):
+            return op(b, a) if reverse else op(a, b)
+
+        with APyFloatQuantizationContext(mode, seed=42):
+            actual = apply(row, scalar)
+        # Scalar operations draw for all real parts, then all imaginary parts.
+        with APyFloatQuantizationContext(mode, seed=42):
+            real = [apply(x.real, scalar.real).to_bits() for x in row]
+            imag = [apply(x.imag, scalar.imag).to_bits() for x in row]
+        assert actual.to_bits() == list(zip(real, imag, strict=True))
+
+        with APyFloatQuantizationContext(mode, seed=42):
+            actual = apply(row, column)
+        # Array broadcasting instead draws in interleaved order.
+        with APyFloatQuantizationContext(mode, seed=42):
+            expected = [
+                [apply(x, column[i, 0]).to_bits() for x in row] for i in range(2)
+            ]
+        assert actual.to_bits() == expected
 
 
 @pytest.mark.parametrize("mode", list(QuantizationMode))
