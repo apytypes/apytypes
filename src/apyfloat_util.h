@@ -78,18 +78,18 @@ round_double_mantissa(man_t man, int discard, bool hidden_lsb)
     return (man + below_half + odd) >> discard;
 }
 
-// Convert binary64 fields to a validated destination format, rounding ties to even.
-[[maybe_unused]] static APY_INLINE void floating_point_from_double_fields(
-    bool sign, exp_t src_exp, man_t src_man, const APyFloatSpec& dst, APyFloatData& out
+// Convert binary64 fields after the caller has checked the destination format
+// and computed its all-ones exponent and mantissa shift (dst.man_bits - 52).
+[[maybe_unused]] static APY_INLINE void checked_floating_point_from_fields(
+    bool sign,
+    exp_t src_exp,
+    man_t src_man,
+    const APyFloatSpec& dst,
+    exp_t max_exp,
+    int shift,
+    APyFloatData& out
 )
 {
-    if (dst == APyFloatSpec { 11, 52, 1023 }) {
-        // Preserve all bits, including the NaN payload.
-        out = { sign, src_exp, src_man };
-        return;
-    }
-
-    const exp_t max_exp = (1ULL << dst.exp_bits) - 1;
     if (src_exp == 2047) {
         out = { sign, max_exp, cast_special_mantissa(src_man, 1ULL << dst.man_bits) };
         return;
@@ -111,7 +111,6 @@ round_double_mantissa(man_t man, int discard, bool hidden_lsb)
         man = src_man;
     }
 
-    int shift = dst.man_bits - 52;
     if (exp <= 0) {
         if (exp < -std::int64_t(dst.man_bits)) {
             out = { sign, 0, 0 };
@@ -141,16 +140,34 @@ round_double_mantissa(man_t man, int discard, bool hidden_lsb)
     out = { sign, exp_t(exp), man };
 }
 
+[[maybe_unused]] static APY_INLINE void checked_floating_point_from_double(
+    double value, const APyFloatSpec& dst, exp_t max_exp, int shift, APyFloatData& out
+)
+{
+    const auto [sign, exp, man] = fields_of_double(value);
+    checked_floating_point_from_fields(sign, exp, man, dst, max_exp, shift, out);
+}
+
+[[maybe_unused]] static APY_INLINE void floating_point_from_double_fields(
+    bool sign, exp_t src_exp, man_t src_man, const APyFloatSpec& dst, APyFloatData& out
+)
+{
+    if (dst == APyFloatSpec { 11, 52, 1023 }) {
+        out = { sign, src_exp, src_man };
+        return;
+    }
+    const exp_t max_exp = (1u << dst.exp_bits) - 1;
+    const int shift = dst.man_bits - 52;
+    checked_floating_point_from_fields(
+        sign, src_exp, src_man, dst, max_exp, shift, out
+    );
+}
+
 [[maybe_unused]] static APY_INLINE void
 floating_point_from_double(double value, const APyFloatSpec& dst, APyFloatData& out)
 {
-    floating_point_from_double_fields(
-        sign_of_double(value),
-        exp_t(exp_of_double(value)),
-        man_of_double(value),
-        dst,
-        out
-    );
+    const auto [sign, exp, man] = fields_of_double(value);
+    floating_point_from_double_fields(sign, exp, man, dst, out);
 }
 
 [[maybe_unused]] static APY_INLINE bool

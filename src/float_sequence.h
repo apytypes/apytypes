@@ -12,7 +12,7 @@
 
 // Prefer DLPack or the buffer protocol. Only materialize a NumPy copy if
 // the original 16-bit array cannot be imported directly.
-inline bool try_float_ndarray(nb::handle value, nb::ndarray<nb::c_contig>& array)
+APY_INLINE bool try_float_ndarray(nb::handle value, nb::ndarray<nb::c_contig>& array)
 {
     if (nb::try_cast(value, array)) {
         return true;
@@ -42,6 +42,8 @@ static void write_float16_components(
     constexpr exp_t bias = max_exp >> 1;
     constexpr man_t mask = (1u << MAN_BITS) - 1;
     const bool same = format == APyFloatSpec { exp_bits, MAN_BITS, bias };
+    const exp_t dst_max_exp = (1u << format.exp_bits) - 1;
+    const int dst_shift = format.man_bits - 52;
     const auto* bytes = static_cast<const unsigned char*>(src);
     for (std::size_t i = 0; i < count; ++i) {
         std::uint16_t bits;
@@ -70,8 +72,8 @@ static void write_float16_components(
             exp = 1024 - bias - shift;
             man = (man << shift) & mask;
         }
-        floating_point_from_double_fields(
-            sign, exp, man << (52 - MAN_BITS), format, out
+        checked_floating_point_from_fields(
+            sign, exp, man << (52 - MAN_BITS), format, dst_max_exp, dst_shift, out
         );
     }
 }
@@ -121,11 +123,11 @@ static void write_float_components(
         }
     }
 
+    const exp_t max_exp = (1u << format.exp_bits) - 1;
+    const int shift = format.man_bits - 52;
     if (format == APyFloatSpec { 11, 52, 1023 }) {
         for (std::size_t i = 0; i < count; ++i) {
-            const double x = static_cast<double>(src[i]);
-            dst[STRIDE * i]
-                = { sign_of_double(x), exp_t(exp_of_double(x)), man_of_double(x) };
+            dst[STRIDE * i] = fields_of_double(static_cast<double>(src[i]));
         }
     } else if constexpr (std::is_integral_v<T> && sizeof(T) == 8) {
         // Use a signed 65-bit integer so uint64 retains its high bit. Converting
@@ -147,52 +149,56 @@ static void write_float_components(
                 format.bias
             );
         }
-    } else if (format.man_bits < 52) {
+    } else if (shift < 0) {
         // Only normal-to-normal conversions have a fixed rounding position.
         const std::int64_t delta = std::int64_t(format.bias) - 1023;
         const auto first = std::max<std::int64_t>(1, 1 - delta);
-        const auto max_exp = (1LL << format.exp_bits) - 1;
         const auto end = std::min<std::int64_t>(2047, max_exp - delta);
-        const int discard = 52 - format.man_bits;
+        const int discard = -shift;
         const man_t mask = (1ULL << format.man_bits) - 1;
         const bool hidden_lsb = format.man_bits == 0;
         for (std::size_t i = 0; i < count; ++i) {
-            const double x = static_cast<double>(src[i]);
-            const exp_t exp = exp_of_double(x);
-            const man_t man = man_of_double(x);
+            const auto [sign, exp, man] = fields_of_double(static_cast<double>(src[i]));
             auto& out = dst[STRIDE * i];
             if (exp < first || exp >= end) {
                 if (exp == 0 && man == 0) {
-                    out = { sign_of_double(x), 0, 0 };
+                    out = { sign, 0, 0 };
                 } else {
-                    floating_point_from_double_fields(
-                        sign_of_double(x), exp, man, format, out
+                    checked_floating_point_from_fields(
+                        sign, exp, man, format, max_exp, shift, out
                     );
                 }
                 continue;
             }
             // A carry out of the mantissa may produce infinity.
             const man_t rounded = round_double_mantissa(man, discard, hidden_lsb);
-            out = { sign_of_double(x),
+            out = { sign,
                     exp_t(exp + delta + (rounded >> format.man_bits)),
                     rounded & mask };
         }
     } else {
         for (std::size_t i = 0; i < count; ++i) {
-            floating_point_from_double(
-                static_cast<double>(src[i]), format, dst[STRIDE * i]
+            checked_floating_point_from_double(
+                static_cast<double>(src[i]), format, max_exp, shift, dst[STRIDE * i]
             );
         }
     }
 }
 
 // Convert a real leaf without routing integers or APyTypes values through binary64.
-inline bool
-try_convert_real_leaf(nb::handle item, const APyFloatSpec& spec, APyFloatData& value)
+APY_INLINE bool try_convert_real_leaf(
+    nb::handle item,
+    const APyFloatSpec& spec,
+    exp_t max_exp,
+    int shift,
+    APyFloatData& value
+)
 {
     const auto [exp_bits, man_bits, bias] = spec;
     if (nb::isinstance<nb::float_>(item)) {
-        floating_point_from_double(PyFloat_AS_DOUBLE(item.ptr()), spec, value);
+        checked_floating_point_from_double(
+            PyFloat_AS_DOUBLE(item.ptr()), spec, max_exp, shift, value
+        );
     } else if (auto num = integer_scalar(item)) {
         value = APyFloat::from_integer(*num, exp_bits, man_bits, bias).get_data();
     } else if (nb::isinstance<APyFixed>(item)) {

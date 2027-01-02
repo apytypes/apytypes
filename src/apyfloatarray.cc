@@ -1305,11 +1305,13 @@ APyFloatArray APyFloatArray::from_numbers(
     const APyFloatSpec spec { std::uint8_t(exp_bits),
                               std::uint8_t(man_bits),
                               bias ? *bias : ieee_bias(exp_bits) };
+    const exp_t max_exp = (1u << spec.exp_bits) - 1;
+    const int shift = spec.man_bits - 52;
     std::vector<std::size_t> shape;
     vector_type data;
     auto append_leaf = [&](nb::handle item) {
         APyFloatData value;
-        if (!try_convert_real_leaf(item, spec, value)) {
+        if (!try_convert_real_leaf(item, spec, max_exp, shift, value)) {
             return false;
         }
         data.push_back(value);

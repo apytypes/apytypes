@@ -204,15 +204,17 @@ APyCFloatArray APyCFloatArray::from_numbers(
     const APyFloatSpec dst { std::uint8_t(exp_bits),
                              std::uint8_t(man_bits),
                              bias.value_or(ieee_bias(exp_bits)) };
+    const exp_t max_exp = (1u << dst.exp_bits) - 1;
+    const int shift = dst.man_bits - 52;
     vector_type data;
     std::vector<std::size_t> shape;
     auto append_leaf = [&](nb::handle item) {
         APyFloatData re, im {};
         if (PyComplex_Check(item.ptr())) {
             const auto num = nb::cast<std::complex<double>>(item);
-            floating_point_from_double(num.real(), dst, re);
-            floating_point_from_double(num.imag(), dst, im);
-        } else if (!try_convert_real_leaf(item, dst, re)) {
+            checked_floating_point_from_double(num.real(), dst, max_exp, shift, re);
+            checked_floating_point_from_double(num.imag(), dst, max_exp, shift, im);
+        } else if (!try_convert_real_leaf(item, dst, max_exp, shift, re)) {
             if (nb::isinstance<APyCFixed>(item)) {
                 const auto& num = nb::cast<const APyCFixed&>(item);
                 re = APyFloat::from_fixed(num.get_real(), exp_bits, man_bits, dst.bias)

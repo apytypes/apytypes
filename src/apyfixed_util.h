@@ -1342,15 +1342,13 @@ private:
 [[maybe_unused]] static APY_INLINE apy_limb_t
 fixed_point_from_double_single_limb(double value, int frac_bits, unsigned shift_amount)
 {
-    if (std::isnan(value) || std::isinf(value)) {
+    auto [sign, exp, man] = fields_of_double(value);
+    if (exp == 2047) {
         throw std::domain_error(fmt::format("Cannot convert {} to fixed-point", value));
     }
 
-    int exp = exp_of_double(value);
-    std::uint64_t man = man_of_double(value);
-
     // Left-shift amount needed to align floating binary point with fixed binary point
-    int left_shift_amnt = exp + frac_bits - 52 - 1023 + 1;
+    int left_shift_amnt = int(exp) + frac_bits - 52 - 1023 + 1;
     if (exp) {
         // Append mantissa hidden one
         man |= std::uint64_t(1) << 52;
@@ -1375,7 +1373,7 @@ fixed_point_from_double_single_limb(double value, int frac_bits, unsigned shift_
     }
 
     apy_limb_signed_t sman = apy_limb_signed_t(man);
-    if (sign_of_double(value)) {
+    if (sign) {
         sman = -sman;
     }
 
@@ -1397,7 +1395,8 @@ void fixed_point_from_double(
     static_assert(std::is_same_v<apy_limb_t, IT_VALUE_TYPE>);
     static_assert(APY_LIMB_SIZE_BITS == 64 || APY_LIMB_SIZE_BITS == 32);
 
-    if (std::isnan(value) || std::isinf(value)) {
+    auto [sign, exp, man] = fields_of_double(value);
+    if (exp == 2047) {
         throw std::domain_error(fmt::format("Cannot convert {} to fixed-point", value));
     }
 
@@ -1405,11 +1404,8 @@ void fixed_point_from_double(
     std::fill(begin_it, end_it, 0);
 
     int frac_bits = bits - int_bits;
-    int exp = exp_of_double(value);
-    std::uint64_t man = man_of_double(value);
-
     // Left-shift amount needed to align floating binary point with fixed binary point
-    int left_shift_amnt = exp + frac_bits - 52 - 1023 + 1;
+    int left_shift_amnt = int(exp) + frac_bits - 52 - 1023 + 1;
     if (exp) {
         // Append mantissa hidden one
         man |= std::uint64_t(1) << 52;
@@ -1457,7 +1453,7 @@ void fixed_point_from_double(
     }
 
     // Adjust result from sign
-    if (sign_of_double(value)) {
+    if (sign) {
         limb_vector_negate_inplace(begin_it, end_it);
     }
     _overflow_twos_complement(begin_it, end_it, bits, int_bits);
