@@ -339,6 +339,9 @@ fixed-point casts and accumulators.</p></li>
 Python <code class="docutils literal notranslate"><span class="pre">complex</span></code> values, and between <code class="docutils literal notranslate"><span class="pre">APyFloatArray</span></code> and <code class="docutils literal notranslate"><span class="pre">APyCFloat</span></code>.</p></li>
 <li><p>NumPy arrays are promoted to APyTypes arrays for <code class="docutils literal notranslate"><span class="pre">+</span></code>, <code class="docutils literal notranslate"><span class="pre">-</span></code>, <code class="docutils literal notranslate"><span class="pre">*</span></code>, and <code class="docutils literal notranslate"><span class="pre">/</span></code> with
 APyTypes scalars or arrays in either order. Complex inputs give complex results.</p></li>
+<li><p>Real and complex fixed-point and floating-point arrays can now be created
+from NumPy arrays with dtype <code class="docutils literal notranslate"><span class="pre">numpy.float16</span></code> (binary16) or <code class="docutils literal notranslate"><span class="pre">ml_dtypes.bfloat16</span></code>.
+Fixed-point constructors also accept individual scalars of both types.</p></li>
 <li><p>ROM generators for (System)Verilog, Spade, Chisel, Amaranth, and Spinal HDL.</p></li>
 <li><p>Getters for real and imaginary part of <code class="docutils literal notranslate"><span class="pre">APyCFloatArray</span></code>.</p></li>
 <li><p>Support for logic NOT, AND, OR, and XOR in <code class="docutils literal notranslate"><span class="pre">APyCFloat</span></code>.</p></li>
