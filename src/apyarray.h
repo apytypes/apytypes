@@ -2069,15 +2069,10 @@ public:
         }
     }
 
-    /*!
-     * Convert array into a nanobind `ndarray`
-     */
-    template <typename CXX_TYPE, typename CONVERTER_FUNCTOR>
-    nb::ndarray<CXX_TYPE> to_ndarray(
-        CONVERTER_FUNCTOR converter,
-        std::string_view raises_func_name = "to_ndarray",
-        std::optional<bool> copy = std::nullopt
-    ) const
+    //! Allocate an owned output buffer for scalar or bulk conversion.
+    template <typename CXX_TYPE>
+    nb::ndarray<CXX_TYPE>
+    allocate_ndarray(std::string_view raises_func_name, std::optional<bool> copy) const
     {
         if (!copy.value_or(true)) {
             std::string err_msg = fmt::format(
@@ -2091,16 +2086,26 @@ public:
         // Dynamically allocate data to be passed to Python
         CXX_TYPE* data = new CXX_TYPE[_nitems];
 
-        // Convert all internal data and copy to ndarray
-        for (std::size_t i = 0; i < _nitems; i++) {
-            auto it = std::begin(_data) + i * _itemsize;
-            data[i] = converter(it, it + _itemsize);
-        }
-
         // Delete `data` when the owner Python capsule expires
         nb::capsule owner(data, [](void* p) noexcept { delete[] (CXX_TYPE*)p; });
 
         return nb::ndarray<CXX_TYPE>(data, _ndim, _shape.data(), owner);
+    }
+
+    template <typename CXX_TYPE, typename CONVERTER_FUNCTOR>
+    nb::ndarray<CXX_TYPE> to_ndarray(
+        CONVERTER_FUNCTOR converter,
+        std::string_view raises_func_name = "to_ndarray",
+        std::optional<bool> copy = std::nullopt
+    ) const
+    {
+        auto result = allocate_ndarray<CXX_TYPE>(raises_func_name, copy);
+        auto* data = result.data();
+        for (std::size_t i = 0; i < _nitems; i++) {
+            auto it = std::begin(_data) + i * _itemsize;
+            data[i] = converter(it, it + _itemsize);
+        }
+        return result;
     }
 
     //! Copy array

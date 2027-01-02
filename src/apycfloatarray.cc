@@ -712,10 +712,16 @@ nb::ndarray<nb::numpy, std::complex<double>> APyCFloatArray::to_numpy(
 {
     (void)dtype;
 
-    ComplexFloatingPointToDouble<vector_const_iterator> converter(spec());
-    return nb::ndarray<nb::numpy, std::complex<double>>(
-        to_ndarray<std::complex<double>>(converter, "to_numpy", copy)
+    auto result = allocate_ndarray<std::complex<double>>("to_numpy", copy);
+    // Both arrays store adjacent real and imaginary components.
+    simd::vector_float_to_double(
+        _data.data(),
+        reinterpret_cast<double*>(result.data()),
+        _data.size(),
+        spec(),
+        floating_point_to_double
     );
+    return nb::ndarray<nb::numpy, std::complex<double>>(result);
 }
 
 bool APyCFloatArray::is_identical(const nb::object& other, bool ignore_zero_sign) const

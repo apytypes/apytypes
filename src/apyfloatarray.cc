@@ -1161,10 +1161,11 @@ APyFloatArray::to_numpy(std::optional<nb::object> dtype, std::optional<bool> cop
 
     (void)dtype;
 
-    FloatingPointToDouble<vector_const_iterator> converter(spec());
-    return nb::ndarray<nb::numpy, double>(
-        to_ndarray<double>(converter, "to_numpy", copy)
+    auto result = allocate_ndarray<double>("to_numpy", copy);
+    simd::vector_float_to_double(
+        _data.data(), result.data(), _data.size(), spec(), floating_point_to_double
     );
+    return nb::ndarray<nb::numpy, double>(result);
 }
 
 bool APyFloatArray::is_identical(const nb::object& other, bool ignore_zero_sign) const

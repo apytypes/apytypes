@@ -19,6 +19,16 @@ namespace simd {
 //! "4 x 64-bit' }"
 std::string get_simd_version_str();
 
+// Count real components, including both halves of a complex array.
+using FloatToDouble = double (*)(const APyFloatData&, const APyFloatSpec&);
+void vector_float_to_double(
+    const APyFloatData* src,
+    double* dst,
+    std::size_t size,
+    const APyFloatSpec& spec,
+    FloatToDouble scalar
+);
+
 // The original array loop handles short tails and blocks containing specials.
 struct FloatAddSub {
     APyFloatSpec spec;

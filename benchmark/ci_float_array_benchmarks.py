@@ -157,6 +157,24 @@ def test_float_matrix_to_numpy_200(benchmark) -> None:
     benchmark(lambda x: x.to_numpy(), a)
 
 
+@pytest.mark.parametrize(
+    ("exp_bits", "man_bits", "bias"),
+    [(6, 13, 28), (10, 33, 511), (13, 56, 4095), (11, 52, 1023)],
+)
+def test_float_to_numpy_formats(benchmark, exp_bits, man_bits, bias) -> None:
+    rng = np.random.default_rng(42)
+    # Generate the fraction directly so narrowing also exercises rounding.
+    a = APyFloatArray(
+        rng.integers(2, size=40_000),
+        rng.integers(bias - 8, bias + 8, size=40_000),
+        rng.integers(1 << man_bits, size=40_000, dtype=np.int64),
+        exp_bits,
+        man_bits,
+        bias,
+    )
+    benchmark(a.to_numpy)
+
+
 def test_float_matrix_cast_20(benchmark) -> None:
     a = APyFloatArray.from_float(np.random.rand(20, 20) - 0.5, 8, 20)
 

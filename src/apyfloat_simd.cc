@@ -1,10 +1,11 @@
-// Elementwise arithmetic in a common floating-point format.
+// Elementwise floating-point arithmetic and conversion.
 #undef HWY_TARGET_INCLUDE
 #define HWY_TARGET_INCLUDE "src/apyfloat_simd.cc"
 #include <hwy/foreach_target.h>
 #include <hwy/highway.h>
 
 #include "apytypes_simd.h"
+#include "ieee754.h"
 #include <cstring>
 
 HWY_BEFORE_NAMESPACE();
@@ -12,6 +13,10 @@ namespace simd {
 namespace HWY_NAMESPACE {
     namespace hn = hwy::HWY_NAMESPACE;
     using Q = QuantizationMode;
+
+    constexpr bool packed_layout = sizeof(APyFloatData) == 16
+        && offsetof(APyFloatData, sign) == 0 && offsetof(APyFloatData, exp) == 4
+        && offsetof(APyFloatData, man) == 8 && sizeof(bool) == 1;
 
 #if HWY_TARGET != HWY_SCALAR
     // A native low-half multiply alone (e.g. AVX-512DQ) is not sufficient.
@@ -549,11 +554,7 @@ namespace HWY_NAMESPACE {
     )
     {
 #if HWY_TARGET != HWY_SCALAR
-        if constexpr (
-            sizeof(APyFloatData) == 16 && offsetof(APyFloatData, sign) == 0
-            && offsetof(APyFloatData, exp) == 4 && offsetof(APyFloatData, man) == 8
-            && sizeof(bool) == 1
-        ) {
+        if constexpr (packed_layout) {
             // E1M0 has no finite nonzero value. In particular, JAM on exact
             // cancellation cannot be implemented by the ordinary overflow clamp.
             if (op.spec.exp_bits == 1 && op.spec.man_bits == 0) {
@@ -601,6 +602,130 @@ namespace HWY_NAMESPACE {
 #endif
         op.scalar(op.context, lhs, rhs, dst, n);
     }
+
+    HWY_ATTR void float_to_double(
+        const APyFloatData* src,
+        double* dst,
+        std::size_t n,
+        const APyFloatSpec& spec,
+        FloatToDouble scalar
+    )
+    {
+        const bool binary64 = spec == APyFloatSpec { 11, 52, 1023 };
+        std::size_t i = 0;
+#if HWY_TARGET != HWY_SCALAR && HWY_HAVE_INTEGER64 && HWY_HAVE_FLOAT64
+        if constexpr (packed_layout) {
+            constexpr hn::CappedTag<std::uint64_t, 8> d;
+            const hn::RebindToFloat<decltype(d)> df;
+            const auto lanes = hn::Lanes(d);
+            const auto end = n - n % lanes;
+            const auto zero = hn::Zero(d);
+            const auto one = hn::Set(d, 1);
+            const auto src_max = (1ULL << spec.exp_bits) - 1;
+            const auto max_exp = hn::Set(d, src_max);
+            const auto max_man = hn::Set(d, (1ULL << spec.man_bits) - 1);
+            const auto delta = hn::Set(d, std::uint64_t(1023) - spec.bias);
+            const int shift = 52 - spec.man_bits;
+            // Even the smallest nonzero subnormal becomes a normal double.
+            const bool exact = shift >= 0 && spec.bias <= 1023u - spec.man_bits
+                && src_max - 1 <= 1023ULL + spec.bias;
+            const auto inf = hn::Set(d, 0x7ff0000000000000ULL);
+            const auto below_half
+                = hn::Set(d, shift < 0 ? (1ULL << (-shift - 1)) - 1 : 0);
+            for (; i < end; i += lanes) {
+                hn::Vec<decltype(d)> sign, exp, man, high;
+                load_float(d, src + i, sign, exp, man, high);
+                // Raw constructors can supply fields wider than the format.
+                auto fallback = hn::Or(hn::Gt(exp, max_exp), hn::Gt(man, max_man));
+                auto magnitude = hn::Or(hn::ShiftLeft<52>(exp), man);
+                if (exact) {
+                    const auto fraction = hn::ShiftLeftSame(man, shift);
+                    magnitude
+                        = hn::Or(hn::ShiftLeft<52>(hn::Add(exp, delta)), fraction);
+                    const auto exp_zero = hn::Eq(exp, zero);
+                    if (!hn::AllFalse(d, exp_zero)) {
+                        // Insert a hidden one at the minimum normal exponent
+                        // and subtract it exactly. Neither operand nor any
+                        // nonzero difference can be subnormal in binary64.
+                        const auto base = hn::ShiftLeft<52>(hn::Add(delta, one));
+                        const auto valid = hn::IfThenZeroElse(fallback, fraction);
+                        const auto sub = hn::Sub(
+                            hn::BitCast(df, hn::Or(base, valid)), hn::BitCast(df, base)
+                        );
+                        // Exact cancellation can produce -0 under round-down.
+                        const auto bits
+                            = hn::AndNot(hn::ShiftLeft<63>(one), hn::BitCast(d, sub));
+                        magnitude = hn::IfThenElse(exp_zero, bits, magnitude);
+                    }
+                    magnitude = hn::IfThenElse(
+                        hn::Eq(exp, max_exp), hn::Or(inf, man), magnitude
+                    );
+                } else if (!binary64) {
+                    const auto biased = hn::Add(exp, delta);
+                    // Source subnormals need normalization. For a binary64
+                    // subnormal result, round once at its actual spacing.
+                    const auto subnormal
+                        = hn::And(hn::Eq(exp, zero), hn::Ne(man, zero));
+                    const auto near_underflow = hn::Le(
+                        hn::Add(biased, hn::Set(d, 52)), hn::Set(d, 52)
+                    ); // -52 <= biased <= 0
+                    fallback = hn::Or(fallback, hn::Or(subnormal, near_underflow));
+                    auto fraction = man;
+                    if (shift >= 0) {
+                        fraction = hn::ShiftLeftSame(man, shift);
+                    } else {
+                        // Round to nearest, ties to even. Adding the fraction
+                        // below carries directly into the exponent, even at overflow.
+                        const auto odd = hn::And(hn::ShiftRightSame(man, -shift), one);
+                        fraction = hn::ShiftRightSame(
+                            hn::Add(man, hn::Add(below_half, odd)), -shift
+                        );
+                    }
+                    magnitude = hn::Add(hn::ShiftLeft<52>(biased), fraction);
+                    magnitude = hn::IfThenElse(
+                        hn::Ge(biased, hn::Set(d, 2047)), inf, magnitude
+                    );
+                    // Negative rebased exponents wrap in the unsigned lane.
+                    magnitude = hn::IfThenZeroElse(
+                        hn::Or(
+                            hn::Eq(exp, zero), hn::Gt(biased, hn::Set(d, 1ULL << 63))
+                        ),
+                        magnitude
+                    );
+                    // NaN payloads are integers, not left-aligned fractions.
+                    const auto payload
+                        = hn::IfThenElse(hn::Lt(man, hn::Set(d, 1ULL << 52)), man, one);
+                    magnitude = hn::IfThenElse(
+                        hn::Eq(exp, max_exp), hn::Or(inf, payload), magnitude
+                    );
+                }
+                const auto bits = hn::Or(hn::ShiftLeft<63>(sign), magnitude);
+                hn::StoreU(hn::BitCast(df, bits), df, dst + i);
+                if (!hn::AllFalse(d, fallback)) {
+                    // At most eight lanes. Repair only the affected components.
+                    std::uint8_t mask[8];
+                    hn::StoreMaskBits(d, fallback, mask);
+                    for (std::size_t j = 0; j < lanes; ++j) {
+                        if (mask[0] & (1u << j)) {
+                            dst[i + j] = scalar(src[i + j], spec);
+                        }
+                    }
+                }
+            }
+        }
+#endif
+        for (; i < n; ++i) {
+            const auto& x = src[i];
+            if (binary64 && x.exp < 2048 && x.man < (1ULL << 52)) {
+                dst[i] = type_pun_uint64_t_to_double(
+                    (std::uint64_t(x.sign) << 63) | (std::uint64_t(x.exp) << 52) | x.man
+                );
+            } else {
+                dst[i] = scalar(x, spec);
+            }
+        }
+    }
+
     HWY_ATTR void float_add_sub(
         const FloatAddSub& op,
         const APyFloatData* lhs,
@@ -642,6 +767,18 @@ namespace simd {
 HWY_EXPORT(float_add_sub);
 HWY_EXPORT(float_multiply);
 HWY_EXPORT(complex_float_multiply);
+HWY_EXPORT(float_to_double);
+
+void vector_float_to_double(
+    const APyFloatData* src,
+    double* dst,
+    std::size_t size,
+    const APyFloatSpec& spec,
+    FloatToDouble scalar
+)
+{
+    HWY_DYNAMIC_DISPATCH(float_to_double)(src, dst, size, spec, scalar);
+}
 
 void vector_complex_float_multiply(
     const ComplexFloatMultiply& op,
