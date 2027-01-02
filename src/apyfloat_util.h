@@ -4161,7 +4161,7 @@ public:
         using F = FloatingPointMultiplier<SRC1_INC, SRC2_INC, DST_INC>;
         if constexpr (DST_INC == 1 && SRC1_INC <= 1 && SRC2_INC <= 1) {
             if (src1_spec == dst_spec && src2_spec == dst_spec
-                && dst_spec.man_bits <= 31 && qntz != QuantizationMode::STOCH_WEIGHTED
+                && qntz != QuantizationMode::STOCH_WEIGHTED
                 && qntz != QuantizationMode::STOCH_EQUAL) {
                 vector_spec = dst_spec;
                 vector_mode = qntz;

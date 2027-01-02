@@ -14,6 +14,10 @@ namespace HWY_NAMESPACE {
     using Q = QuantizationMode;
 
 #if HWY_TARGET != HWY_SCALAR
+    // A native low-half multiply alone (e.g. AVX-512DQ) is not sufficient.
+    constexpr bool native_wide_multiply
+        = (HWY_TARGET & (HWY_ALL_SVE | HWY_RVV | HWY_PPC10)) != 0;
+
     template <class D>
     HWY_INLINE void broadcast_float(
         D d,
@@ -58,16 +62,33 @@ namespace HWY_NAMESPACE {
     {
         using T = hn::TFromD<D>;
         high = hn::Zero(d);
-        HWY_ALIGN T words[hn::MaxLanes(d) * (16 / sizeof(T))];
-        std::memcpy(words, src, hn::Lanes(d) * sizeof(APyFloatData));
         if constexpr (sizeof(T) == 4) {
+            HWY_ALIGN T words[hn::MaxLanes(d) * 4];
+            std::memcpy(words, src, hn::Lanes(d) * sizeof(APyFloatData));
 #if HWY_IS_BIG_ENDIAN
             hn::LoadInterleaved4(d, words, sign, exp, high, man);
 #else
             hn::LoadInterleaved4(d, words, sign, exp, man, high);
 #endif
         } else {
+#if HWY_TARGET == HWY_AVX2
+            // MSVC otherwise copies through 128-bit stack stores followed by
+            // 256-bit loads. Load object bytes directly, without aliasing as T.
+            const hn::Repartition<unsigned char, D> bytes;
+            const auto lo = hn::BitCast(
+                d, hn::LoadU(bytes, reinterpret_cast<const unsigned char*>(src))
+            );
+            const auto* mid = src + hn::Lanes(d) / 2;
+            const auto hi = hn::BitCast(
+                d, hn::LoadU(bytes, reinterpret_cast<const unsigned char*>(mid))
+            );
+            sign = hn::ConcatEven(d, hi, lo);
+            man = hn::ConcatOdd(d, hi, lo);
+#else
+            HWY_ALIGN T words[hn::MaxLanes(d) * 2];
+            std::memcpy(words, src, hn::Lanes(d) * sizeof(APyFloatData));
             hn::LoadInterleaved2(d, words, sign, man);
+#endif
 #if HWY_IS_BIG_ENDIAN
             exp = hn::And(sign, hn::Set(d, T(0xffffffff)));
 #else
@@ -189,8 +210,32 @@ namespace HWY_NAMESPACE {
         store_float(d, dst, sign, exp, man);
     }
 
-    // Both hidden bits fit in the exact product: 2 * (m + 1) <= lane width.
-    template <Q Mode, bool SUBNORMALS, class D>
+    // Two 64-bit vectors hold the exact products of up to 62-bit significands.
+    template <class D>
+    HWY_INLINE void
+    wide_product(D d, hn::Vec<D> x, hn::Vec<D> y, hn::Vec<D>& lo, hn::Vec<D>& hi)
+    {
+        if constexpr (native_wide_multiply || HWY_IS_BIG_ENDIAN) {
+            lo = hn::Mul(x, y);
+            hi = hn::MulHigh(x, y);
+            return;
+        }
+        // Share four widening multiplies between the two halves. Each upper
+        // digit has at most 30 bits, so both cross products and the carry
+        // from the low product can be summed without overflowing a lane.
+        const hn::Repartition<std::uint32_t, D> d32;
+        const auto a = hn::BitCast(d32, x);
+        const auto b = hn::BitCast(d32, y);
+        const auto ah = hn::BitCast(d32, hn::ShiftRight<32>(x));
+        const auto bh = hn::BitCast(d32, hn::ShiftRight<32>(y));
+        const auto ll = hn::MulEven(a, b);
+        const auto cross = hn::Add(hn::MulEven(a, bh), hn::MulEven(ah, b));
+        const auto mid = hn::Add(cross, hn::ShiftRight<32>(ll));
+        lo = hn::Or(hn::ShiftLeft<32>(mid), hn::And(ll, hn::Set(d, 0xffffffffULL)));
+        hi = hn::Add(hn::MulEven(ah, bh), hn::ShiftRight<32>(mid));
+    }
+
+    template <Q Mode, bool SUBNORMALS, bool WIDE, class D>
     HWY_INLINE bool multiply_block(
         D d,
         const APyFloatSpec& spec,
@@ -209,10 +254,27 @@ namespace HWY_NAMESPACE {
         const unsigned m = spec.man_bits;
         const auto zero = hn::Zero(d);
         const auto one = hn::Set(d, T(1));
-        const auto mx = hn::Or(ma, hn::IfThenElseZero(hn::Ne(ea, zero), hidden));
-        const auto my = hn::Or(mb, hn::IfThenElseZero(hn::Ne(eb, zero), hidden));
+        auto mx = hn::Or(ma, hn::IfThenElseZero(hn::Ne(ea, zero), hidden));
+        auto my = hn::Or(mb, hn::IfThenElseZero(hn::Ne(eb, zero), hidden));
+        auto bias = hn::Set(d, T(spec.bias));
+        auto high = zero;
         hn::Vec<D> product;
-        if constexpr (sizeof(T) == 4) {
+        if constexpr (WIDE) {
+            // Normalize inputs instead of shifting a 128-bit product left.
+            if constexpr (SUBNORMALS) {
+                if (!hn::AllTrue(d, hn::Ne(hn::Min(ea, eb), zero))) {
+                    const auto leading = hn::Set(d, T(63 - m));
+                    const auto sx = hn::Sub(hn::LeadingZeroCount(mx), leading);
+                    const auto sy = hn::Sub(hn::LeadingZeroCount(my), leading);
+                    mx = hn::Shl(mx, sx);
+                    my = hn::Shl(my, sy);
+                    ea = hn::Max(ea, one);
+                    eb = hn::Max(eb, one);
+                    bias = hn::Add(bias, hn::Add(sx, sy));
+                }
+            }
+            wide_product(d, mx, my, product, high);
+        } else if constexpr (sizeof(T) == 4) {
             product = hn::Mul(mx, my);
         } else {
             // Only the low 32 bits of each 64-bit lane are significant.
@@ -223,9 +285,8 @@ namespace HWY_NAMESPACE {
             product = hn::MulEven(hn::BitCast(d32, mx), hn::BitCast(d32, my));
 #endif
         }
-        const auto is_zero = hn::Eq(product, zero);
-        auto bias = hn::Set(d, T(spec.bias));
-        if constexpr (SUBNORMALS) {
+        const auto is_zero = hn::Eq(hn::Or(product, high), zero);
+        if constexpr (SUBNORMALS && !WIDE) {
             // Normalize a subnormal product only once, not each operand.
             if (!hn::AllTrue(d, hn::Ne(hn::Min(ea, eb), zero))) {
                 ea = hn::Max(ea, one);
@@ -237,24 +298,36 @@ namespace HWY_NAMESPACE {
                 bias = hn::Add(bias, left);
             }
         }
-        const auto carry = hn::ShiftRightSame(product, int(2 * m + 1));
+        const auto carry = hn::ShiftRightSame(
+            WIDE ? high : product, int(2 * m + 1) - (WIDE ? 64 : 0)
+        );
         const auto sum = hn::Add(hn::Add(ea, eb), carry);
         auto discard = hn::Add(hn::Set(d, T(m)), carry);
         // Keep the exponent unsigned. A subnormal needs extra discarded bits,
         // not a second rounding. Defer extreme shifts to the scalar underflow rules.
         const auto base = hn::Add(bias, one);
-        const auto adjusted = hn::Max(sum, base);
-        const auto extra = hn::IfThenZeroElse(is_zero, hn::Sub(adjusted, sum));
-        discard = hn::Add(discard, extra);
-        if (!hn::AllTrue(d, hn::Lt(discard, hn::Set(d, T(width))))) {
-            return false;
+        auto adjusted = sum;
+        if (!WIDE || !hn::AllTrue(d, hn::Ge(sum, base))) {
+            adjusted = hn::Max(sum, base);
+            const auto extra = hn::IfThenZeroElse(is_zero, hn::Sub(adjusted, sum));
+            discard = hn::Add(discard, extra);
+            if (!hn::AllTrue(d, hn::Lt(discard, hn::Set(d, T(width))))) {
+                return false;
+            }
         }
         const auto unit = hn::Shl(one, discard);
         const auto tail = hn::And(product, hn::Sub(unit, one));
-        const auto half = hn::Max(one, hn::ShiftRight<1>(unit));
+        auto half = hn::ShiftRight<1>(unit);
+        if constexpr (!WIDE) {
+            half = hn::Max(one, half); // No discarded bits when m == 0.
+        }
+        auto keep = hn::Shr(product, discard);
+        if constexpr (WIDE) {
+            // 32 <= discard < 64. All rounding bits still reside in the low word.
+            keep = hn::Or(keep, hn::Shl(high, hn::Sub(hn::Set(d, T(64)), discard)));
+        }
         const auto rounded = hn::IfThenZeroElse(
-            is_zero,
-            round_magnitude<Mode>(d, hn::Shr(product, discard), tail, half, sign)
+            is_zero, round_magnitude<Mode>(d, keep, tail, half, sign)
         );
         // The retained hidden bit supplies one exponent unit, two on a carry.
         const auto exp = hn::IfThenZeroElse(
@@ -268,7 +341,7 @@ namespace HWY_NAMESPACE {
         return true;
     }
 
-    template <typename T, Q Mode, bool SUBNORMALS = true, class Op>
+    template <typename T, Q Mode, bool WIDE = false, bool SUBNORMALS = true, class Op>
     HWY_NOINLINE void binary_loop(
         const Op& op,
         const APyFloatData* lhs,
@@ -280,6 +353,13 @@ namespace HWY_NAMESPACE {
         // Bound the deinterleaving scratch buffers on scalable-vector targets.
         constexpr hn::CappedTag<T, 64 / sizeof(T)> d;
         const auto lanes = hn::Lanes(d);
+        // Two emulated wide products do not beat the scalar RNE fast path.
+        // Use the active lane count, including on scalable-vector targets.
+        if constexpr (WIDE && Mode == Q::RND_CONV && !native_wide_multiply) {
+            if (lanes <= 2) {
+                return op.scalar(op.context, lhs, rhs, dst, n);
+            }
+        }
         bool repeat_pair = false;
         bool subtract = false;
         if constexpr (std::is_same_v<Op, FloatAddSub>) {
@@ -334,7 +414,7 @@ namespace HWY_NAMESPACE {
                 continue;
             }
             if constexpr (std::is_same_v<Op, FloatMultiply>) {
-                if (!multiply_block<Mode, SUBNORMALS>(
+                if (!multiply_block<Mode, SUBNORMALS, WIDE>(
                         d,
                         op.spec,
                         dst + i,
@@ -456,6 +536,9 @@ namespace HWY_NAMESPACE {
                         if (op.spec.man_bits <= 31) {
                             return binary_loop<std::uint64_t, q>(op, lhs, rhs, dst, n);
                         }
+                        return binary_loop<std::uint64_t, q, /* WIDE = */ true>(
+                            op, lhs, rhs, dst, n
+                        );
 #endif
                     }
                 } else if constexpr (q != Q::STOCH_WEIGHTED) {

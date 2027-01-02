@@ -496,7 +496,7 @@ def test_same_format_vector_add_sub(op, mode, m):
 
 @pytest.mark.float_array
 @pytest.mark.parametrize("mode", list(QuantizationMode))
-@pytest.mark.parametrize("m", [0, 1, 7, 15, 16, 23, 30, 31, 32])
+@pytest.mark.parametrize("m", [0, 1, 7, 15, 16, 23, 30, 31, 32, 33, 52, 60, 61])
 def test_same_format_vector_multiply(mode, m):
     # Exact products, ties, normalization carries and both sides of the
     # normal/subnormal boundary. Keep specials out of the first SIMD blocks.
@@ -523,6 +523,19 @@ def test_same_format_vector_multiply(mode, m):
         (inf - 1, factor),
         (inf - 1, one),
     ]
+    if m >= 32:
+        # Carry between 32-bit digits, a zero low word, and products either
+        # side of a tie that differ only in the discarded low bits.
+        pairs += [
+            (one + 0xFFFFFFFF, one + 0xFFFFFFFF),
+            (one + 0x80000000, one + 0x80000000),
+            (one, one + hidden // 4),
+            (one + 1, factor - 1),
+            (one + 1, factor + 1),
+            (1, (bias + m) << m),
+            (hidden - 1, one + hidden),
+            (hidden, (bias + m - 63) << m),
+        ]
     pairs = [(x | a, y | b) for a in (0, sign) for b in (0, sign) for x, y in pairs]
     pairs += [(1, 1), (inf, 0), (0, inf), (inf, one), (one, half)]
     lhs = APyFloatArray.from_bits([x for x, _ in pairs], e, m, bias)
@@ -540,7 +553,7 @@ def test_same_format_vector_multiply(mode, m):
 
 
 @pytest.mark.float_array
-@pytest.mark.parametrize("m", [15, 16, 31])
+@pytest.mark.parametrize("m", [15, 16, 31, 32, 52, 61])
 @pytest.mark.parametrize("mode", list(QuantizationMode))
 def test_vector_multiply_broadcast(m, mode):
     row = APyFloatArray.from_float([1.25, -1.75, 0.0, 0.125, 1.375] * 5, 8, m)

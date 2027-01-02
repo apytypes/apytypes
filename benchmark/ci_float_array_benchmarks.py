@@ -1,6 +1,12 @@
 import numpy as np
+import pytest
 
-from apytypes import APyFloat, APyFloatArray
+from apytypes import (
+    APyFloat,
+    APyFloatArray,
+    APyFloatQuantizationContext,
+    QuantizationMode,
+)
 
 
 def test_float_matrix_multiplication_20(benchmark) -> None:
@@ -43,6 +49,26 @@ def test_float_matrix_elementwise_multiplication_200(benchmark) -> None:
     b = APyFloatArray.from_float(np.random.rand(200, 200) - 0.5, 4, 7)
 
     benchmark(lambda x, y: x * y, a, b)
+
+
+@pytest.mark.parametrize("man_bits", [32, 52, 61])
+@pytest.mark.parametrize("mode", [QuantizationMode.RND_CONV, QuantizationMode.TRN_ZERO])
+def test_wide_float_array_multiplication(benchmark, man_bits, mode) -> None:
+    rng = np.random.default_rng(42)
+
+    def operand():
+        # Generate the fields directly so even the low bits beyond binary64 vary.
+        return APyFloatArray(
+            rng.integers(2, size=40_000).tolist(),
+            rng.integers(1019, 1028, size=40_000).tolist(),
+            rng.integers(1 << man_bits, size=40_000, dtype=np.int64).tolist(),
+            exp_bits=11,
+            man_bits=man_bits,
+        )
+
+    a, b = operand(), operand()
+    with APyFloatQuantizationContext(mode):
+        benchmark(lambda x, y: x * y, a, b)
 
 
 # def test_float_matrix_negation_20(benchmark):
