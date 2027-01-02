@@ -37,6 +37,14 @@ class GroupSum {
     }
 
 public:
+    // Reuse the classification pass for both sparse block selection and
+    // accumulation. Capacity is retained by the worker across dot products.
+    struct Term {
+        std::int64_t scale;
+        bool sign, zero;
+    };
+    std::vector<Term> terms;
+
     // Use a bounded dense buffer for nearby terms. Otherwise store just
     // the occupied blocks and their carry space, independent of gap length.
     template <class ProductScale>
@@ -183,7 +191,8 @@ static inline APyFloatData floating_point_fused_dot(
     bool inf_sign = c.sign;
     bool same_sign = true;
     bool nonzero = !is_zero(c);
-    auto base = scale(c, c_spec);
+    const auto addend_scale = scale(c, c_spec);
+    auto base = addend_scale;
     auto highest = base;
     const auto rhs = [&](std::size_t i) -> const APyFloatData& {
         return b[Component == DotComponent::COMPLEX_IMAG ? (i ^ 1) : i];
@@ -192,8 +201,11 @@ static inline APyFloatData floating_point_fused_dot(
         const bool subtract = Component == DotComponent::COMPLEX_REAL && (i & 1);
         return (a[i].sign != rhs(i).sign) != subtract;
     };
-    const auto product_scale
-        = [&](std::size_t i) { return scale(a[i], a_spec) + scale(rhs(i), b_spec); };
+    auto& sum = group_scratch();
+    auto& terms = sum.terms;
+    if (terms.size() < n) {
+        terms.resize(n);
+    }
     // Classify all contributions before returning an infinity. A later
     // invalid product or opposite infinity still turns the group into NaN.
     for (std::size_t i = 0; i < n; ++i) {
@@ -207,11 +219,16 @@ static inline APyFloatData floating_point_fused_dot(
             }
             infinite = true;
             inf_sign = sign;
-        } else if (!zero) {
-            const auto e = product_scale(i);
-            base = nonzero ? std::min(base, e) : e;
-            highest = nonzero ? std::max(highest, e) : e;
-            nonzero = true;
+        } else {
+            auto& term = terms[i];
+            term.sign = sign;
+            term.zero = zero;
+            if (!zero) {
+                term.scale = scale(a[i], a_spec) + scale(rhs(i), b_spec);
+                base = nonzero ? std::min(base, term.scale) : term.scale;
+                highest = nonzero ? std::max(highest, term.scale) : term.scale;
+                nonzero = true;
+            }
         }
     }
     if (infinite) {
@@ -223,11 +240,9 @@ static inline APyFloatData floating_point_fused_dot(
         );
     }
 
-    // Workers retain capacity across groups, but never share partial sums.
-    auto& sum = group_scratch();
-    const auto addend = is_zero(c) ? -1 : scale(c, c_spec) - base;
+    const auto addend = is_zero(c) ? -1 : addend_scale - base;
     const auto offset = [&](std::size_t i) -> std::int64_t {
-        return is_zero(a[i]) || is_zero(rhs(i)) ? -1 : product_scale(i) - base;
+        return terms[i].zero ? -1 : terms[i].scale - base;
     };
     sum.reset(highest - base, addend, n, offset);
     if (addend >= 0) {
@@ -237,7 +252,7 @@ static inline APyFloatData floating_point_fused_dot(
         const auto shift = offset(i);
         if (shift >= 0) {
             sum.add(
-                product_sign(i), shift, true_man(a[i], a_spec), true_man(rhs(i), b_spec)
+                terms[i].sign, shift, true_man(a[i], a_spec), true_man(rhs(i), b_spec)
             );
         }
     }

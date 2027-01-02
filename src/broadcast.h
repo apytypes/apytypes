@@ -74,35 +74,29 @@ static APY_INLINE std::vector<std::size_t> smallest_broadcastable_shape(
 //! Map a row of a broadcast result back to its source, in units of array items.
 //! Missing and singleton axes have stride zero, so their data is reused.
 class BroadcastStrides {
+    StridedTraversal rows;
+    std::size_t inner_step;
+
 public:
-    BroadcastStrides(const std::vector<std::size_t>& src_shape, std::size_t ndim)
-        : strides(ndim, 0)
+    BroadcastStrides(
+        const std::vector<std::size_t>& src_shape,
+        const std::vector<std::size_t>& dst_shape
+    )
+        : rows(src_shape.size())
+        , inner_step(src_shape.back() != 1)
     {
-        std::size_t stride = 1;
-        const auto padding = ndim - src_shape.size();
-        for (std::size_t i = src_shape.size(); i--;) {
-            if (src_shape[i] != 1) {
-                strides[padding + i] = stride;
-                stride *= src_shape[i];
-            }
+        const auto padding = dst_shape.size() - src_shape.size();
+        std::size_t stride = src_shape.back();
+        // Missing leading axes repeat the entire traversal automatically.
+        for (std::size_t i = src_shape.size() - 1; i-- > 0;) {
+            rows.add_axis(dst_shape[padding + i], src_shape[i] == 1 ? 0 : stride);
+            stride *= src_shape[i];
         }
+        rows.trim_outer_repeats();
     }
 
-    std::size_t inner() const { return strides.back(); }
-
-    std::size_t
-    row_offset(std::size_t row, const std::vector<std::size_t>& dst_shape) const
-    {
-        std::size_t offset = 0;
-        for (std::size_t i = dst_shape.size() - 1; i-- && row != 0;) {
-            offset += (row % dst_shape[i]) * strides[i];
-            row /= dst_shape[i];
-        }
-        return offset;
-    }
-
-private:
-    std::vector<std::size_t> strides;
+    std::size_t inner() const { return inner_step; }
+    std::size_t next_row() { return rows.next(); }
 };
 
 //! Perform a broadcast by copying data. This function assumes that `src_shape` can be
@@ -126,10 +120,10 @@ static APY_INLINE void broadcast_data_copy(
         return; // early exit
     }
 
-    BroadcastStrides strides(src_shape, dst_shape.size());
+    BroadcastStrides strides(src_shape, dst_shape);
     const auto cols = dst_shape.back();
     for (std::size_t row = 0; row < dst_elements / cols; ++row) {
-        auto first = src + strides.row_offset(row, dst_shape) * itemsize;
+        auto first = src + strides.next_row() * itemsize;
         if (strides.inner()) {
             dst = std::copy_n(first, cols * itemsize, dst);
         } else {

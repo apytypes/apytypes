@@ -115,31 +115,63 @@ public:
         return idx < 0 ? idx + _shape[dim] : idx;
     }
 
-    //! Compute the resulting shape when slicing `*this` with non-empty C++ tuple `key`.
-    //! Calling this function requires that `key.size() <= _shape.size()`
-    std::vector<std::size_t>
-    compute_slice_shape(const std::vector<std::variant<nb::int_, nb::slice>>& key) const
-    {
-        APY_ASSERT(key.size() <= _shape.size());
+    // Each explicit slice contributes one signed storage stride. Integer
+    // indices only move the origin; trailing axes form one contiguous block.
+    struct SlicePlan {
         std::vector<std::size_t> shape;
+        std::vector<std::ptrdiff_t> steps;
+        std::ptrdiff_t first = 0;
+        std::size_t block = 0;
 
-        // Elements in the key tuple
-        for (std::size_t i = 0; i < key.size(); i++) {
-            if (std::holds_alternative<nb::int_>(key[i])) {
-                continue;
-            } else { /* std::hold_alternative<nb::slice>(key[i]) */
-                auto&& slice = std::get<nb::slice>(key[i]);
-                auto [_, __, ___, len] = slice.compute(_shape[i]);
-                shape.push_back(len);
+        template <class Copy>
+        void visit(Copy& copy, std::ptrdiff_t offset, std::size_t dim = 0) const
+        {
+            if (dim == steps.size()) {
+                copy(offset, block);
+                return;
+            }
+            for (std::size_t i = 0; i < shape[dim]; ++i) {
+                visit(copy, offset + std::ptrdiff_t(i) * steps[dim], dim + 1);
             }
         }
 
-        // Any dimension in `*this` not referred to in `key` simply "come along"
-        for (std::size_t i = key.size(); i < _shape.size(); i++) {
-            shape.push_back(_shape[i]);
+        template <class Copy> void for_each_block(Copy copy) const
+        {
+            if (block) {
+                visit(copy, first);
+            }
         }
+    };
 
-        return shape;
+    SlicePlan prepare_slice(
+        const std::vector<std::variant<nb::int_, nb::slice>>& key, std::string_view name
+    ) const
+    {
+        SlicePlan plan;
+        const auto strides = strides_from_shape(_shape, _itemsize);
+        plan.block = key.empty() ? _data.size() : strides[key.size() - 1];
+        bool empty = false;
+        for (std::size_t i = 0; i < key.size(); ++i) {
+            if (const auto* index = std::get_if<nb::int_>(&key[i])) {
+                // An earlier empty slice never descends to this index.
+                if (!empty) {
+                    plan.first += adjust_integer_index(std::ptrdiff_t(*index), i, name)
+                        * strides[i];
+                }
+            } else {
+                const auto [start, stop, step, len]
+                    = std::get<nb::slice>(key[i]).compute(_shape[i]);
+                empty |= !len;
+                plan.shape.push_back(len);
+                if (!empty) {
+                    plan.first += start * std::ptrdiff_t(strides[i]);
+                }
+                // A step can be arbitrarily large for a singleton slice.
+                plan.steps.push_back(len > 1 ? step * std::ptrdiff_t(strides[i]) : 0);
+            }
+        }
+        plan.shape.insert(plan.shape.end(), _shape.begin() + key.size(), _shape.end());
+        return plan;
     }
 
     //! Convert a `nb::tuple` of `nb::int_`, `nb::slice`, and `nb::ellipsis` to
@@ -235,96 +267,6 @@ public:
         }
     }
 
-    //! Working part of `get_item_tuple`, using recursive descent to copy items from
-    //! `input_it` to `output_it`. Return the number of elements copied. Assumes that
-    //! `dim < tuple.size()`.
-    std::size_t get_item_tuple_recursive_descent(
-        const std::vector<std::variant<nb::int_, nb::slice>>& tuple,
-        const std::vector<std::size_t>& strides,
-        typename vector_type::const_iterator input_it,
-        typename vector_type::iterator output_it,
-        std::size_t dim = 0
-    ) const
-    {
-        auto&& element = tuple[dim];
-        if (dim == tuple.size() - 1) {
-            /*
-             * Final dimension in the tuple slice of the recursive descent. Do the
-             * actual copying of data.
-             */
-            if (std::holds_alternative<nb::int_>(element)) {
-                auto idx = static_cast<std::ptrdiff_t>(std::get<nb::int_>(element));
-                idx = adjust_integer_index(idx, dim, "__getitem__");
-                auto src = input_it + _itemsize * idx * strides[dim];
-                std::copy_n(src, _itemsize * strides[dim], output_it);
-                return strides[dim];
-            } else { /* std::holds_alternative<nb::slice>(element) */
-                auto&& slice = std::get<nb::slice>(element);
-                auto [start, stop, step, len] = slice.compute(_shape[dim]);
-                std::size_t elements_copied = 0;
-                if (step < 0) {
-                    for (std::ptrdiff_t src_i = start; src_i > stop; src_i += step) {
-                        auto src = input_it + _itemsize * src_i * strides[dim];
-                        auto dst = output_it + _itemsize * elements_copied;
-                        std::copy_n(src, _itemsize * strides[dim], dst);
-                        elements_copied += strides[dim];
-                    }
-                } else { /* step >= 0 */
-                    for (std::ptrdiff_t src_i = start; src_i < stop; src_i += step) {
-                        auto src = input_it + _itemsize * src_i * strides[dim];
-                        auto dst = output_it + _itemsize * elements_copied;
-                        std::copy_n(src, _itemsize * strides[dim], dst);
-                        elements_copied += strides[dim];
-                    }
-                }
-                return elements_copied;
-            }
-        } else {
-            /*
-             * This is not yet the final dimension of the tuple slice in this recursive
-             * descent. We need to go deeper...
-             */
-            if (std::holds_alternative<nb::int_>(element)) {
-                auto idx = static_cast<std::ptrdiff_t>(std::get<nb::int_>(element));
-                idx = adjust_integer_index(idx, dim, "__getitem__");
-                return get_item_tuple_recursive_descent(
-                    tuple,
-                    strides,
-                    input_it + _itemsize * idx * strides[dim],
-                    output_it,
-                    dim + 1
-                );
-            } else { /* std::holds_alternative<nb::slice>(tuple_element) */
-                auto&& slice = std::get<nb::slice>(element);
-                auto [start, stop, step, len] = slice.compute(_shape[dim]);
-                std::size_t elements_copied = 0;
-                if (step < 0) {
-                    for (std::ptrdiff_t src_i = start; src_i > stop; src_i += step) {
-                        elements_copied += get_item_tuple_recursive_descent(
-                            tuple,
-                            strides,
-                            input_it + _itemsize * src_i * strides[dim],
-                            output_it + _itemsize * elements_copied,
-                            dim + 1
-                        );
-                    }
-                } else { /* step >= 0 */
-                    for (std::ptrdiff_t src_i = start; src_i < stop; src_i += step) {
-                        elements_copied += get_item_tuple_recursive_descent(
-                            tuple,
-                            strides,
-                            input_it + _itemsize * src_i * strides[dim],
-                            output_it + _itemsize * elements_copied,
-                            dim + 1
-                        );
-                    }
-                }
-
-                return elements_copied;
-            }
-        }
-    }
-
     //! Return item(s) from a `std::vector` of `nb::int_` and `nb::slice`. Assumes
     //! that `tuple.size() <= _shape.size()`.
     std::variant<ARRAY_TYPE, scalar_variant_t<ARRAY_TYPE>>
@@ -340,39 +282,18 @@ public:
             return RESULT_TYPE(std::in_place_type<ARRAY_TYPE>, result);
         }
 
-        // Compute the resulting shape
-        std::vector<std::size_t> result_shape = compute_slice_shape(tuple);
-
-        // Compute the stride of `*this`
-        std::vector<std::size_t> strides = strides_from_shape(_shape);
-
-        if (result_shape.size() == 0) {
-            /*
-             * The result is scalar
-             */
+        const auto plan = prepare_slice(tuple, "__getitem__");
+        if (plan.shape.empty()) {
             SCALAR_TYPE result = static_cast<const ARRAY_TYPE*>(this)->create_scalar();
-            std::size_t item_idx = 0;
-            for (std::size_t i = 0; i < tuple.size(); i++) {
-                APY_ASSERT(std::holds_alternative<nb::int_>(tuple[i]));
-                auto axis = static_cast<std::ptrdiff_t>(std::get<nb::int_>(tuple[i]));
-                axis = adjust_integer_index(axis, i, "__getitem__");
-                item_idx += strides[i] * axis;
-            }
-            result.copy_n_from(std::begin(_data) + item_idx * _itemsize, _itemsize);
+            result.copy_n_from(_data.cbegin() + plan.first, _itemsize);
             return RESULT_TYPE(std::in_place_type<SCALAR_TYPE>, result);
-        } else {
-            /*
-             * The result is an array
-             */
-            ARRAY_TYPE result = create_array_for_overwrite(result_shape);
-
-            // Perform the recursive descent of data-copying along each dimension
-            get_item_tuple_recursive_descent(
-                tuple, strides, std::cbegin(_data), std::begin(result._data)
-            );
-
-            return RESULT_TYPE(std::in_place_type<ARRAY_TYPE>, result);
         }
+        ARRAY_TYPE result = create_array_for_overwrite(plan.shape);
+        auto dst = result._data.begin();
+        plan.for_each_block([&](auto offset, auto count) {
+            dst = std::copy_n(_data.cbegin() + offset, count, dst);
+        });
+        return RESULT_TYPE(std::in_place_type<ARRAY_TYPE>, std::move(result));
     }
 
     //! Return items from `*this` indexed by a boolean ndarray.
@@ -488,96 +409,6 @@ public:
      * *                    `__setitem__` family of methods                         * *
      * ****************************************************************************** */
 
-    //! Working part of `set_item`, using recursive descent to copy items from
-    //! `input_it` to `output_it`. Return the number of elements copied. Assumes that
-    //! `dim < key.size()`.
-    std::size_t set_item_recursive_descent(
-        const std::vector<std::variant<nb::int_, nb::slice>>& key,
-        const std::vector<std::size_t>& strides,
-        typename vector_type::const_iterator input_it,
-        typename vector_type::iterator output_it,
-        std::size_t dim = 0
-    )
-    {
-        auto&& element = key[dim];
-        if (dim == key.size() - 1) {
-            /*
-             * Final dimension in the tuple key of the recursive descent. Do the
-             * actual copying of data.
-             */
-            if (std::holds_alternative<nb::int_>(element)) {
-                auto idx = static_cast<std::ptrdiff_t>(std::get<nb::int_>(element));
-                idx = adjust_integer_index(idx, dim, "__setitem__");
-                auto dst = output_it + _itemsize * strides[dim] * idx;
-                std::copy_n(input_it, _itemsize * strides[dim], dst);
-                return strides[dim];
-            } else { /* std::holds_alternative<nb::slice>(element) */
-                auto&& slice = std::get<nb::slice>(element);
-                auto [start, stop, step, len] = slice.compute(_shape[dim]);
-                std::size_t elements_copied = 0;
-                if (step < 0) {
-                    for (std::ptrdiff_t dst_i = start; dst_i > stop; dst_i += step) {
-                        auto src = input_it + _itemsize * elements_copied;
-                        auto dst = output_it + _itemsize * dst_i * strides[dim];
-                        std::copy_n(src, _itemsize * strides[dim], dst);
-                        elements_copied += strides[dim];
-                    }
-                } else { /* step >= 0 */
-                    for (std::ptrdiff_t dst_i = start; dst_i < stop; dst_i += step) {
-                        auto src = input_it + _itemsize * elements_copied;
-                        auto dst = output_it + _itemsize * dst_i * strides[dim];
-                        std::copy_n(src, _itemsize * strides[dim], dst);
-                        elements_copied += strides[dim];
-                    }
-                }
-                return elements_copied;
-            }
-        } else {
-            /*
-             * This is not yet the final dimension of the tuple slice in this recursive
-             * descent. We need to go deeper...
-             */
-            if (std::holds_alternative<nb::int_>(element)) {
-                auto idx = static_cast<std::ptrdiff_t>(std::get<nb::int_>(element));
-                idx = adjust_integer_index(idx, dim, "__setitem__");
-                return set_item_recursive_descent(
-                    key,
-                    strides,
-                    input_it,
-                    output_it + _itemsize * idx * strides[dim],
-                    dim + 1
-                );
-            } else { /* std::holds_alternative<nb::slice>(tuple_element) */
-                auto&& slice = std::get<nb::slice>(element);
-                auto [start, stop, step, len] = slice.compute(_shape[dim]);
-                std::size_t elements_copied = 0;
-                if (step < 0) {
-                    for (std::ptrdiff_t dst_i = start; dst_i > stop; dst_i += step) {
-                        elements_copied += set_item_recursive_descent(
-                            key,
-                            strides,
-                            input_it + _itemsize * elements_copied,
-                            output_it + _itemsize * dst_i * strides[dim],
-                            dim + 1
-                        );
-                    }
-                } else { /* step >= 0 */
-                    for (std::ptrdiff_t dst_i = start; dst_i < stop; dst_i += step) {
-                        elements_copied += set_item_recursive_descent(
-                            key,
-                            strides,
-                            input_it + _itemsize * elements_copied,
-                            output_it + _itemsize * dst_i * strides[dim],
-                            dim + 1
-                        );
-                    }
-                }
-
-                return elements_copied;
-            }
-        }
-    }
-
     void set_item_from_array(
         const std::vector<std::variant<nb::int_, nb::slice>>& key, const ARRAY_TYPE& val
     )
@@ -594,24 +425,21 @@ public:
         }
         APY_ASSERT(_itemsize == val._itemsize);
 
-        // Compute the slice shape
-        std::vector<std::size_t> slice_shape = compute_slice_shape(key);
+        auto plan = prepare_slice(key, "__setitem__");
+        auto& slice_shape = plan.shape;
         if (!slice_shape.size()) {
             // `slice_shape` is empty *iff* integers are used to slice all dimensions
             slice_shape.push_back(1);
         }
 
-        // Compute the stride of `*this`
-        std::vector<std::size_t> strides = strides_from_shape(_shape);
-
+        auto assign = [&](auto src) {
+            plan.for_each_block([&](auto offset, auto count) {
+                std::copy_n(src, count, _data.begin() + offset);
+                src += count;
+            });
+        };
         if (val._shape == slice_shape) {
-            /*
-             * Shape of value array and `*this` slice matches up exactly, simply copy
-             * the data using recursive descent.
-             */
-            set_item_recursive_descent(
-                key, strides, std::begin(val._data), std::begin(_data)
-            );
+            assign(val._data.cbegin());
         } else if (is_broadcastable(val._shape, slice_shape)) {
             /*
              * The value shape can be broadcast to the slice shape. Broadcast first, and
@@ -625,9 +453,7 @@ public:
                 slice_shape,                       // dst_shape
                 _itemsize                          // itemsize
             );
-            set_item_recursive_descent(
-                key, strides, std::begin(val_broadcasted._data), std::begin(_data)
-            );
+            assign(val_broadcasted._data.cbegin());
         } else {
             std::string error_msg = fmt::format(
                 "{}.__setitem__: `val` shape not broadcastable to `key` slice",
@@ -981,12 +807,12 @@ public:
     void broadcast_rows(const OTHER_ARRAY_TYPE& rhs, ARRAY_TYPE& result, RowOp op) const
     {
         const auto& shape = result._shape;
-        const BroadcastStrides lhs_strides(_shape, shape.size());
-        const BroadcastStrides rhs_strides(rhs._shape, shape.size());
+        BroadcastStrides lhs_strides(_shape, shape);
+        BroadcastStrides rhs_strides(rhs._shape, shape);
         const auto cols = shape.back();
         for (std::size_t row = 0; row < result._nitems / cols; ++row) {
-            op(this->data() + lhs_strides.row_offset(row, shape) * _itemsize,
-               rhs.data() + rhs_strides.row_offset(row, shape) * rhs._itemsize,
+            op(this->data() + lhs_strides.next_row() * _itemsize,
+               rhs.data() + rhs_strides.next_row() * rhs._itemsize,
                result.data() + row * cols * result._itemsize,
                cols,
                lhs_strides.inner(),
@@ -1025,49 +851,7 @@ public:
     template <typename Op, typename OTHER_ARRAY_TYPE>
     ARRAY_TYPE broadcast_fixed(
         const OTHER_ARRAY_TYPE& rhs, std::string_view name, int bits, int int_bits
-    ) const
-    {
-        ARRAY_TYPE result(
-            APyBufferForOverwrite {},
-            binary_broadcast_shape(rhs, name),
-            { bits, int_bits }
-        );
-        if constexpr (
-            std::is_same_v<Op, std::plus<>> || std::is_same_v<Op, std::minus<>>
-            || std::is_same_v<Op, std::bit_and<>> || std::is_same_v<Op, std::bit_or<>>
-            || std::is_same_v<Op, std::bit_xor<>>
-        ) {
-            if (unsigned(bits) <= APY_LIMB_SIZE_BITS) {
-                constexpr std::size_t components
-                    = std::is_same_v<ARRAY_TYPE, APyFixedArray> ? 1 : 2;
-                const auto lhs_shift = result.frac_bits()
-                    - static_cast<const ARRAY_TYPE*>(this)->frac_bits();
-                const auto rhs_shift = result.frac_bits() - rhs.frac_bits();
-                broadcast_rows(
-                    rhs,
-                    result,
-                    [&](auto lhs,
-                        auto right,
-                        auto dst,
-                        auto n,
-                        auto lhs_inc,
-                        auto rhs_inc) {
-                        for (std::size_t i = 0; i < n; ++i) {
-                            for (std::size_t c = 0; c < components; ++c) {
-                                dst[i * components + c] = Op {}(
-                                    lhs[i * lhs_inc * components + c] << lhs_shift,
-                                    right[i * rhs_inc * components + c] << rhs_shift
-                                );
-                            }
-                        }
-                    }
-                );
-                return result;
-            }
-        }
-        broadcast_scalars(rhs, result, Op {});
-        return result;
-    }
+    ) const;
 
     template <class Op>
     ARRAY_TYPE bitwise_fixed(const ARRAY_TYPE& rhs, std::string_view name) const
@@ -1901,39 +1685,10 @@ public:
     )>;
 
 private:
-    //! Return the padding needed to display the widest (in terms of number of `char`
-    //! characters) in `*this` array.
-    std::size_t _array_format_get_padding(formatter_t formatter) const
-    {
-        std::size_t padding = 0;
-        for (std::size_t i = 0; i < _nitems; i++) {
-            auto cbegin_it = std::cbegin(_data) + (i + 0) * _itemsize;
-            auto cend_it = std::cbegin(_data) + (i + 1) * _itemsize;
-            padding = std::max(padding, formatter(cbegin_it, cend_it).length());
-        }
-        return padding;
-    }
-
-    //! Return a `std::vector<std::string>` of all elements in this vector formatted
-    //! using `formatter`. All elements are right-padded and are equally long
-    std::vector<std::string>
-    _array_format_apply_formatter(formatter_t formatter, std::size_t padding) const
-    {
-        // Apply formatter to each element
-        std::vector<std::string> result(_nitems);
-        for (std::size_t i = 0; i < _nitems; i++) {
-            auto cbegin = std::cbegin(_data) + (i + 0) * _itemsize;
-            auto cend = std::cbegin(_data) + (i + 1) * _itemsize;
-            result[i] = fmt::format("{:>{}}", formatter(cbegin, cend), padding);
-        }
-
-        return result;
-    }
-
     //! Array formatting heavy-lifting through recursive descending through the axes
     std::vector<std::string> _array_format_recursive_descent(
         typename std::vector<std::string>::const_iterator cbegin,
-        formatter_t fmt_f,
+        const std::vector<std::size_t>& strides,
         std::size_t axis,
         const std::string& indent,
         std::size_t n_cols,
@@ -1981,13 +1736,18 @@ private:
             return result;
         } else { /* !is_innermost_dim */
             std::vector<std::string> result = {};
-            auto axis_nitems
-                = fold_shape(std::begin(_shape) + axis + 1, std::end(_shape));
+            const auto axis_nitems = strides[axis];
 
             for (std::size_t i = 0; i < leading_items; i++) {
                 auto cnext = cbegin + (i * axis_nitems);
                 std::vector<std::string> lines = _array_format_recursive_descent(
-                    cnext, fmt_f, axis + 1, indent + ' ', n_cols, is_summary, edge_items
+                    cnext,
+                    strides,
+                    axis + 1,
+                    indent + ' ',
+                    n_cols,
+                    is_summary,
+                    edge_items
                 );
                 for (std::size_t j = 0; j < lines.size(); j++) {
                     const char prefix_char = (i == 0 && j == 0) ? '[' : ' ';
@@ -2010,7 +1770,13 @@ private:
                 auto offset = (i + _shape[axis] - trailing_items) * axis_nitems;
                 auto cnext = cbegin + offset;
                 std::vector<std::string> lines = _array_format_recursive_descent(
-                    cnext, fmt_f, axis + 1, indent + ' ', n_cols, is_summary, edge_items
+                    cnext,
+                    strides,
+                    axis + 1,
+                    indent + ' ',
+                    n_cols,
+                    is_summary,
+                    edge_items
                 );
                 for (std::size_t j = 0; j < lines.size(); j++) {
                     const char prefix_char = (offset == 0 && j == 0) ? '[' : ' ';
@@ -2053,20 +1819,23 @@ public:
             return std::make_tuple(VEC_T(formatters.size(), { brackets }), 2 * _ndim);
         }
 
-        // Return necessary padding of elements
+        // Keep the text used to measure the shared column width.
         std::size_t padding = 0;
-        for (auto&& formatter : formatters) {
-            padding = std::max(padding, _array_format_get_padding(formatter));
+        std::vector<std::vector<std::string>> formats;
+        formats.reserve(formatters.size());
+        for (const auto& formatter : formatters) {
+            auto& values = formats.emplace_back();
+            values.reserve(_nitems);
+            for (auto it = _data.cbegin(); it != _data.cend(); it += _itemsize) {
+                auto& text = values.emplace_back(formatter(it, it + _itemsize));
+                padding = std::max(padding, text.size());
+            }
         }
-
-        // Apply formatter to each element (each format has length `elements_formatted`)
-        std::vector<std::vector<std::string>> formats {};
-        for (auto&& formatter : formatters) {
-            auto format = _array_format_apply_formatter(formatter, padding);
-            APY_ASSERT(format.size() == _nitems);
-            formats.emplace_back(std::move(format));
+        for (auto& values : formats) {
+            for (auto& text : values) {
+                text.insert(0, padding - text.size(), ' ');
+            }
         }
-        APY_ASSERT(formats.size() == formatters.size());
 
         // Determine number of elements to display on each line (number of columns)
         std::size_t element_width = formats[0][0].length();
@@ -2081,14 +1850,13 @@ public:
             n_cols = 1;
         }
 
-        // Format array using recursive decent along the axes
+        const auto strides = strides_from_shape(_shape);
         std::size_t format_len = 0;
         std::vector<std::vector<std::string>> result;
         for (std::size_t i = 0; i < formatters.size(); i++) {
-            auto&& formatter = formatters[i];
             std::vector<std::string> format_lines = _array_format_recursive_descent(
                 std::cbegin(formats[i]),
-                formatter,
+                strides,
                 0,
                 std::string(" "),
                 n_cols,

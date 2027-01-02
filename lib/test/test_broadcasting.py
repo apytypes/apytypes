@@ -170,3 +170,26 @@ def test_repeated_float_numerator_different_exponent_widths():
         [float("inf"), float("nan"), 1.0], exp_bits=4, man_bits=3
     )
     assert (a / b).is_identical(a.broadcast_to((2, 3)) / b.broadcast_to((2, 3)))
+
+
+@pytest.mark.parametrize("cls", [APyFixedArray, APyCFixedArray])
+@pytest.mark.parametrize(("m", "n"), [(9, 7), (41, 28), (72, 11), (135, 80)])
+def test_fixed_broadcast_limb_boundaries(cls, m, n):
+    a = [-(1 << (m - 1)), 3, (1 << (m - 1)) - 1]
+    b = [-3, (1 << (n - 1)) - 1]
+    if cls is APyCFixedArray:
+        a = [[x, y] for x, y in zip(a, [7, -5, 0], strict=True)]
+        b = [[b[0], b[1]], [b[1], 0]]
+    row = cls(a, bits=m, frac_bits=3)
+    column = cls(b, bits=n, frac_bits=n - 4).reshape((2, 1))
+    for lhs, rhs in [(row, column), (column, row)]:
+        for op in (add, sub, mul, truediv):
+            actual = op(lhs, rhs)
+            for i, j in product(range(2), range(3)):
+                x, y = row[j], column[i, 0]
+                expected = op(x, y) if lhs is row else op(y, x)
+                assert actual[i, j].is_identical(expected)
+
+    column[1, 0] = 0
+    with pytest.raises(ZeroDivisionError):
+        _ = row / column

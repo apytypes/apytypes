@@ -4,7 +4,6 @@
 
 #include "apybuffer.h"
 #include "apycfixed.h"
-#include "apycfixed_util.h"
 #include "apycfixedarray.h"
 #include "apyfixed_util.h"
 #include "apyfixedarray.h"
@@ -16,6 +15,7 @@
 #include "apytypes_util.h"
 #include "array_utils.h"
 #include "fixed_array_conversion.h"
+#include "fixed_broadcast.h"
 #include "python_util.h"
 #include "simd_hints.h"
 

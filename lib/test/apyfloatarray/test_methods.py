@@ -13,6 +13,13 @@ from apytypes import (
 )
 
 
+@pytest.mark.parametrize("method", ["min", "max", "nanmin", "nanmax"])
+def test_extreme_preserves_zero_sign_and_nan_payload(method):
+    a = APyFloatArray.from_bits([[0x80, 0], [0, 0x80], [0x79, 0xFA]], 4, 3)
+    result = getattr(a, method)(axis=1)
+    assert result.to_bits() == [0x80, 0, 0xFA if method.startswith("nan") else 0x79]
+
+
 @pytest.mark.float_array
 @pytest.mark.parametrize("cls", [APyFloatArray, APyCFloatArray])
 @pytest.mark.parametrize("method", ["empty", "zeros", "ones", "eye", "identity"])

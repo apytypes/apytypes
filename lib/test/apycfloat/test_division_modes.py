@@ -65,6 +65,30 @@ def test_array_division_modes(mode):
         )
 
 
+@pytest.mark.parametrize("mode", list(ComplexDivisionMode))
+@pytest.mark.parametrize(
+    "quantization",
+    [
+        QuantizationMode.RND_CONV,
+        QuantizationMode.STOCH_EQUAL,
+        QuantizationMode.STOCH_WEIGHTED,
+    ],
+)
+def test_repeated_divisor_with_special_numerators(mode, quantization):
+    a = APyCFloatArray.from_complex(
+        [1.375 - 0.875j, complex(float("inf"), 1), -0.75j, -2.25 + 1.5j], 5, 4, bias=12
+    )
+    b = APyCFloatArray.from_complex([0.75 + 1.625j, -1.875 + 0.25j], 4, 3, bias=8)
+    with APyCFloatDivisionContext(mode):
+        with APyFloatQuantizationContext(quantization, seed=42):
+            actual = a / b.reshape((2, 1))
+            following = a / b[0]
+        with APyFloatQuantizationContext(quantization, seed=42):
+            expected = a.broadcast_to((2, 4)) / b.reshape((2, 1)).broadcast_to((2, 4))
+            assert actual.is_identical(expected)
+            assert following.is_identical(a / b[:1].broadcast_to((4,)))
+
+
 def test_ratio_tie_signed_zero():
     x = APyCFloat.from_complex(1 + 1j, 5, 10)
     y = APyCFloat.from_complex(-1 + 1j, 5, 10)

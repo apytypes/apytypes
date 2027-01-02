@@ -995,112 +995,63 @@ APyFloatArray APyFloatArray::nancumprod(std::optional<nb::int_> py_axis) const
     return scan_float(*this, py_axis, true, true);
 }
 
+namespace {
+template <bool Maximum, bool SkipNaN>
+FloatFoldResult
+reduce_extreme(const APyFloatArray& src, const std::optional<PyShapeParam_t>& py_axis)
+{
+    const auto axes = cpp_axes_from_python(py_axis, src._ndim);
+    const auto spec = src.spec();
+    const FloatComparisonFormat<true> format { spec };
+    auto fold = [&](auto dst, auto term) {
+        const auto current = format.key(*dst);
+        const auto value = format.key(*term);
+        // Keep the first NaN for ordinary reductions and the last if all
+        // terms are NaN for nanmin/nanmax. Equal zeros retain their sign.
+        if (current.nan || value.nan) {
+            if (SkipNaN ? current.nan : !current.nan) {
+                *dst = *term;
+            }
+        } else if (
+            Maximum ? current.less_than(value, false) : value.less_than(current, false)
+        ) {
+            *dst = *term;
+        }
+    };
+    const APyFloat init(
+        Maximum && !SkipNaN,
+        format.max_exp,
+        SkipNaN ? 1 : 0,
+        spec.exp_bits,
+        spec.man_bits,
+        spec.bias
+    );
+    return src.array_fold(axes, fold, init, spec.exp_bits, spec.man_bits, spec.bias);
+}
+} // namespace
+
 std::variant<APyFloatArray, APyFloat>
 APyFloatArray::max(const std::optional<PyShapeParam_t>& py_axis) const
 {
-    // Extract axes to sum over
-    std::vector<std::size_t> axes = cpp_axes_from_python(py_axis, _ndim);
-
-    APyFloat dst(get_exp_bits(), get_man_bits(), get_bias());
-    APyFloat src(get_exp_bits(), get_man_bits(), get_bias());
-    auto max_fold = [&](auto dst_it, auto src_it) {
-        dst.set_data(*dst_it);
-        src.set_data(*src_it);
-        if (dst.is_nan()) {
-            *dst_it = *dst_it;
-        } else if (src.is_nan()) {
-            *dst_it = *src_it;
-        } else {
-            if (dst < src) {
-                *dst_it = *src_it;
-            }
-        }
-    };
-
-    exp_t max_exp = (exp_t(1) << exp_bits) - 1;
-    auto init_min = APyFloat(true, max_exp, 0, exp_bits, man_bits, bias);
-    return array_fold(axes, max_fold, init_min, exp_bits, man_bits, bias);
+    return reduce_extreme<true, false>(*this, py_axis);
 }
 
 std::variant<APyFloatArray, APyFloat>
 APyFloatArray::min(const std::optional<PyShapeParam_t>& py_axis) const
 {
-    // Extract axes to sum over
-    std::vector<std::size_t> axes = cpp_axes_from_python(py_axis, _ndim);
-
-    APyFloat dst(get_exp_bits(), get_man_bits(), get_bias());
-    APyFloat src(get_exp_bits(), get_man_bits(), get_bias());
-    auto max_fold = [&](auto dst_it, auto src_it) {
-        dst.set_data(*dst_it);
-        src.set_data(*src_it);
-        if (dst.is_nan()) {
-            *dst_it = *dst_it;
-        } else if (src.is_nan()) {
-            *dst_it = *src_it;
-        } else {
-            if (src < dst) {
-                *dst_it = *src_it;
-            }
-        }
-    };
-
-    exp_t max_exp = (exp_t(1) << exp_bits) - 1;
-    auto init_max = APyFloat(false, max_exp, 0, exp_bits, man_bits, bias);
-    return array_fold(axes, max_fold, init_max, exp_bits, man_bits, bias);
+    return reduce_extreme<false, false>(*this, py_axis);
 }
 
 std::variant<APyFloatArray, APyFloat>
 APyFloatArray::nanmax(const std::optional<PyShapeParam_t>& py_axis) const
 {
-    // Extract axes to sum over
-    std::vector<std::size_t> axes = cpp_axes_from_python(py_axis, _ndim);
-
-    APyFloat dst(get_exp_bits(), get_man_bits(), get_bias());
-    APyFloat src(get_exp_bits(), get_man_bits(), get_bias());
-    auto max_fold = [&](auto dst_it, auto src_it) {
-        dst.set_data(*dst_it);
-        src.set_data(*src_it);
-        if (dst.is_nan()) {
-            *dst_it = *src_it;
-        } else if (src.is_nan()) {
-            *dst_it = *dst_it;
-        } else {
-            if (dst < src) {
-                *dst_it = *src_it;
-            }
-        }
-    };
-
-    exp_t max_exp = (exp_t(1) << exp_bits) - 1;
-    auto init_nan = APyFloat(false, max_exp, 1, exp_bits, man_bits, bias);
-    return array_fold(axes, max_fold, init_nan, exp_bits, man_bits, bias);
+    return reduce_extreme<true, true>(*this, py_axis);
 }
 
 std::variant<APyFloatArray, APyFloat>
 APyFloatArray::nanmin(const std::optional<PyShapeParam_t>& py_axis) const
 {
-    // Extract axes to sum over
-    std::vector<std::size_t> axes = cpp_axes_from_python(py_axis, _ndim);
-
-    APyFloat dst(get_exp_bits(), get_man_bits(), get_bias());
-    APyFloat src(get_exp_bits(), get_man_bits(), get_bias());
-    auto max_fold = [&](auto dst_it, auto src_it) {
-        dst.set_data(*dst_it);
-        src.set_data(*src_it);
-        if (dst.is_nan()) {
-            *dst_it = *src_it;
-        } else if (src.is_nan()) {
-            *dst_it = *dst_it;
-        } else {
-            if (src < dst) {
-                *dst_it = *src_it;
-            }
-        }
-    };
-
-    exp_t max_exp = (exp_t(1) << exp_bits) - 1;
-    auto init_nan = APyFloat(false, max_exp, 1, exp_bits, man_bits, bias);
-    return array_fold(axes, max_fold, init_nan, exp_bits, man_bits, bias);
+    return reduce_extreme<false, true>(*this, py_axis);
 }
 
 std::string APyFloatArray::repr() const

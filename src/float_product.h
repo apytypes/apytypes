@@ -25,41 +25,23 @@ static auto unseeded_product(
     const auto spec = src.spec();
     // Both folds visit terms in row-major order. Count from the innermost
     // dimension out, with zero group stride along each reduced axis.
-    struct Dimension {
-        std::size_t extent, group_stride, rewind;
-        std::size_t index = 0;
-    };
-    std::vector<Dimension> dims;
+    StridedTraversal indices(src._ndim);
     const auto reduced = reduction_mask(src._ndim, axes);
     std::size_t groups = 1;
     for (std::size_t i = src._ndim; i-- > 0;) {
         const auto extent = src._shape[i];
-        if (extent > 1) {
-            const auto stride = reduced[i] ? 0 : groups;
-            dims.push_back({ extent, stride, (extent - 1) * stride });
-        }
+        indices.add_axis(extent, reduced[i] ? 0 : groups);
         if (!reduced[i]) {
             groups *= extent;
         }
     }
     // Outer reduced axes just repeat the same sequence of groups. A full
     // reduction therefore needs no counters at all.
-    while (!dims.empty() && !dims.back().group_stride) {
-        dims.pop_back();
-    }
+    indices.trim_outer_repeats();
     std::vector<bool> started(groups);
-    std::size_t next_group = 0;
     auto step = [&](auto acc, auto term) {
         // Even a skipped NaN occupies a position in the traversal.
-        const auto group = next_group;
-        for (auto& dim : dims) {
-            if (++dim.index < dim.extent) {
-                next_group += dim.group_stride;
-                break;
-            }
-            dim.index = 0;
-            next_group -= dim.rewind;
-        }
+        const auto group = indices.next();
         if (skip_nan && std::any_of(term, term + src._itemsize, [&](const auto& v) {
                 return is_nan(v, spec);
             })) {

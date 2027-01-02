@@ -109,6 +109,20 @@ def test_float_bitwise_uses_current_quantization():
             assert (a[0] | zeros[0]).to_bits() == expected[0]
 
 
+@pytest.mark.parametrize(
+    "mode", [QuantizationMode.STOCH_EQUAL, QuantizationMode.STOCH_WEIGHTED]
+)
+def test_bitwise_broadcast_rounding_order(mode):
+    repeated = APyCFloatArray.from_bits([(1, 3), (3, 1)], 3, 3, bias=5).reshape((2, 1))
+    zeros = APyCFloatArray.from_bits([(0, 0)] * 8, 3, 3, bias=3)
+    with APyFloatQuantizationContext(mode, seed=42):
+        left, right = repeated | zeros, zeros | repeated
+    with APyFloatQuantizationContext(mode, seed=42):
+        full = repeated.broadcast_to((2, 8))
+        assert left.is_identical(full | zeros)
+        assert right.is_identical(zeros | full)
+
+
 def check_broadcast(op, lhs, rhs):
     actual = op(lhs, rhs)
     assert actual.shape == (2, 3)

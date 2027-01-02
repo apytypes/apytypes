@@ -244,42 +244,20 @@ static APY_INLINE void transpose_axes_and_copy_data(
     std::size_t itemsize = 1
 )
 {
-    // Calculate the destination shape based on the permutation
-    std::vector<std::size_t> dst_shape(src_shape.size());
-    for (std::size_t i = 0; i < new_axis.size(); ++i) {
-        dst_shape[i] = src_shape[new_axis[i]];
+    // Express the destination strides in source-axis order and storage units.
+    std::vector<std::size_t> steps(src_shape.size());
+    std::size_t stride = itemsize;
+    for (std::size_t i = new_axis.size(); i-- > 0;) {
+        const auto axis = new_axis[i];
+        steps[axis] = stride;
+        stride *= src_shape[axis];
     }
-
-    std::vector<std::size_t> dst_stride = strides_from_shape(dst_shape);
-
-    // Start at indices [0,0, ..., 0]
-    std::vector<std::size_t> indices(src_shape.size(), 0);
-    std::vector<std::size_t> dst_indices(indices.size());
-
-    std::size_t num_elem = fold_shape(src_shape);
-
-    for (std::size_t src_index = 0; src_index < num_elem; ++src_index) {
-
-        // For each dimension in the destination, assign the corresponding index from
-        // the source based on the new axis. For example, if new_axis = {1, 2, 0}, and
-        // current_indices = {i, j, k}, the resulting dst_indices will be {j, k, i}
-        std::size_t dst_index = 0;
-        for (std::size_t i = 0; i < indices.size(); ++i) {
-            std::size_t tmp_index = indices[new_axis[i]];
-
-            // Calculate the flat index for destination
-            dst_index += tmp_index * dst_stride[i];
-        }
-
-        // Copy the data
-        std::copy_n(src + src_index * itemsize, itemsize, dst + dst_index * itemsize);
-
-        // Increment the indices one by one
-        for (std::size_t j = indices.size(); j-- > 0;) {
-            if (++indices[j] < src_shape[j])
-                break;
-            indices[j] = 0;
-        }
+    StridedTraversal offsets(src_shape.size());
+    for (std::size_t i = src_shape.size(); i-- > 0;) {
+        offsets.add_axis(src_shape[i], steps[i]);
+    }
+    for (std::size_t i = 0; i < stride; i += itemsize) {
+        std::copy_n(src + i, itemsize, dst + offsets.next());
     }
 }
 

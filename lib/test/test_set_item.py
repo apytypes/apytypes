@@ -36,6 +36,25 @@ def test_set_item_python_number(
     )
 
 
+def test_multilimb_strided_slice_and_assignment():
+    np = pytest.importorskip("numpy")
+    values = np.arange(120).reshape(3, 2, 4, 5)
+    expected = values - 1j * values
+    a = APyCFixedArray.from_complex(expected.tolist(), int_bits=136, frac_bits=3)
+    key = (slice(None, None, -1), -1, Ellipsis, slice(None, None, -2))
+    np.testing.assert_array_equal(a[key].to_numpy(), expected[key])
+    a[key] = a[0, 0, :, :3]
+    expected[key] = expected[0, 0, :, :3]
+    np.testing.assert_array_equal(a.to_numpy(), expected)
+    np.testing.assert_array_equal(
+        a[:: 2**62, ::-1].to_numpy(), expected[:: 2**62, ::-1]
+    )
+    axes = (2, 0, 3, 1)
+    np.testing.assert_array_equal(
+        a.transpose(axes).to_numpy(), expected.transpose(axes)
+    )
+
+
 def check_set_item_python_number(
     array_type, scalar_type, format_args, value, index_kind
 ):
