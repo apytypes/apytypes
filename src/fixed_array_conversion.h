@@ -12,7 +12,8 @@ static Array fixed_array_from_sequence(
     std::optional<int> int_bits,
     std::optional<int> frac_bits,
     std::optional<int> bits,
-    std::string_view name
+    std::string_view name,
+    OverflowMode overflow_mode
 )
 {
     const int width = bits_from_optional(bits, int_bits, frac_bits);
@@ -32,14 +33,14 @@ static Array fixed_array_from_sequence(
             constexpr auto components = std::is_same_v<Array, APyCFixedArray> ? 2 : 1;
             data.reserve(nb::len(sequence) * limbs * components);
         }
-        if (limbs == 1) {
+        if (limbs == 1 && overflow_mode == OverflowMode::WRAP) {
             data.push_back(
                 fixed_point_from_double_single_limb(value, fractional, shift)
             );
         } else {
             data.resize(data.size() + limbs);
             fixed_point_from_double(
-                value, data.end() - limbs, data.end(), width, integer
+                value, data.end() - limbs, data.end(), width, integer, overflow_mode
             );
         }
     };
@@ -55,7 +56,7 @@ static Array fixed_array_from_sequence(
             width,
             integer,
             QuantizationMode::RND_INF,
-            OverflowMode::WRAP
+            overflow_mode
         );
     };
     auto append_leaf = [&](nb::handle item) {
@@ -77,7 +78,7 @@ static Array fixed_array_from_sequence(
                 = limbs == 1 ? PyLong_AsLongLongAndOverflow(item.ptr(), &overflow) : 0;
             if (limbs == 1 && !overflow) {
                 fixed_point_from_integer(
-                    value, data.end() - 1, data.end(), width, integer
+                    value, data.end() - 1, data.end(), width, integer, overflow_mode
                 );
             } else {
                 fixed_point_from_py_integer(
@@ -85,7 +86,8 @@ static Array fixed_array_from_sequence(
                     data.end() - limbs,
                     data.end(),
                     width,
-                    integer
+                    integer,
+                    overflow_mode
                 );
             }
         } else if (nb::isinstance<APyFixed>(item)) {
@@ -120,11 +122,16 @@ static Array fixed_array_from_sequence(
 // for a complex array skips the already zero-initialized imaginary components.
 template <std::size_t COMPONENT_STRIDE, typename Source, typename It>
 static void write_fixed_components(
-    Source src, It dst, std::size_t count, std::size_t limbs, APyFixedSpec spec
+    Source src,
+    It dst,
+    std::size_t count,
+    std::size_t limbs,
+    APyFixedSpec spec,
+    OverflowMode overflow_mode
 )
 {
     using T = std::decay_t<decltype(src[0])>;
-    if (limbs == 1) {
+    if (limbs == 1 && overflow_mode == OverflowMode::WRAP) {
         const unsigned sign_shift = APY_LIMB_SIZE_BITS - spec.bits;
         const int frac_bits = spec.bits - spec.int_bits;
         if constexpr (std::is_integral_v<T>) {
@@ -159,11 +166,11 @@ static void write_fixed_components(
         const auto first = dst + i * COMPONENT_STRIDE * limbs;
         if constexpr (std::is_integral_v<T>) {
             fixed_point_from_integer(
-                src[i], first, first + limbs, spec.bits, spec.int_bits
+                src[i], first, first + limbs, spec.bits, spec.int_bits, overflow_mode
             );
         } else {
             fixed_point_from_double(
-                src[i], first, first + limbs, spec.bits, spec.int_bits
+                src[i], first, first + limbs, spec.bits, spec.int_bits, overflow_mode
             );
         }
     }
@@ -171,26 +178,42 @@ static void write_fixed_components(
 
 template <std::size_t COMPONENTS, typename It>
 static bool try_write_fixed_ndarray(
-    const nb::ndarray<nb::c_contig>& array, It dst, std::size_t count, APyFixedSpec spec
+    const nb::ndarray<nb::c_contig>& array,
+    It dst,
+    std::size_t count,
+    APyFixedSpec spec,
+    OverflowMode overflow_mode
 )
 {
     const std::size_t limbs = bits_to_limbs(spec.bits);
     const auto dtype = array.dtype();
     if (try_read_float16(array, [&](auto src) {
-            write_fixed_components<COMPONENTS>(src, dst, count, limbs, spec);
+            write_fixed_components<COMPONENTS>(
+                src, dst, count, limbs, spec, overflow_mode
+            );
         })) {
         return true;
     }
     if constexpr (COMPONENTS == 2) {
         if (dtype == nb::dtype<std::complex<double>>()) {
             write_fixed_components<1>(
-                static_cast<const double*>(array.data()), dst, 2 * count, limbs, spec
+                static_cast<const double*>(array.data()),
+                dst,
+                2 * count,
+                limbs,
+                spec,
+                overflow_mode
             );
             return true;
         }
         if (dtype == nb::dtype<std::complex<float>>()) {
             write_fixed_components<1>(
-                static_cast<const float*>(array.data()), dst, 2 * count, limbs, spec
+                static_cast<const float*>(array.data()),
+                dst,
+                2 * count,
+                limbs,
+                spec,
+                overflow_mode
             );
             return true;
         }
@@ -201,7 +224,7 @@ static bool try_write_fixed_ndarray(
             return false;
         }
         write_fixed_components<COMPONENTS>(
-            static_cast<const T*>(array.data()), dst, count, limbs, spec
+            static_cast<const T*>(array.data()), dst, count, limbs, spec, overflow_mode
         );
         return true;
     };

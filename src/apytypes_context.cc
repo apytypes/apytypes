@@ -47,6 +47,7 @@ template <typename Mode> struct FloatState {
 
 thread_local ContextStack<ComplexDivisionMode> division_stack;
 thread_local ContextStack<APyFixedCastOption> cast_stack;
+thread_local ContextStack<OverflowMode> conversion_stack;
 thread_local ContextStack<FloatState<QuantizationMode>> quantization_stack;
 thread_local ContextStack<std::optional<APyFixedAccumulatorOption>>
     fixed_accumulator_stack;
@@ -97,6 +98,17 @@ void APyFloatQuantizationContext::exit_context()
 /* ********************************************************************************** *
  * *                            Fixed-point cast context                            * *
  * ********************************************************************************** */
+
+void APyFixedConversionContext::enter_context()
+{
+    conversion_stack.push(this, get_fixed_conversion_overflow_mode());
+    set_fixed_conversion_overflow_mode(mode);
+}
+
+void APyFixedConversionContext::exit_context()
+{
+    set_fixed_conversion_overflow_mode(conversion_stack.pop(this));
+}
 
 APyFixedCastContext::APyFixedCastContext(
     std::optional<QuantizationMode> quantization, std::optional<OverflowMode> overflow

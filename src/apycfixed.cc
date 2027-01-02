@@ -1000,19 +1000,20 @@ APyCFixed APyCFixed::from_number(
     const nb::object& py_obj,
     std::optional<int> int_bits,
     std::optional<int> frac_bits,
-    std::optional<int> bits
+    std::optional<int> bits,
+    OverflowMode overflow_mode
 )
 {
     if (nb::isinstance<nb::int_>(py_obj)) {
         const nb::int_& val = nb::cast<nb::int_>(py_obj);
-        return APyCFixed::from_integer(val, int_bits, frac_bits, bits);
+        return APyCFixed::from_integer(val, int_bits, frac_bits, bits, overflow_mode);
     } else if (nb::isinstance<nb::float_>(py_obj)) {
         double val = static_cast<double>(nb::cast<nb::float_>(py_obj));
-        return APyCFixed::from_double(val, int_bits, frac_bits, bits);
+        return APyCFixed::from_double(val, int_bits, frac_bits, bits, overflow_mode);
     } else if (nb::isinstance<APyFixed>(py_obj)) {
         const APyFixed& fx = nb::cast<APyFixed>(py_obj);
         APyCFixed result(int_bits, frac_bits, bits);
-        fixed_point_cast_unsafe(
+        fixed_point_cast(
             std::begin(fx._data),
             std::end(fx._data),
             result.real_begin(),
@@ -1022,13 +1023,13 @@ APyCFixed APyCFixed::from_number(
             result._bits,
             result._int_bits,
             QuantizationMode::RND_INF,
-            OverflowMode::WRAP
+            overflow_mode
         );
         return result;
     } else if (nb::isinstance<APyFloat>(py_obj)) {
         const auto fx = nb::cast<APyFloat>(py_obj).to_fixed();
         APyCFixed result(int_bits, frac_bits, bits);
-        fixed_point_cast_unsafe(
+        fixed_point_cast(
             std::begin(fx._data),
             std::end(fx._data),
             result.real_begin(),
@@ -1038,24 +1039,26 @@ APyCFixed APyCFixed::from_number(
             result._bits,
             result._int_bits,
             QuantizationMode::RND_INF,
-            OverflowMode::WRAP
+            overflow_mode
         );
         return result;
     } else if (nb::isinstance<APyCFixed>(py_obj)) { // One should really use cast
         const APyCFixed& fx = nb::cast<APyCFixed>(py_obj);
         return fx.cast(
-            int_bits, frac_bits, QuantizationMode::RND_INF, OverflowMode::WRAP, bits
+            int_bits, frac_bits, QuantizationMode::RND_INF, overflow_mode, bits
         );
     } else if (nb::isinstance<std::complex<double>>(py_obj)) {
         std::complex<double> cplx = nb::cast<std::complex<double>>(py_obj);
-        return APyCFixed::from_complex(cplx, int_bits, frac_bits, bits);
+        return APyCFixed::from_complex(cplx, int_bits, frac_bits, bits, overflow_mode);
     } else {
         // Last resort, try casting the Python object to a `std::complex`. This is
         // useful since the Python type `numpy.complex128` does not match any nanobind
         // type.
         std::complex<double> cplx;
         if (nb::try_cast<std::complex<double>>(py_obj, cplx)) {
-            return APyCFixed::from_complex(cplx, int_bits, frac_bits, bits);
+            return APyCFixed::from_complex(
+                cplx, int_bits, frac_bits, bits, overflow_mode
+            );
         } else {
             const nb::type_object type = nb::cast<nb::type_object>(py_obj.type());
             const nb::str type_string = nb::str(type);
@@ -1070,23 +1073,24 @@ APyCFixed APyCFixed::from_double(
     double value,
     std::optional<int> int_bits,
     std::optional<int> frac_bits,
-    std::optional<int> bits
+    std::optional<int> bits,
+    OverflowMode overflow_mode
 )
 {
     APyCFixed result(int_bits, frac_bits, bits);
-    if (result._data.size() == 2) {
+    if (result._data.size() == 2 && overflow_mode == OverflowMode::WRAP) {
         unsigned shift = (APY_LIMB_SIZE_BITS - result._bits) & (APY_LIMB_SIZE_BITS - 1);
         int frac_bits = result.frac_bits();
         result._data[0] = fixed_point_from_double_single_limb(value, frac_bits, shift);
     } else {
-        APY_ASSERT(result._data.size() >= 4);
         APY_ASSERT(result._data.size() % 2 == 0);
         fixed_point_from_double(
             value,
             result.real_begin(),
             result.real_end(),
             result._bits,
-            result._int_bits
+            result._int_bits,
+            overflow_mode
         );
     }
     return result;
@@ -1096,12 +1100,18 @@ APyCFixed APyCFixed::from_integer(
     const nb::int_& value,
     std::optional<int> int_bits,
     std::optional<int> frac_bits,
-    std::optional<int> bits
+    std::optional<int> bits,
+    OverflowMode overflow_mode
 )
 {
     APyCFixed result(int_bits, frac_bits, bits);
     fixed_point_from_py_integer(
-        value, result.real_begin(), result.real_end(), result._bits, result._int_bits
+        value,
+        result.real_begin(),
+        result.real_end(),
+        result._bits,
+        result._int_bits,
+        overflow_mode
     );
 
     return result;
@@ -1111,25 +1121,35 @@ APyCFixed APyCFixed::from_complex(
     std::complex<double> value,
     std::optional<int> int_bits,
     std::optional<int> frac_bits,
-    std::optional<int> bits
+    std::optional<int> bits,
+    OverflowMode overflow_mode
 )
 {
     APyCFixed result(int_bits, frac_bits, bits);
     double real = value.real();
     double imag = value.imag();
-    if (result._data.size() == 2) {
+    if (result._data.size() == 2 && overflow_mode == OverflowMode::WRAP) {
         unsigned shift = (APY_LIMB_SIZE_BITS - result._bits) & (APY_LIMB_SIZE_BITS - 1);
         int frac_bits = result.frac_bits();
         result._data[0] = fixed_point_from_double_single_limb(real, frac_bits, shift);
         result._data[1] = fixed_point_from_double_single_limb(imag, frac_bits, shift);
     } else {
-        APY_ASSERT(result._data.size() >= 4);
         APY_ASSERT(result._data.size() % 2 == 0);
         fixed_point_from_double(
-            real, result.real_begin(), result.real_end(), result._bits, result._int_bits
+            real,
+            result.real_begin(),
+            result.real_end(),
+            result._bits,
+            result._int_bits,
+            overflow_mode
         );
         fixed_point_from_double(
-            imag, result.imag_begin(), result.imag_end(), result._bits, result._int_bits
+            imag,
+            result.imag_begin(),
+            result.imag_end(),
+            result._bits,
+            result._int_bits,
+            overflow_mode
         );
     }
     return result;

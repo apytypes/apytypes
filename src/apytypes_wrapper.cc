@@ -431,6 +431,19 @@ void bind_common(nb::module_& m)
             )pbdoc"
         )
         .def(
+            "get_fixed_conversion_overflow_mode",
+            &get_fixed_conversion_overflow_mode,
+            "Return the current thread's overflow mode for fixed-point numeric "
+            "constructors. The initial mode is :class:`OverflowMode.WRAP`."
+        )
+        .def(
+            "set_fixed_conversion_overflow_mode",
+            &set_fixed_conversion_overflow_mode,
+            nb::arg("overflow_mode"),
+            "Set the current thread's default overflow mode for fixed-point numeric "
+            "constructors. This does not change casts or accumulator settings."
+        )
+        .def(
             "set_array_library",
             nb::overload_cast<ThirdPartyArrayLibrary>(&set_array_library),
             nb::arg("array_lib")

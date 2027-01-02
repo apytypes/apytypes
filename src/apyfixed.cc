@@ -670,7 +670,7 @@ std::string APyFixed::to_string(int base) const
 
 APyFixed::operator double() const { return to_double(); }
 
-void APyFixed::set_from_string_dec(const std::string& str)
+void APyFixed::set_from_string_dec(const std::string& str, OverflowMode overflow_mode)
 {
     // Trim the string from leading and trailing whitespace
     std::string str_trimmed = string_trim_whitespace(str);
@@ -721,31 +721,26 @@ void APyFixed::set_from_string_dec(const std::string& str)
     // Reverse double-dabble algorithm (BCD -> binary)
     std::vector<apy_limb_t> data = reverse_double_dabble(bcd_list);
 
-    // Round the data
-    apy_inplace_add_one_lsb(
-        data.begin(), // dst begin
-        data.end()    // dst end
-    );
-    apy_inplace_right_shift(
-        data.begin(), // dst/src
-        data.end(),   // dst/src end
-        1             // shift amount
-    );
-
-    // Adjust limb vector if negative fractional bits are present
-    if (frac_bits_plus_one < 0) {
-        limb_vector_asr(data.begin(), data.end(), -frac_bits_plus_one);
-    }
-
-    // Copy the data into the result vector
-    _data = data;
-    _data.resize(bits_to_limbs(bits()));
+    // Keep a sign limb until rounding and overflow have both been handled.
+    // For coarse formats the decimal input was not scaled up, so discard
+    // the extra integer bits together with the guard bit in one rounding.
+    data.push_back(0);
     if (is_negative) {
-        limb_vector_negate_inplace(_data.begin(), _data.end());
+        limb_vector_negate_inplace(data.begin(), data.end());
     }
-
-    // Two's complement overflow and we're done
-    _overflow_twos_complement(_data.begin(), _data.end(), bits(), int_bits());
+    const int width = int(data.size() * APY_LIMB_SIZE_BITS);
+    fixed_point_cast(
+        data.begin(),
+        data.end(),
+        _data.begin(),
+        _data.end(),
+        width,
+        width - std::max(frac_bits_plus_one, 0),
+        bits(),
+        int_bits(),
+        QuantizationMode::RND_INF,
+        overflow_mode
+    );
 }
 
 void APyFixed::set_from_string_hex(const std::string& str)
@@ -760,14 +755,16 @@ void APyFixed::set_from_string_oct(const std::string& str)
     throw NotImplementedException("Not implemented: APyFixed::from_string_oct()");
 }
 
-void APyFixed::set_from_string(const std::string& str, int base)
+void APyFixed::set_from_string(
+    const std::string& str, int base, OverflowMode overflow_mode
+)
 {
     switch (base) {
     case 8:
         set_from_string_oct(str);
         break;
     case 10:
-        set_from_string_dec(str);
+        set_from_string_dec(str, overflow_mode);
         break;
     case 16:
         set_from_string_hex(str);
@@ -1159,30 +1156,35 @@ APyFixed APyFixed::from_number(
     const nb::object& py_obj,
     std::optional<int> int_bits,
     std::optional<int> frac_bits,
-    std::optional<int> bits
+    std::optional<int> bits,
+    OverflowMode overflow_mode
 )
 {
     if (nb::isinstance<nb::int_>(py_obj)) {
         return APyFixed::from_integer(
-            nb::cast<nb::int_>(py_obj), int_bits, frac_bits, bits
+            nb::cast<nb::int_>(py_obj), int_bits, frac_bits, bits, overflow_mode
         );
     } else if (nb::isinstance<nb::float_>(py_obj)) {
         return APyFixed::from_double(
-            PyFloat_AS_DOUBLE(py_obj.ptr()), int_bits, frac_bits, bits
+            PyFloat_AS_DOUBLE(py_obj.ptr()), int_bits, frac_bits, bits, overflow_mode
         );
     } else if (nb::isinstance<APyFixed>(py_obj)) {
         const auto d = static_cast<APyFixed>(nb::cast<APyFixed>(py_obj));
         return d.cast(
-            int_bits, frac_bits, QuantizationMode::RND_INF, OverflowMode::WRAP, bits
+            int_bits, frac_bits, QuantizationMode::RND_INF, overflow_mode, bits
         );
     } else if (nb::isinstance<APyFloat>(py_obj)) {
         const auto d = static_cast<APyFloat>(nb::cast<APyFloat>(py_obj));
         return d.to_fixed().cast(
-            int_bits, frac_bits, QuantizationMode::RND_INF, OverflowMode::WRAP, bits
+            int_bits, frac_bits, QuantizationMode::RND_INF, overflow_mode, bits
         );
     } else if (is_float16_scalar(py_obj)) {
         return APyFixed::from_double(
-            static_cast<double>(nb::float_(py_obj)), int_bits, frac_bits, bits
+            static_cast<double>(nb::float_(py_obj)),
+            int_bits,
+            frac_bits,
+            bits,
+            overflow_mode
         );
     } else {
         const nb::type_object type = nb::cast<nb::type_object>(py_obj.type());
@@ -1197,22 +1199,23 @@ APyFixed APyFixed::from_double(
     double value,
     std::optional<int> int_bits,
     std::optional<int> frac_bits,
-    std::optional<int> bits
+    std::optional<int> bits,
+    OverflowMode overflow_mode
 )
 {
     APyFixed result(int_bits, frac_bits, bits);
-    if (result._data.size() == 1) {
+    if (result._data.size() == 1 && overflow_mode == OverflowMode::WRAP) {
         unsigned shift = (APY_LIMB_SIZE_BITS - result._bits) & (APY_LIMB_SIZE_BITS - 1);
         result._data[0]
             = fixed_point_from_double_single_limb(value, result.frac_bits(), shift);
     } else {
-        APY_ASSERT(result._data.size() > 1);
         fixed_point_from_double(
             value,
             std::begin(result._data),
             std::end(result._data),
             result._bits,
-            result._int_bits
+            result._int_bits,
+            overflow_mode
         );
     }
     return result;
@@ -1260,7 +1263,8 @@ APyFixed APyFixed::from_integer(
     const nb::int_& value,
     std::optional<int> int_bits,
     std::optional<int> frac_bits,
-    std::optional<int> bits
+    std::optional<int> bits,
+    OverflowMode overflow_mode
 )
 {
     APyFixed result(int_bits, frac_bits, bits);
@@ -1269,7 +1273,8 @@ APyFixed APyFixed::from_integer(
         std::begin(result._data),
         std::end(result._data),
         result._bits,
-        result._int_bits
+        result._int_bits,
+        overflow_mode
     );
     return result;
 }
@@ -1299,11 +1304,12 @@ APyFixed APyFixed::from_string(
     std::optional<int> int_bits,
     std::optional<int> frac_bits,
     int base,
-    std::optional<int> bits
+    std::optional<int> bits,
+    OverflowMode overflow_mode
 )
 {
     APyFixed result(int_bits, frac_bits, bits);
-    result.set_from_string(string_value, base);
+    result.set_from_string(string_value, base, overflow_mode);
     return result;
 }
 

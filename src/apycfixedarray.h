@@ -333,7 +333,8 @@ public:
         const nb::typed<nb::iterable, nb::any>& cplx_seq,
         std::optional<int> int_bits = std::nullopt,
         std::optional<int> frac_bits = std::nullopt,
-        std::optional<int> bits = std::nullopt
+        std::optional<int> bits = std::nullopt,
+        OverflowMode overflow_mode = OverflowMode::WRAP
     );
 
     //! Create an `APyCFixedArray` tensor object initialized with values from a sequence
@@ -342,7 +343,8 @@ public:
         const nb::typed<nb::iterable, nb::any>& number_seq,
         std::optional<int> int_bits = std::nullopt,
         std::optional<int> frac_bits = std::nullopt,
-        std::optional<int> bits = std::nullopt
+        std::optional<int> bits = std::nullopt,
+        OverflowMode overflow_mode = OverflowMode::WRAP
     );
 
     //! Create an `APyCFixedArray` tensor object initialized with values from an ndarray
@@ -350,7 +352,8 @@ public:
         const nb::ndarray<nb::c_contig>& ndarray,
         std::optional<int> int_bits = std::nullopt,
         std::optional<int> frac_bits = std::nullopt,
-        std::optional<int> bits = std::nullopt
+        std::optional<int> bits = std::nullopt,
+        OverflowMode overflow_mode = OverflowMode::WRAP
     );
 
     //! Create an `APyCFixedArray` tensor object initialized with values from bit
@@ -463,7 +466,10 @@ private:
      * in `ndarray` are explicitly converted to `double` (or `std::complex<double>`)
      * before being copied into `*this`.
      */
-    void _set_values_from_ndarray(const nb::ndarray<nb::c_contig>& ndarray);
+    void _set_values_from_ndarray(
+        const nb::ndarray<nb::c_contig>& ndarray,
+        OverflowMode overflow_mode = OverflowMode::WRAP
+    );
 
     //! Create an N-dimensional array containing bit-patterns.
     template <typename NB_ARRAY_TYPE, typename INT_TYPE>

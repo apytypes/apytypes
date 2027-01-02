@@ -96,6 +96,15 @@ void set_fixed_cast_mode(const APyFixedCastOption& mode)
     global_cast_option_fixed = mode;
 }
 
+static thread_local OverflowMode fixed_conversion_overflow = OverflowMode::WRAP;
+
+OverflowMode get_fixed_conversion_overflow_mode() { return fixed_conversion_overflow; }
+
+void set_fixed_conversion_overflow_mode(OverflowMode mode)
+{
+    fixed_conversion_overflow = mode;
+}
+
 /* ********************************************************************************** *
  * *            Global (`thread_local`) floating-point accumulator mode             * *
  * ********************************************************************************** */

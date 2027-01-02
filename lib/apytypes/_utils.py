@@ -13,6 +13,7 @@ from apytypes._apytypes import (
     APyFixedArray,
     APyFloat,
     APyFloatArray,
+    OverflowMode,
 )
 from apytypes._array_functions import (
     _determine_array_type,
@@ -27,6 +28,7 @@ def fx(
     value: int | float,
     *,
     spec: APyFixed | APyFixedArray,
+    overflow_mode: OverflowMode | None = None,
 ) -> APyFixed: ...
 
 
@@ -35,6 +37,7 @@ def fx(
     value: int | float,
     *,
     spec: APyCFixed | APyCFixedArray,
+    overflow_mode: OverflowMode | None = None,
 ) -> APyCFixed: ...
 
 
@@ -43,6 +46,7 @@ def fx(
     value: complex,
     *,
     spec: APyFixed | APyCFixed | APyFixedArray | APyCFixedArray,
+    overflow_mode: OverflowMode | None = None,
 ) -> APyCFixed: ...
 
 
@@ -51,6 +55,7 @@ def fx(
     value: Iterable[Any],
     *,
     spec: APyFixed | APyFixedArray,
+    overflow_mode: OverflowMode | None = None,
 ) -> APyFixedArray: ...
 
 
@@ -59,6 +64,7 @@ def fx(
     value: Iterable[Any],
     *,
     spec: APyCFixed | APyCFixedArray,
+    overflow_mode: OverflowMode | None = None,
 ) -> APyCFixedArray: ...
 
 
@@ -70,6 +76,7 @@ def fx(
     bits: int | None = None,
     *,
     force_complex: Literal[False] = False,
+    overflow_mode: OverflowMode | None = None,
 ) -> APyFixed: ...
 
 
@@ -81,6 +88,7 @@ def fx(
     bits: int | None = None,
     *,
     force_complex: Literal[True],
+    overflow_mode: OverflowMode | None = None,
 ) -> APyCFixed: ...
 
 
@@ -92,6 +100,7 @@ def fx(
     bits: int | None = None,
     *,
     force_complex: bool = False,
+    overflow_mode: OverflowMode | None = None,
 ) -> APyCFixed: ...
 
 
@@ -103,6 +112,7 @@ def fx(
     bits: int | None = None,
     *,
     force_complex: Literal[False] = False,
+    overflow_mode: OverflowMode | None = None,
 ) -> APyFixedArray: ...
 
 
@@ -114,6 +124,7 @@ def fx(
     bits: int | None = None,
     *,
     force_complex: Literal[True],
+    overflow_mode: OverflowMode | None = None,
 ) -> APyCFixedArray: ...
 
 
@@ -125,6 +136,7 @@ def fx(
     *,
     force_complex: bool = False,
     spec: APyFixed | APyCFixed | APyFixedArray | APyCFixedArray | None = None,
+    overflow_mode: OverflowMode | None = None,
 ) -> APyFixed | APyCFixed | APyFixedArray | APyCFixedArray:
     """
     Create a fixed-point scalar or array.
@@ -162,6 +174,12 @@ def fx(
 
             .. versionadded:: 0.6
 
+    overflow_mode : :class:`OverflowMode`, optional
+        Override the current fixed-point conversion overflow mode. Values are
+        rounded to nearest, ties away from zero, before checking for overflow.
+
+        .. versionadded:: 0.6
+
     Returns
     -------
     :class:`APyFixed`, :class:`APyFixedArray`, :class:`APyCFixed`, or
@@ -175,24 +193,26 @@ def fx(
         )
 
     if isinstance(value, Iterable):
-        if force_complex:
-            return APyCFixedArray.from_complex(value, int_bits, frac_bits, bits)
-        else:
+        if not force_complex:
             # The complex fallback must see items consumed by the real conversion.
             if isinstance(value, Iterator):
                 value = list(value)
             try:
-                return APyFixedArray.from_float(value, int_bits, frac_bits, bits)
+                return APyFixedArray.from_float(
+                    value, int_bits, frac_bits, bits, overflow_mode=overflow_mode
+                )
             except TypeError:
-                return APyCFixedArray.from_complex(value, int_bits, frac_bits, bits)
-    else:
-        if isinstance(value, complex):
-            return APyCFixed.from_complex(value, int_bits, frac_bits, bits)
-        else:
-            if force_complex:
-                return APyCFixed.from_complex(value, int_bits, frac_bits, bits)
-            else:
-                return APyFixed.from_float(value, int_bits, frac_bits, bits)
+                pass
+        return APyCFixedArray.from_complex(
+            value, int_bits, frac_bits, bits, overflow_mode=overflow_mode
+        )
+    if force_complex or isinstance(value, complex):
+        return APyCFixed.from_complex(
+            value, int_bits, frac_bits, bits, overflow_mode=overflow_mode
+        )
+    return APyFixed.from_float(
+        value, int_bits, frac_bits, bits, overflow_mode=overflow_mode
+    )
 
 
 @overload

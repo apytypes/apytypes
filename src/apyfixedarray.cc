@@ -1897,16 +1897,17 @@ APyFixedArray APyFixedArray::from_numbers(
     const nb::typed<nb::iterable, nb::any>& number_seq,
     std::optional<int> int_bits,
     std::optional<int> frac_bits,
-    std::optional<int> bits
+    std::optional<int> bits,
+    OverflowMode overflow_mode
 )
 {
     nb::ndarray<nb::c_contig> ndarray;
     if (try_float_ndarray(number_seq, ndarray)) {
-        return from_array(ndarray, int_bits, frac_bits, bits);
+        return from_array(ndarray, int_bits, frac_bits, bits, overflow_mode);
     }
 
     return fixed_array_from_sequence<APyFixedArray>(
-        number_seq, int_bits, frac_bits, bits, "APyFixedArray.from_float"
+        number_seq, int_bits, frac_bits, bits, "APyFixedArray.from_float", overflow_mode
     );
 }
 
@@ -1914,7 +1915,8 @@ APyFixedArray APyFixedArray::from_array(
     const nb::ndarray<nb::c_contig>& ndarray,
     std::optional<int> int_bits,
     std::optional<int> frac_bits,
-    std::optional<int> bits
+    std::optional<int> bits,
+    OverflowMode overflow_mode
 )
 {
     std::size_t ndim = ndarray.ndim();
@@ -1933,7 +1935,7 @@ APyFixedArray APyFixedArray::from_array(
         shape,
         fixed_spec_from_optional(bits, int_bits, frac_bits)
     );
-    result._set_values_from_ndarray(ndarray);
+    result._set_values_from_ndarray(ndarray, overflow_mode);
     return result;
 }
 
@@ -2231,9 +2233,13 @@ void APyFixedArray::_set_bits_from_ndarray(const nb::ndarray<nb::c_contig>& ndar
     );
 }
 
-void APyFixedArray::_set_values_from_ndarray(const nb::ndarray<nb::c_contig>& ndarray)
+void APyFixedArray::_set_values_from_ndarray(
+    const nb::ndarray<nb::c_contig>& ndarray, OverflowMode overflow_mode
+)
 {
-    if (try_write_fixed_ndarray<1>(ndarray, _data.begin(), _nitems, spec())) {
+    if (try_write_fixed_ndarray<1>(
+            ndarray, _data.begin(), _nitems, spec(), overflow_mode
+        )) {
         return;
     }
     throw nb::type_error(

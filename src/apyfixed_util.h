@@ -1339,6 +1339,37 @@ private:
  * *                       Fixed-point to and from other types                      * *
  * ********************************************************************************** */
 
+// Non-wrapping conversions must retain the sign and all high bits until after
+// rounding. A signed 65-bit source covers every native integer, including uint64.
+// Bound the shift to avoid allocating scratch space proportional to the exponent:
+// beyond the destination width only the original sign and zero/nonzero matter.
+template <typename It>
+static inline void fixed_point_from_scaled_word(
+    std::uint64_t word,
+    bool negative,
+    std::int64_t shift,
+    It begin,
+    It end,
+    int bits,
+    OverflowMode mode
+)
+{
+    const apy_limb_t src[] = { UINT64_TO_LIMB(word), apy_limb_t(0) - negative };
+    const int scale = int(std::clamp<std::int64_t>(shift, -65, bits));
+    fixed_point_cast(
+        std::begin(src),
+        std::end(src),
+        begin,
+        end,
+        65,
+        65,
+        bits,
+        bits - scale,
+        QuantizationMode::RND_INF,
+        mode
+    );
+}
+
 // Round the magnitude before applying the sign, leaving only an exact left shift.
 // The signed significand fits in 64 bits even when the destination is much wider.
 struct FixedDoubleParts {
@@ -1385,10 +1416,16 @@ APY_FORCE_INLINE void fixed_point_from_double(
     RANDOM_ACCESS_IT begin_it,
     RANDOM_ACCESS_IT end_it,
     int bits,
-    int int_bits
+    int int_bits,
+    OverflowMode mode = OverflowMode::WRAP
 )
 {
     const auto [man, shift] = fixed_double_parts(value, bits - int_bits);
+    if (mode != OverflowMode::WRAP) {
+        return fixed_point_from_scaled_word(
+            std::uint64_t(man), man < 0, shift, begin_it, end_it, bits, mode
+        );
+    }
     if (shift >= unsigned(bits)) {
         std::fill(begin_it, end_it, 0);
         return;
@@ -1642,9 +1679,29 @@ void fixed_point_from_py_integer(
     RANDOM_ACCESS_IT begin_it,
     RANDOM_ACCESS_IT end_it,
     int bits,
-    int int_bits
+    int int_bits,
+    OverflowMode mode = OverflowMode::WRAP
 )
 {
+    if (mode != OverflowMode::WRAP) {
+        // Do not truncate a Python integer to the destination limb count.
+        auto src = python_long_to_limb_vec(value);
+        src.push_back(apy_limb_t(0) - python_long_is_negative(value));
+        const int width = int(src.size() * APY_LIMB_SIZE_BITS);
+        fixed_point_cast(
+            src.begin(),
+            src.end(),
+            begin_it,
+            end_it,
+            width,
+            width,
+            bits,
+            std::max(int_bits, 0),
+            QuantizationMode::RND_INF,
+            mode
+        );
+        return;
+    }
     // Zero limb vector data
     std::fill(begin_it, end_it, 0);
 
@@ -1675,13 +1732,19 @@ void fixed_point_from_integer(
     RANDOM_ACCESS_IT begin_it,
     RANDOM_ACCESS_IT end_it,
     int bits,
-    int int_bits
+    int int_bits,
+    OverflowMode mode = OverflowMode::WRAP
 )
 {
     static_assert(std::is_integral_v<INT_TYPE>, "`INT_TYPE` must be of integer type");
     APY_ASSERT(begin_it < end_it);
 
     const int frac_bits = bits - int_bits;
+    if (mode != OverflowMode::WRAP) {
+        return fixed_point_from_scaled_word(
+            std::uint64_t(value), value < 0, frac_bits, begin_it, end_it, bits, mode
+        );
+    }
     apy_limb_t limb_fill_val = value < 0 ? -1 : 0;
 
     if constexpr (APY_LIMB_SIZE_BYTES >= sizeof(INT_TYPE)) {

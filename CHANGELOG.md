@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   arrays with uninitialized elements.
 - `OverflowMode.ERROR` raises `OverflowError` on overflow in real and complex
   fixed-point casts and accumulators.
+- Fixed-point numeric constructors and `fx` accept `overflow_mode`. Set the
+  thread-local default with `set_fixed_conversion_overflow_mode` or temporarily
+  override it with `APyFixedConversionContext`. Rounding is unchanged.
 - Specializations for complex-real fixed-point multiplication and division.
 - SIMD floating-point array addition, subtraction, multiplication, casts,
   and NumPy conversions, with or without subnormals.
@@ -64,6 +67,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `APyFixed.from_str` now rounds once at the destination precision when
+  `frac_bits` is negative, before applying overflow.
 - Array factories now raise `ValueError` instead of `AssertionError` for
   incomplete floating-point formats. `full` and the `*_like` factories
   reject conflicting fixed-point and floating-point specifiers.

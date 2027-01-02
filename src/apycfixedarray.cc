@@ -2028,16 +2028,22 @@ APyCFixedArray APyCFixedArray::from_complex(
     const nb::typed<nb::iterable, nb::any>& cplx_seq,
     std::optional<int> int_bits,
     std::optional<int> frac_bits,
-    std::optional<int> bits
+    std::optional<int> bits,
+    OverflowMode overflow_mode
 )
 {
     nb::ndarray<nb::c_contig> ndarray;
     if (try_float_ndarray(cplx_seq, ndarray)) {
-        return from_array(ndarray, int_bits, frac_bits, bits);
+        return from_array(ndarray, int_bits, frac_bits, bits, overflow_mode);
     }
 
     return fixed_array_from_sequence<APyCFixedArray>(
-        cplx_seq, int_bits, frac_bits, bits, "APyCFixedArray.from_complex"
+        cplx_seq,
+        int_bits,
+        frac_bits,
+        bits,
+        "APyCFixedArray.from_complex",
+        overflow_mode
     );
 }
 
@@ -2045,17 +2051,19 @@ APyCFixedArray APyCFixedArray::from_numbers(
     const nb::typed<nb::iterable, nb::any>& number_seq,
     std::optional<int> int_bits,
     std::optional<int> frac_bits,
-    std::optional<int> bits
+    std::optional<int> bits,
+    OverflowMode overflow_mode
 )
 {
-    return from_complex(number_seq, int_bits, frac_bits, bits);
+    return from_complex(number_seq, int_bits, frac_bits, bits, overflow_mode);
 }
 
 APyCFixedArray APyCFixedArray::from_array(
     const nb::ndarray<nb::c_contig>& ndarray,
     std::optional<int> int_bits,
     std::optional<int> frac_bits,
-    std::optional<int> bits
+    std::optional<int> bits,
+    OverflowMode overflow_mode
 )
 {
     std::size_t ndim = ndarray.ndim();
@@ -2071,7 +2079,7 @@ APyCFixedArray APyCFixedArray::from_array(
     }
 
     APyCFixedArray result(shape, int_bits, frac_bits, bits);
-    result._set_values_from_ndarray(ndarray);
+    result._set_values_from_ndarray(ndarray, overflow_mode);
     return result;
 }
 
@@ -2239,9 +2247,13 @@ bool APyCFixedArray::_check_and_set_bits_from_ndarray(
     return false; // Setting data failed...
 }
 
-void APyCFixedArray::_set_values_from_ndarray(const nb::ndarray<nb::c_contig>& ndarray)
+void APyCFixedArray::_set_values_from_ndarray(
+    const nb::ndarray<nb::c_contig>& ndarray, OverflowMode overflow_mode
+)
 {
-    if (try_write_fixed_ndarray<2>(ndarray, _data.begin(), _nitems, spec())) {
+    if (try_write_fixed_ndarray<2>(
+            ndarray, _data.begin(), _nitems, spec(), overflow_mode
+        )) {
         return;
     }
     throw nb::type_error(

@@ -365,10 +365,16 @@ public:
      * ****************************************************************************** */
 
 public:
-    void set_from_string(const std::string& str, int base = 10);
+    void set_from_string(
+        const std::string& str,
+        int base = 10,
+        OverflowMode overflow_mode = OverflowMode::WRAP
+    );
     void set_from_string_hex(const std::string& str);
     void set_from_string_oct(const std::string& str);
-    void set_from_string_dec(const std::string& str);
+    void set_from_string_dec(
+        const std::string& str, OverflowMode overflow_mode = OverflowMode::WRAP
+    );
 
     /* ****************************************************************************** *
      *                       Static conversion from other types                       *
@@ -380,7 +386,8 @@ public:
         const nb::object& py_obj,
         std::optional<int> int_bits = std::nullopt,
         std::optional<int> frac_bits = std::nullopt,
-        std::optional<int> bits = std::nullopt
+        std::optional<int> bits = std::nullopt,
+        OverflowMode overflow_mode = OverflowMode::WRAP
     );
 
     //! Create APyFixed from double.
@@ -388,7 +395,8 @@ public:
         double value,
         std::optional<int> int_bits = std::nullopt,
         std::optional<int> frac_bits = std::nullopt,
-        std::optional<int> bits = std::nullopt
+        std::optional<int> bits = std::nullopt,
+        OverflowMode overflow_mode = OverflowMode::WRAP
     );
 
     //! Create APyFixed from double without specifying the format.
@@ -400,7 +408,8 @@ public:
         const nb::int_& value,
         std::optional<int> int_bits = std::nullopt,
         std::optional<int> frac_bits = std::nullopt,
-        std::optional<int> bits = std::nullopt
+        std::optional<int> bits = std::nullopt,
+        OverflowMode overflow_mode = OverflowMode::WRAP
     );
 
     //! Create APyFixed from Python integer without specifying the format.
@@ -413,7 +422,8 @@ public:
         std::optional<int> int_bits = std::nullopt,
         std::optional<int> frac_bits = std::nullopt,
         int base = 10,
-        std::optional<int> bits = std::nullopt
+        std::optional<int> bits = std::nullopt,
+        OverflowMode overflow_mode = OverflowMode::WRAP
     );
 
     //! Return an `APyFixed` of `bits` and `int_bits` with the maximum value

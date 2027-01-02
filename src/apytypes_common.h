@@ -98,6 +98,9 @@ enum class OverflowMode {
 
 enum class ConvolutionMode { FULL, SAME, VALID };
 
+OverflowMode get_fixed_conversion_overflow_mode();
+void set_fixed_conversion_overflow_mode(OverflowMode mode);
+
 enum class ComplexDivisionMode { SMITH, MSVC, GCC, LLVM, DIRECT, EXACT };
 
 ComplexDivisionMode get_complex_division_mode();

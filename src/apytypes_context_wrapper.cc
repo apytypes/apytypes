@@ -66,6 +66,21 @@ void bind_quantization_context(nb::module_& m)
 
 void bind_cast_context(nb::module_& m)
 {
+    nb::class_<APyFixedConversionContext, ContextManager>(
+        m,
+        "APyFixedConversionContext",
+        "Temporarily set the overflow mode for fixed-point numeric constructors."
+    )
+        .def(nb::init<OverflowMode>(), nb::arg("overflow_mode"))
+        .def("__enter__", &context_enter_handler)
+        .def(
+            "__exit__",
+            &context_exit_handler,
+            nb::arg("exc_type") = nb::none(),
+            nb::arg("exc_value") = nb::none(),
+            nb::arg("traceback") = nb::none()
+        );
+
     nb::class_<APyFixedCastContext, ContextManager>(m, "APyFixedCastContext")
         .def(
             nb::init<std::optional<QuantizationMode>, std::optional<OverflowMode>>(),

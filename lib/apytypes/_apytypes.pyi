@@ -281,6 +281,16 @@ def get_fixed_overflow_mode() -> OverflowMode:
     get_fixed_quantization_mode
     """
 
+def get_fixed_conversion_overflow_mode() -> OverflowMode:
+    """
+    Return the current thread's overflow mode for fixed-point numeric constructors. The initial mode is :class:`OverflowMode.WRAP`.
+    """
+
+def set_fixed_conversion_overflow_mode(overflow_mode: OverflowMode) -> None:
+    """
+    Set the current thread's default overflow mode for fixed-point numeric constructors. This does not change casts or accumulator settings.
+    """
+
 @overload
 def set_array_library(array_lib: ThirdPartyArrayLibrary) -> None: ...
 @overload
@@ -851,6 +861,7 @@ class APyCFixed:
         bits: int | None = None,
         *,
         spec: object | None = None,
+        overflow_mode: OverflowMode | None = None,
     ) -> APyCFixed:
         """
         Create an :class:`APyCFixed` object from an :class:`int`, :class:`float`,
@@ -860,9 +871,9 @@ class APyCFixed:
             It is in all cases better to use :func:`~apytypes.APyCFixed.cast` to
             create an :class:`APyCFixed` from an :class:`APyCFixed`.
 
-        The input is quantized using :class:`QuantizationMode.RND_INF` and overflow
-        is handled using the :class:`OverflowMode.WRAP` mode. Exactly two of the
-        three bit-specifiers (`bits`, `int_bits`, `frac_bits`) must be set.
+        The input is rounded to nearest, ties away from zero
+        (:class:`QuantizationMode.RND_INF`), before handling overflow.
+        Specify two of `bits`, `int_bits`, `frac_bits`, or supply `spec`.
 
         Parameters
         ----------
@@ -874,6 +885,12 @@ class APyCFixed:
             Number of fractional bits in the created fixed-point object
         bits : :class:`int`, optional
             Total number of bits in the created fixed-point object
+        overflow_mode : :class:`OverflowMode`, optional
+            Override the current fixed-point conversion overflow mode
+            (initially :class:`OverflowMode.WRAP`). Use :class:`OverflowMode.SAT`
+            to saturate or :class:`OverflowMode.ERROR` to raise :exc:`OverflowError`.
+
+            .. versionadded:: 0.6
         spec : fixed-point scalar or array, optional
             Use its bit-specifiers as the output format. Real and complex types are
             both accepted; only bit-specifiers are used.
@@ -905,6 +922,7 @@ class APyCFixed:
         bits: int | None = None,
         *,
         spec: object | None = None,
+        overflow_mode: OverflowMode | None = None,
     ) -> APyCFixed:
         """
         Alias for :func:`~apytypes.APyCFixed.from_complex`.
@@ -923,6 +941,7 @@ class APyCFixed:
         bits: int | None = None,
         *,
         spec: object | None = None,
+        overflow_mode: OverflowMode | None = None,
     ) -> APyCFixed:
         """
         Alias for :func:`~apytypes.APyCFixed.from_complex`.
@@ -1916,13 +1935,14 @@ class APyCFixedArray:
         bits: int | None = None,
         *,
         spec: object | None = None,
+        overflow_mode: OverflowMode | None = None,
     ) -> APyCFixedArray:
         """
         Create an :class:`APyCFixedArray` from iterable sequence of numbers.
 
-        The input is quantized using :class:`QuantizationMode.RND_INF` and overflow
-        is handled using the :class:`OverflowMode.WRAP` mode. Exactly two of the
-        three bit-specifiers (`bits`, `int_bits`, `frac_bits`) must be set.
+        The input is rounded to nearest, ties away from zero
+        (:class:`QuantizationMode.RND_INF`), before handling overflow.
+        Specify two of `bits`, `int_bits`, `frac_bits`, or supply `spec`.
 
         Using NumPy arrays as input is in general faster than using e.g. lists.
 
@@ -1937,6 +1957,12 @@ class APyCFixedArray:
             Number of fractional bits in the created fixed-point tensor.
         bits : :class:`int`, optional
             Total number of bits in the created fixed-point tensor.
+        overflow_mode : :class:`OverflowMode`, optional
+            Override the current fixed-point conversion overflow mode
+            (initially :class:`OverflowMode.WRAP`). Use :class:`OverflowMode.SAT`
+            to saturate or :class:`OverflowMode.ERROR` to raise :exc:`OverflowError`.
+
+            .. versionadded:: 0.6
         spec : fixed-point scalar or array, optional
             Use its bit-specifiers as the output format. Real and complex types are
             both accepted; only bit-specifiers are used.
@@ -1978,6 +2004,7 @@ class APyCFixedArray:
         bits: int | None = None,
         *,
         spec: object | None = None,
+        overflow_mode: OverflowMode | None = None,
     ) -> APyCFixedArray:
         """
         Create an :class:`APyCFixedArray` from iterable sequence of numbers.
@@ -1996,6 +2023,12 @@ class APyCFixedArray:
             Number of fractional bits in the created fixed-point tensor.
         bits : :class:`int`, optional
             Total number of bits in the created fixed-point tensor.
+        overflow_mode : :class:`OverflowMode`, optional
+            Override the current fixed-point conversion overflow mode
+            (initially :class:`OverflowMode.WRAP`). Use :class:`OverflowMode.SAT`
+            to saturate or :class:`OverflowMode.ERROR` to raise :exc:`OverflowError`.
+
+            .. versionadded:: 0.6
         spec : fixed-point scalar or array, optional
             Use its bit-specifiers as the output format. Real and complex types are
             both accepted; only bit-specifiers are used.
@@ -2015,6 +2048,7 @@ class APyCFixedArray:
         bits: int | None = None,
         *,
         spec: object | None = None,
+        overflow_mode: OverflowMode | None = None,
     ) -> APyCFixedArray:
         """
         Create an :class:`APyCFixedArray` object from an ndarray.
@@ -2040,6 +2074,12 @@ class APyCFixedArray:
             Number of fractional bits in the created fixed-point tensor.
         bits : :class:`int`, optional
             Total number of bits in the created fixed-point tensor.
+        overflow_mode : :class:`OverflowMode`, optional
+            Override the current fixed-point conversion overflow mode
+            (initially :class:`OverflowMode.WRAP`). Use :class:`OverflowMode.SAT`
+            to saturate or :class:`OverflowMode.ERROR` to raise :exc:`OverflowError`.
+
+            .. versionadded:: 0.6
         spec : fixed-point scalar or array, optional
             Use its bit-specifiers as the output format. Real and complex types are
             both accepted; only bit-specifiers are used.
@@ -5480,6 +5520,7 @@ class APyFixed:
         bits: int | None = None,
         *,
         spec: object | None = None,
+        overflow_mode: OverflowMode | None = None,
     ) -> APyFixed:
         """
         Create an :class:`APyFixed` object from an :class:`int`, :class:`float`,
@@ -5492,9 +5533,9 @@ class APyFixed:
             It is in all cases better to use :func:`~apytypes.APyFixed.cast` to
             create an :class:`APyFixed` from another :class:`APyFixed`.
 
-        The input is quantized using :class:`QuantizationMode.RND_INF` and overflow
-        is handled using the :class:`OverflowMode.WRAP` mode. Exactly two of the
-        three bit-specifiers (`bits`, `int_bits`, `frac_bits`) must be set.
+        The input is rounded to nearest, ties away from zero
+        (:class:`QuantizationMode.RND_INF`), before handling overflow.
+        Specify two of `bits`, `int_bits`, `frac_bits`, or supply `spec`.
 
         Parameters
         ----------
@@ -5506,6 +5547,12 @@ class APyFixed:
             Number of fractional bits in the created fixed-point object
         bits : :class:`int`, optional
             Total number of bits in the created fixed-point object
+        overflow_mode : :class:`OverflowMode`, optional
+            Override the current fixed-point conversion overflow mode
+            (initially :class:`OverflowMode.WRAP`). Use :class:`OverflowMode.SAT`
+            to saturate or :class:`OverflowMode.ERROR` to raise :exc:`OverflowError`.
+
+            .. versionadded:: 0.6
         spec : fixed-point scalar or array, optional
             Use its bit-specifiers as the output format. Real and complex types are
             both accepted; only bit-specifiers are used.
@@ -5538,6 +5585,7 @@ class APyFixed:
         bits: int | None = None,
         *,
         spec: object | None = None,
+        overflow_mode: OverflowMode | None = None,
     ) -> APyFixed:
         """
         Alias for :func:`~apytypes.APyFixed.from_float`.
@@ -5557,6 +5605,7 @@ class APyFixed:
         bits: int | None = None,
         *,
         spec: object | None = None,
+        overflow_mode: OverflowMode | None = None,
     ) -> APyFixed:
         """
         Create an :class:`APyFixed` object from :class:`str`.
@@ -5576,6 +5625,12 @@ class APyFixed:
             Numeric base used in `string_value`
         bits : :class:`int`, optional
             Total number of bits in the created fixed-point object
+        overflow_mode : :class:`OverflowMode`, optional
+            Override the current fixed-point conversion overflow mode
+            (initially :class:`OverflowMode.WRAP`). Use :class:`OverflowMode.SAT`
+            to saturate or :class:`OverflowMode.ERROR` to raise :exc:`OverflowError`.
+
+            .. versionadded:: 0.6
         spec : fixed-point scalar or array, optional
             Use its bit-specifiers as the output format. Real and complex types are
             both accepted; only bit-specifiers are used.
@@ -6733,13 +6788,14 @@ class APyFixedArray:
         bits: int | None = None,
         *,
         spec: object | None = None,
+        overflow_mode: OverflowMode | None = None,
     ) -> APyFixedArray:
         """
         Create an :class:`APyFixedArray` from iterable sequence of numbers.
 
-        The input is quantized using :class:`QuantizationMode.RND_INF` and overflow
-        is handled using the :class:`OverflowMode.WRAP` mode. Exactly two of the
-        three bit-specifiers (`bits`, `int_bits`, `frac_bits`) must be set.
+        The input is rounded to nearest, ties away from zero
+        (:class:`QuantizationMode.RND_INF`), before handling overflow.
+        Specify two of `bits`, `int_bits`, `frac_bits`, or supply `spec`.
 
         Using NumPy arrays as input is in general faster than e.g. lists.
 
@@ -6754,6 +6810,12 @@ class APyFixedArray:
             Number of fractional bits in the created fixed-point tensor.
         bits : :class:`int`, optional
             Total number of bits in the created fixed-point tensor.
+        overflow_mode : :class:`OverflowMode`, optional
+            Override the current fixed-point conversion overflow mode
+            (initially :class:`OverflowMode.WRAP`). Use :class:`OverflowMode.SAT`
+            to saturate or :class:`OverflowMode.ERROR` to raise :exc:`OverflowError`.
+
+            .. versionadded:: 0.6
         spec : fixed-point scalar or array, optional
             Use its bit-specifiers as the output format. Real and complex types are
             both accepted; only bit-specifiers are used.
@@ -6798,6 +6860,7 @@ class APyFixedArray:
         bits: int | None = None,
         *,
         spec: object | None = None,
+        overflow_mode: OverflowMode | None = None,
     ) -> APyFixedArray:
         """
         Create an :class:`APyFixedArray` object from an ndarray.
@@ -6805,9 +6868,9 @@ class APyFixedArray:
         NumPy inputs include :class:`numpy.float16` and arrays with the
         :code:`ml_dtypes.bfloat16` dtype.
 
-        The input is quantized using :class:`QuantizationMode.RND_INF` and overflow
-        is handled using the :class:`OverflowMode.WRAP` mode. Exactly two of the
-        three bit-specifiers (`bits`, `int_bits`, `frac_bits`) must be set.
+        The input is rounded to nearest, ties away from zero
+        (:class:`QuantizationMode.RND_INF`), before handling overflow.
+        Specify two of `bits`, `int_bits`, `frac_bits`, or supply `spec`.
 
         .. hint:: Using NumPy arrays as input is in general faster than e.g. lists.
 
@@ -6822,6 +6885,12 @@ class APyFixedArray:
             Number of fractional bits in the created fixed-point tensor.
         bits : :class:`int`, optional
             Total number of bits in the created fixed-point tensor.
+        overflow_mode : :class:`OverflowMode`, optional
+            Override the current fixed-point conversion overflow mode
+            (initially :class:`OverflowMode.WRAP`). Use :class:`OverflowMode.SAT`
+            to saturate or :class:`OverflowMode.ERROR` to raise :exc:`OverflowError`.
+
+            .. versionadded:: 0.6
         spec : fixed-point scalar or array, optional
             Use its bit-specifiers as the output format. Real and complex types are
             both accepted; only bit-specifiers are used.
@@ -10297,6 +10366,20 @@ class APyFloatAccumulatorContext(ContextManager):
         .. versionadded:: 0.6
         """
 
+    def __enter__(self) -> None: ...
+    def __exit__(
+        self,
+        exc_type: object | None = None,
+        exc_value: object | None = None,
+        traceback: object | None = None,
+    ) -> None: ...
+
+class APyFixedConversionContext(ContextManager):
+    """
+    Temporarily set the overflow mode for fixed-point numeric constructors.
+    """
+
+    def __init__(self, overflow_mode: OverflowMode) -> None: ...
     def __enter__(self) -> None: ...
     def __exit__(
         self,
