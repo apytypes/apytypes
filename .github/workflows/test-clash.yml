@@ -25,6 +25,9 @@ jobs:
     strategy:
       fail-fast: false
     runs-on: "ubuntu-latest"
+    env:
+      # Clash 1.10.4 fails with GHC 9.14.2 (clash-lang/clash-compiler#3591).
+      GHC_VERSION: "9.14.1"
 
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -32,23 +35,45 @@ jobs:
         fetch-depth: 0
         fetch-tags: true
         persist-credentials: false
-    # - uses: nickg/setup-nvc@40dcbd31cf07b60479a31f94a5df70c0bfbb9ce5  # v1v1
     - name: Set up Python 3.11
       uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
       with:
         python-version: "3.11"
+    - name: Set GHC cache key
+      run: echo "GHC_CACHE_KEY=ghc-$ImageOS-$RUNNER_ARCH-$GHC_VERSION" >> "$GITHUB_ENV"
+    - name: Cache GHC
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      with:
+        path: ~/.ghcup/ghc/${{ env.GHC_VERSION }}
+        key: ${{ env.GHC_CACHE_KEY }}
     - name: Setup Haskell
+      id: haskell
       uses: haskell-actions/setup@v2
       with:
-        ghc-version: "9.6.6"
+        ghc-version: ${{ env.GHC_VERSION }}
         cabal-version: "latest"
+        cabal-update: false
 
+    - name: Cache Clash and Haskell libraries
+      id: clash-cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      with:
+        # Include the package environment written by cabal install --lib.
+        path: |
+          ${{ steps.haskell.outputs.cabal-store }}
+          ~/.cabal/bin
+          ~/.ghc/*/environments/default
+          ~/.local/share/ghc/*/environments/default
+        # Bump v1 to refresh the unpinned Clash packages.
+        key: clash-v1-${{ env.GHC_CACHE_KEY }}-cabal-${{ steps.haskell.outputs.cabal-version }}
     - name: Install Clash
+      if: steps.clash-cache.outputs.cache-hit != 'true'
       run: |
         cabal update
         cabal install clash-ghc --overwrite-policy=always
         cabal install --lib clash-prelude ghc-typelits-knownnat
-        clash --version
+    - name: Verify Clash
+      run: clash --version
     - name: Install Python dependencies
       run: |
         python -m pip install --upgrade pip
