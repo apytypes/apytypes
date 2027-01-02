@@ -276,9 +276,11 @@ def test_convolution_regroups_each_overlap(width, distribution):
 @pytest.mark.parametrize(
     "mode", [QuantizationMode.STOCH_EQUAL, QuantizationMode.STOCH_WEIGHTED]
 )
-def test_stochastic_matrix_follows_row_major_dots(width, mode):
-    a = APyFloatArray.from_float([[1, 3, 5, 7, 9]] * 5, 5, 10)
-    b = APyFloatArray.from_float([[5, 7, 11, 1, 3]] * 7, 5, 10).T
+@pytest.mark.parametrize("cls", [APyFloatArray, APyCFloatArray])
+def test_stochastic_matrix_follows_row_major_dots(width, mode, cls):
+    imag = 1j if cls is APyCFloatArray else 0
+    a = cls.from_float([[1 + i * imag, 3, 5, 7, 9] for i in range(5)], 5, 10)
+    b = cls.from_float([[5, 7, 11 + j * imag, 1, 3 + j] for j in range(7)], 5, 10).T
     ctx = APyFloatAccumulatorContext(
         8,
         3,

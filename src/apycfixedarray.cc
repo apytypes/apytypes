@@ -1080,6 +1080,7 @@ APyCFixedArray APyCFixedArray::operator/(const APyCFixed& rhs) const
 #ifdef APY_HAVE_WIDE_LIMB
     if (unsigned(div_bits) <= 2 * APY_LIMB_SIZE_BITS) {
         const auto limbs = _itemsize / 2;
+        const WideComplexDenominator denominator(rhs._data.data(), rhs.bits());
         VECTORIZE_LOOP
         for (std::size_t i = 0; i < _nitems; ++i) {
             const auto* num = _data.data() + i * _itemsize;
@@ -1088,8 +1089,7 @@ APyCFixedArray APyCFixedArray::operator/(const APyCFixed& rhs) const
                 result._itemsize / 2,
                 fixed_load_wide(num, limbs),
                 fixed_load_wide(num + limbs, limbs),
-                rhs._data.data(),
-                rhs.bits()
+                denominator
             );
         }
         return result;

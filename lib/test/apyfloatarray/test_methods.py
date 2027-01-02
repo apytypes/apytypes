@@ -845,6 +845,32 @@ def test_product_identity_custom_bias():
     assert empty.nancumprod(1).is_identical(empty)
 
 
+@pytest.mark.float_array
+@pytest.mark.parametrize("cls", [APyFloatArray, APyCFloatArray])
+def test_unseeded_product_groups(cls):
+    # One rounds to infinity, so each group must start at its first non-NaN.
+    def array(values):
+        return cls.from_float(values, exp_bits=4, man_bits=3, bias=15)
+
+    nan = float("nan")
+    x = array(
+        [
+            [[nan, 0.5, nan], [0.25, nan, 0.5]],
+            [[nan, nan, 0.25], [nan, 0.25, 0.5]],
+        ]
+    )
+    assert x.nanprod((0, 2)).is_identical(array([0.125, 0.015625]))
+    assert x.nanprod(1).is_identical(array([[0.25, 0.5, 0.5], [1, 0.25, 0.125]]))
+    assert x.nancumprod(1).is_identical(
+        array(
+            [
+                [[1, 0.5, 1], [0.25, 0.5, 0.5]],
+                [[1, 1, 0.25], [1, 0.25, 0.125]],
+            ]
+        )
+    )
+
+
 @pytest.mark.parametrize(
     ("float_array", "float_scalar"),
     [(APyFloatArray, APyFloat), (APyCFloatArray, APyCFloat)],

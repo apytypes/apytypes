@@ -1,6 +1,34 @@
+import operator
+
 import pytest
 
 from apytypes import APyCFloatArray, APyFloatArray, fp
+
+
+@pytest.mark.float_array
+@pytest.mark.parametrize(("exp_bits", "man_bits"), [(4, 3), (5, 4)])
+def test_compare_scalar_special_values(exp_bits: int, man_bits: int):
+    np = pytest.importorskip("numpy")
+    # The smallest E4M3 subnormal is normal in E5M4.
+    tiny = 2**-9
+    values = [-np.inf, -1, -tiny, -0.0, 0.0, tiny, 1, np.inf, np.nan]
+    x = APyFloatArray.from_float(values, exp_bits, man_bits)
+    scalars = APyFloatArray.from_float(values, 4, 3)
+    reference = np.array(values)
+    ops = (operator.eq, operator.ne, operator.lt, operator.le, operator.gt, operator.ge)
+    for i, value in enumerate(values):
+        for op in ops:
+            assert op(x, scalars[i]).tolist() == op(reference, value).tolist()
+
+
+@pytest.mark.float_array
+def test_compare_complex_scalar_mixed_formats():
+    pytest.importorskip("numpy")
+    value = 1 + 1j * 2**-9
+    x = APyCFloatArray.from_float([value, 1, -value, complex(1, float("nan"))], 5, 4)
+    y = APyCFloatArray.from_float([value], 4, 3)[0]
+    assert (x == y).tolist() == [True, False, False, False]
+    assert (x != y).tolist() == [False, True, True, True]
 
 
 @pytest.mark.float_array

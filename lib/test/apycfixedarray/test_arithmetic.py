@@ -35,7 +35,8 @@ def test_division_reuses_prepared_real_divisor():
     assert scalar.is_identical(y[0])
 
 
-@pytest.mark.parametrize("bits", [64, 65, 128, 193, 512])
+# Exercise one- and two-limb quotients in the wide path for both limb sizes.
+@pytest.mark.parametrize("bits", [11, 21, 22, 42, 64, 65, 128, 193, 512])
 def test_division_signed_denominator_squares(bits: int):
     limit = 1 << (bits - 1)
     a, b = limit - 1, -limit

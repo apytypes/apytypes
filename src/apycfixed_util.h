@@ -490,6 +490,43 @@ using ComplexRealFixedPointInnerProduct = ComplexInnerProduct<false>;
 #ifdef APY_HAVE_WIDE_LIMB
 // div_bits = lhs.bits() + 2 * rhs.bits() + 1 fits in two limbs, so each
 // denominator component fits in one limb. The quotient may need one or two.
+struct WideComplexDenominator {
+    apy_wide_limb_signed_t real, imag, norm;
+    int bits;
+
+    WideComplexDenominator(const apy_limb_t* rhs, int rhs_bits)
+        : real(apy_limb_signed_t(rhs[0]))
+        , imag(apy_limb_signed_t(rhs[1]))
+        , norm(real * real + imag * imag)
+        , bits(rhs_bits)
+    {
+        APY_ASSERT(unsigned(bits) <= APY_LIMB_SIZE_BITS);
+    }
+};
+
+static APY_INLINE void complex_divide_wide(
+    apy_limb_t* dst,
+    std::size_t dst_limbs,
+    apy_wide_limb_signed_t lhs_real,
+    apy_wide_limb_signed_t lhs_imag,
+    const WideComplexDenominator& rhs
+)
+{
+    const auto real = fixed_divide_wide(
+        lhs_real * rhs.real + lhs_imag * rhs.imag, rhs.norm, rhs.bits
+    );
+    const auto imag = fixed_divide_wide(
+        lhs_imag * rhs.real - lhs_real * rhs.imag, rhs.norm, rhs.bits
+    );
+    if (dst_limbs == 1) {
+        dst[0] = apy_limb_t(real);
+        dst[1] = apy_limb_t(imag);
+    } else {
+        apy_store_two(dst, real);
+        apy_store_two(dst + 2, imag);
+    }
+}
+
 static APY_INLINE void complex_divide_wide(
     apy_limb_t* dst,
     std::size_t dst_limbs,
@@ -499,21 +536,7 @@ static APY_INLINE void complex_divide_wide(
     int rhs_bits
 )
 {
-    APY_ASSERT(unsigned(rhs_bits) <= APY_LIMB_SIZE_BITS);
-    const apy_wide_limb_signed_t rhs_real = apy_limb_signed_t(rhs[0]);
-    const apy_wide_limb_signed_t rhs_imag = apy_limb_signed_t(rhs[1]);
-    const auto den = rhs_real * rhs_real + rhs_imag * rhs_imag;
-    const auto real
-        = fixed_divide_wide(lhs_real * rhs_real + lhs_imag * rhs_imag, den, rhs_bits);
-    const auto imag
-        = fixed_divide_wide(lhs_imag * rhs_real - lhs_real * rhs_imag, den, rhs_bits);
-    if (dst_limbs == 1) {
-        dst[0] = apy_limb_t(real);
-        dst[1] = apy_limb_t(imag);
-    } else {
-        apy_store_two(dst, real);
-        apy_store_two(dst + 2, imag);
-    }
+    complex_divide_wide(dst, dst_limbs, lhs_real, lhs_imag, { rhs, rhs_bits });
 }
 #endif
 
