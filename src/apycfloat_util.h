@@ -157,6 +157,16 @@ struct ComplexFloatingPointMultiplier {
         using SUB_F_GENERAL = _FloatingPointAddSubGeneral</*IS_SUBTRACT=*/true>;
         using SUB_F_SHORT = _FloatingPointAddSubSameWl</*IS_SUBTRACT=*/true>;
 
+        if constexpr (DST_INC == 1 && SRC1_INC <= 1 && SRC2_INC <= 1) {
+            // Stochastic modes must retain the per-element ac, ad, bc, bd draw order.
+            if (src1_spec == dst_spec && src2_spec == dst_spec
+                && qntz != QuantizationMode::STOCH_WEIGHTED
+                && qntz != QuantizationMode::STOCH_EQUAL) {
+                vector_spec = dst_spec;
+                vector_mode = qntz;
+            }
+        }
+
         bool is_short_mul = src1_spec.man_bits + src2_spec.man_bits <= _MAN_LIMIT_BITS;
         bool is_short_add = qntz != QuantizationMode::STOCH_WEIGHTED
             && std::size_t(dst_spec.man_bits + 5) <= _MAN_T_SIZE_BITS;
@@ -189,7 +199,26 @@ struct ComplexFloatingPointMultiplier {
         std::size_t nitems = 1
     ) const
     {
-        std::invoke(f, this, src1, src2, dst, nitems);
+        if (nitems >= 4 && vector_spec.exp_bits) {
+            const auto fallback = [](const void* ctx,
+                                     const APyFloatData* a,
+                                     const APyFloatData* b,
+                                     APyFloatData* z,
+                                     std::size_t n) {
+                const auto* self
+                    = static_cast<const ComplexFloatingPointMultiplier*>(ctx);
+                std::invoke(self->f, self, a, b, z, n / 2);
+            };
+            simd::vector_complex_float_multiply(
+                { { vector_spec, vector_mode, SRC1_INC, SRC2_INC, this, fallback } },
+                src1,
+                src2,
+                dst,
+                2 * nitems
+            );
+        } else {
+            std::invoke(f, this, src1, src2, dst, nitems);
+        }
     }
 
 private:
@@ -249,6 +278,8 @@ private:
     _FloatingPointAddSubGeneral<true> sub_general;
     _FloatingPointMultiplierShort mul_short;
     _FloatingPointMultiplierGeneral mul_general;
+    APyFloatSpec vector_spec {};
+    QuantizationMode vector_mode {};
 };
 
 template <std::size_t SRC1_INC = 1, std::size_t SRC2_INC = 1, std::size_t DST_INC = 1>

@@ -989,6 +989,24 @@ APyCFloatArray APyCFloatArray::operator*(const APyCFloat& rhs) const
     return res;
 }
 
+APyCFloatArray APyCFloatArray::operator*(const APyFloat& rhs) const
+{
+    const auto res_exp_bits = std::max(exp_bits, rhs.get_exp_bits());
+    const auto res_man_bits = std::max(man_bits, rhs.get_man_bits());
+    const exp_t res_bias = calc_bias(res_exp_bits, spec(), rhs.spec());
+    APyCFloatArray res(
+        APyBufferForOverwrite {}, _shape, { res_exp_bits, res_man_bits, res_bias }
+    );
+
+    // Scale both interleaved components directly, without imaginary zero products.
+    const auto factor = rhs.get_data();
+    FloatingPointMultiplier<1, 0, 1> mul(
+        spec(), rhs.spec(), res.spec(), get_float_quantization_mode()
+    );
+    mul(_data.data(), &factor, res._data.data(), 2 * _nitems);
+    return res;
+}
+
 APyCFloatArray APyCFloatArray::operator/(const APyCFloatArray& rhs) const
 {
     if (_shape != rhs._shape) {

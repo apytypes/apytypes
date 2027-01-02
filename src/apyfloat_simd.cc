@@ -182,12 +182,11 @@ namespace HWY_NAMESPACE {
     }
 
     template <Q Mode, bool SUBNORMALS, class D>
-    HWY_INLINE void store_result(
+    HWY_INLINE void finish_result(
         D d,
-        APyFloatData* dst,
         hn::Vec<D> sign,
-        hn::Vec<D> exp,
-        hn::Vec<D> man,
+        hn::Vec<D>& exp,
+        hn::Vec<D>& man,
         hn::Vec<D> max_exp,
         hn::Vec<D> mask
     )
@@ -207,7 +206,6 @@ namespace HWY_NAMESPACE {
         if constexpr (!SUBNORMALS) {
             man = hn::IfThenZeroElse(hn::Eq(exp, zero), man);
         }
-        store_float(d, dst, sign, exp, man);
     }
 
     // Two 64-bit vectors hold the exact products of up to 62-bit significands.
@@ -239,14 +237,15 @@ namespace HWY_NAMESPACE {
     HWY_INLINE bool multiply_block(
         D d,
         const APyFloatSpec& spec,
-        APyFloatData* dst,
         hn::Vec<D> sign,
         hn::Vec<D> ea,
         hn::Vec<D> ma,
         hn::Vec<D> eb,
         hn::Vec<D> mb,
         hn::Vec<D> hidden,
-        hn::Vec<D> max_exp
+        hn::Vec<D> max_exp,
+        hn::Vec<D>& exp,
+        hn::Vec<D>& man
     )
     {
         using T = hn::TFromD<D>;
@@ -330,14 +329,13 @@ namespace HWY_NAMESPACE {
             is_zero, round_magnitude<Mode>(d, keep, tail, half, sign)
         );
         // The retained hidden bit supplies one exponent unit, two on a carry.
-        const auto exp = hn::IfThenZeroElse(
+        exp = hn::IfThenZeroElse(
             is_zero,
             hn::Add(hn::Sub(adjusted, base), hn::ShiftRightSame(rounded, int(m)))
         );
         const auto mask = hn::Sub(hidden, one);
-        store_result<Mode, SUBNORMALS>(
-            d, dst, sign, exp, hn::And(rounded, mask), max_exp, mask
-        );
+        man = hn::And(rounded, mask);
+        finish_result<Mode, SUBNORMALS>(d, sign, exp, man, max_exp, mask);
         return true;
     }
 
@@ -360,7 +358,8 @@ namespace HWY_NAMESPACE {
                 return op.scalar(op.context, lhs, rhs, dst, n);
             }
         }
-        bool repeat_pair = false;
+        constexpr bool complex_product = std::is_same_v<Op, ComplexFloatMultiply>;
+        bool repeat_pair = complex_product;
         bool subtract = false;
         if constexpr (std::is_same_v<Op, FloatAddSub>) {
             repeat_pair = op.repeat_pair;
@@ -388,49 +387,85 @@ namespace HWY_NAMESPACE {
         // Build a repeated scalar or complex pair just once per row.
         const auto lhs_inc = op.lhs_inc;
         const auto rhs_inc = op.rhs_inc;
-        hn::Vec<decltype(d)> sa, ea, ma, ha, raw_sb, eb, mb, hb;
+        hn::Vec<decltype(d)> a_sign, a_exp, a_man, ha, b_sign, b_exp, b_man, hb;
         if (!lhs_inc) {
-            broadcast_float(d, lhs, repeat_pair, sa, ea, ma, ha);
+            broadcast_float(d, lhs, repeat_pair, a_sign, a_exp, a_man, ha);
         }
         if (!rhs_inc) {
-            broadcast_float(d, rhs, repeat_pair, raw_sb, eb, mb, hb);
+            broadcast_float(d, rhs, repeat_pair, b_sign, b_exp, b_man, hb);
         }
         const auto end = n - n % lanes;
         for (std::size_t i = 0; i < end; i += lanes) {
             const auto* a = lhs + i * lhs_inc;
             const auto* b = rhs + i * rhs_inc;
             if (lhs_inc) {
-                load_float(d, a, sa, ea, ma, ha);
+                load_float(d, a, a_sign, a_exp, a_man, ha);
             }
             if (rhs_inc) {
-                load_float(d, b, raw_sb, eb, mb, hb);
+                load_float(d, b, b_sign, b_exp, b_man, hb);
             }
-            auto ex = hn::Max(ea, eb);
-            auto ey = hn::Min(ea, eb);
+            auto sa = a_sign, ea = a_exp, ma = a_man;
+            auto sb = hn::Xor(b_sign, flip), eb = b_exp, mb = b_man;
             const auto invalid
                 = hn::Or(hn::Or(ha, hb), hn::AndNot(mask, hn::Or(ma, mb)));
-            if (!hn::AllTrue(d, hn::And(hn::Lt(ex, max_exp), hn::Eq(invalid, zero)))) {
+            if (!hn::AllTrue(
+                    d, hn::And(hn::Lt(hn::Max(ea, eb), max_exp), hn::Eq(invalid, zero))
+                )) {
                 op.scalar(op.context, a, b, dst + i, lanes);
                 continue;
             }
             if constexpr (std::is_same_v<Op, FloatMultiply>) {
+                const auto sign = hn::Xor(sa, sb);
+                hn::Vec<decltype(d)> exp, man;
                 if (!multiply_block<Mode, SUBNORMALS, WIDE>(
-                        d,
-                        op.spec,
-                        dst + i,
-                        hn::Xor(sa, raw_sb),
-                        ea,
-                        ma,
-                        eb,
-                        mb,
-                        hidden,
-                        max_exp
+                        d, op.spec, sign, ea, ma, eb, mb, hidden, max_exp, exp, man
                     )) {
                     op.scalar(op.context, a, b, dst + i, lanes);
+                } else {
+                    store_float(d, dst + i, sign, exp, man);
                 }
                 continue;
             }
-            const auto sb = hn::Xor(raw_sb, flip);
+            if constexpr (complex_product) {
+                // [a,b] * [c,d]: round [ac,ad] and [bd,bc] separately, then
+                // subtract in even lanes and add in odd lanes. Do not overwrite
+                // the broadcast inputs or store anything until both products succeed.
+                sa = hn::Xor(hn::DupEven(a_sign), b_sign);
+                sb = hn::Xor(hn::DupOdd(a_sign), hn::Reverse2(d, b_sign));
+                if (!multiply_block<Mode, SUBNORMALS, WIDE>(
+                        d,
+                        op.spec,
+                        sa,
+                        hn::DupEven(a_exp),
+                        hn::DupEven(a_man),
+                        b_exp,
+                        b_man,
+                        hidden,
+                        max_exp,
+                        ea,
+                        ma
+                    )
+                    || !multiply_block<Mode, SUBNORMALS, WIDE>(
+                        d,
+                        op.spec,
+                        sb,
+                        hn::DupOdd(a_exp),
+                        hn::DupOdd(a_man),
+                        hn::Reverse2(d, b_exp),
+                        hn::Reverse2(d, b_man),
+                        hidden,
+                        max_exp,
+                        eb,
+                        mb
+                    )
+                    || !hn::AllTrue(d, hn::Lt(hn::Max(ea, eb), max_exp))) {
+                    op.scalar(op.context, a, b, dst + i, lanes);
+                    continue;
+                }
+                sb = hn::Xor(sb, hn::OddEven(zero, one));
+            }
+            auto ex = hn::Max(ea, eb);
+            auto ey = hn::Min(ea, eb);
             const auto swap
                 = hn::Or(hn::Gt(eb, ea), hn::And(hn::Eq(ea, eb), hn::Gt(mb, ma)));
             auto sign = hn::IfThenElse(swap, sb, sa);
@@ -489,7 +524,8 @@ namespace HWY_NAMESPACE {
             }
             auto exp = hn::Add(hn::Sub(ex, left), hn::ShiftRightSame(rounded, int(m)));
             auto man = hn::And(rounded, mask);
-            store_result<Mode, SUBNORMALS>(d, dst + i, sign, exp, man, max_exp, mask);
+            finish_result<Mode, SUBNORMALS>(d, sign, exp, man, max_exp, mask);
+            store_float(d, dst + i, sign, exp, man);
         }
         if (end != n) {
             op.scalar(
@@ -525,7 +561,7 @@ namespace HWY_NAMESPACE {
             }
             return dispatch_quantization_mode(op.mode, [&](auto mode) {
                 constexpr auto q = decltype(mode)::value;
-                if constexpr (std::is_same_v<Op, FloatMultiply>) {
+                if constexpr (std::is_base_of_v<FloatMultiply, Op>) {
                     if constexpr (q != Q::STOCH_WEIGHTED && q != Q::STOCH_EQUAL) {
                         // Leave headroom for the exponent sum and bias adjustments.
                         if (op.spec.man_bits <= 15 && op.spec.exp_bits <= 30
@@ -586,6 +622,17 @@ namespace HWY_NAMESPACE {
     {
         float_binary(op, lhs, rhs, dst, n);
     }
+
+    HWY_ATTR void complex_float_multiply(
+        const ComplexFloatMultiply& op,
+        const APyFloatData* lhs,
+        const APyFloatData* rhs,
+        APyFloatData* dst,
+        std::size_t n
+    )
+    {
+        float_binary(op, lhs, rhs, dst, n);
+    }
 } // namespace HWY_NAMESPACE
 } // namespace simd
 HWY_AFTER_NAMESPACE();
@@ -594,6 +641,18 @@ HWY_AFTER_NAMESPACE();
 namespace simd {
 HWY_EXPORT(float_add_sub);
 HWY_EXPORT(float_multiply);
+HWY_EXPORT(complex_float_multiply);
+
+void vector_complex_float_multiply(
+    const ComplexFloatMultiply& op,
+    const APyFloatData* lhs,
+    const APyFloatData* rhs,
+    APyFloatData* dst,
+    std::size_t n
+)
+{
+    HWY_DYNAMIC_DISPATCH(complex_float_multiply)(op, lhs, rhs, dst, n);
+}
 
 void vector_float_multiply(
     const FloatMultiply& op,

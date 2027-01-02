@@ -60,6 +60,17 @@ void vector_float_multiply(
     std::size_t size
 );
 
+// Each adjacent pair of components is a complex number, including broadcasts.
+struct ComplexFloatMultiply : FloatMultiply { };
+
+void vector_complex_float_multiply(
+    const ComplexFloatMultiply& op,
+    const APyFloatData* lhs,
+    const APyFloatData* rhs,
+    APyFloatData* dst,
+    std::size_t size
+);
+
 /*!
  * For each element in the iterator regions [ `*_begin`, `*_begin + size` ):
  * * Shift element in `src1_begin` left by `src1_shift_amount`
