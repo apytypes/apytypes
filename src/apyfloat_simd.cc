@@ -1,4 +1,4 @@
-// Elementwise addition/subtraction in a common floating-point format.
+// Elementwise arithmetic in a common floating-point format.
 #undef HWY_TARGET_INCLUDE
 #define HWY_TARGET_INCLUDE "src/apyfloat_simd.cc"
 #include <hwy/foreach_target.h>
@@ -107,8 +107,9 @@ namespace HWY_NAMESPACE {
     // keep includes the hidden bit. tail contains a guard bit and a sticky
     // remainder, so comparing it with half also detects exact halfway cases.
     template <Q Mode, class D>
-    HWY_INLINE hn::Vec<D>
-    round_sum(D d, hn::Vec<D> keep, hn::Vec<D> tail, hn::Vec<D> half, hn::Vec<D> sign)
+    HWY_INLINE hn::Vec<D> round_magnitude(
+        D d, hn::Vec<D> keep, hn::Vec<D> tail, hn::Vec<D> half, hn::Vec<D> sign
+    )
     {
         using T = hn::TFromD<D>;
         const auto one = hn::Set(d, T(1));
@@ -159,11 +160,117 @@ namespace HWY_NAMESPACE {
         }
     }
 
-    // The hidden bit and two alignment bits must fit in a lane. The exponent
-    // is kept separately, so its width does not limit the fraction width.
-    template <typename T, Q Mode, bool SUBNORMALS = true>
-    HWY_NOINLINE void add_loop(
-        const FloatAddSub& op,
+    template <Q Mode, bool SUBNORMALS, class D>
+    HWY_INLINE void store_result(
+        D d,
+        APyFloatData* dst,
+        hn::Vec<D> sign,
+        hn::Vec<D> exp,
+        hn::Vec<D> man,
+        hn::Vec<D> max_exp,
+        hn::Vec<D> mask
+    )
+    {
+        using T = hn::TFromD<D>;
+        const auto zero = hn::Zero(d);
+        const auto overflow = hn::Ge(exp, max_exp);
+        const auto saturate = hn::IfThenElse(
+            hn::Ne(sign, zero),
+            hn::Set(d, T(!do_infinity(Mode, true))),
+            hn::Set(d, T(!do_infinity(Mode, false)))
+        );
+        exp = hn::IfThenElse(overflow, hn::Sub(max_exp, saturate), exp);
+        man = hn::IfThenElse(
+            overflow, hn::IfThenElseZero(hn::Ne(saturate, zero), mask), man
+        );
+        if constexpr (!SUBNORMALS) {
+            man = hn::IfThenZeroElse(hn::Eq(exp, zero), man);
+        }
+        store_float(d, dst, sign, exp, man);
+    }
+
+    // Both hidden bits fit in the exact product: 2 * (m + 1) <= lane width.
+    template <Q Mode, bool SUBNORMALS, class D>
+    HWY_INLINE bool multiply_block(
+        D d,
+        const APyFloatSpec& spec,
+        APyFloatData* dst,
+        hn::Vec<D> sign,
+        hn::Vec<D> ea,
+        hn::Vec<D> ma,
+        hn::Vec<D> eb,
+        hn::Vec<D> mb,
+        hn::Vec<D> hidden,
+        hn::Vec<D> max_exp
+    )
+    {
+        using T = hn::TFromD<D>;
+        constexpr unsigned width = sizeof(T) * 8;
+        const unsigned m = spec.man_bits;
+        const auto zero = hn::Zero(d);
+        const auto one = hn::Set(d, T(1));
+        const auto mx = hn::Or(ma, hn::IfThenElseZero(hn::Ne(ea, zero), hidden));
+        const auto my = hn::Or(mb, hn::IfThenElseZero(hn::Ne(eb, zero), hidden));
+        hn::Vec<D> product;
+        if constexpr (sizeof(T) == 4) {
+            product = hn::Mul(mx, my);
+        } else {
+            // Only the low 32 bits of each 64-bit lane are significant.
+            const hn::Repartition<std::uint32_t, D> d32;
+#if HWY_IS_BIG_ENDIAN
+            product = hn::MulOdd(hn::BitCast(d32, mx), hn::BitCast(d32, my));
+#else
+            product = hn::MulEven(hn::BitCast(d32, mx), hn::BitCast(d32, my));
+#endif
+        }
+        const auto is_zero = hn::Eq(product, zero);
+        auto bias = hn::Set(d, T(spec.bias));
+        if constexpr (SUBNORMALS) {
+            // Normalize a subnormal product only once, not each operand.
+            if (!hn::AllTrue(d, hn::Ne(hn::Min(ea, eb), zero))) {
+                ea = hn::Max(ea, one);
+                eb = hn::Max(eb, one);
+                const auto leading = hn::Set(d, T(width - 1 - 2 * m));
+                const auto zeros = hn::LeadingZeroCount(product);
+                const auto left = hn::Sub(hn::Max(zeros, leading), leading);
+                product = hn::Shl(product, left);
+                bias = hn::Add(bias, left);
+            }
+        }
+        const auto carry = hn::ShiftRightSame(product, int(2 * m + 1));
+        const auto sum = hn::Add(hn::Add(ea, eb), carry);
+        auto discard = hn::Add(hn::Set(d, T(m)), carry);
+        // Keep the exponent unsigned. A subnormal needs extra discarded bits,
+        // not a second rounding. Defer extreme shifts to the scalar underflow rules.
+        const auto base = hn::Add(bias, one);
+        const auto adjusted = hn::Max(sum, base);
+        const auto extra = hn::IfThenZeroElse(is_zero, hn::Sub(adjusted, sum));
+        discard = hn::Add(discard, extra);
+        if (!hn::AllTrue(d, hn::Lt(discard, hn::Set(d, T(width))))) {
+            return false;
+        }
+        const auto unit = hn::Shl(one, discard);
+        const auto tail = hn::And(product, hn::Sub(unit, one));
+        const auto half = hn::Max(one, hn::ShiftRight<1>(unit));
+        const auto rounded = hn::IfThenZeroElse(
+            is_zero,
+            round_magnitude<Mode>(d, hn::Shr(product, discard), tail, half, sign)
+        );
+        // The retained hidden bit supplies one exponent unit, two on a carry.
+        const auto exp = hn::IfThenZeroElse(
+            is_zero,
+            hn::Add(hn::Sub(adjusted, base), hn::ShiftRightSame(rounded, int(m)))
+        );
+        const auto mask = hn::Sub(hidden, one);
+        store_result<Mode, SUBNORMALS>(
+            d, dst, sign, exp, hn::And(rounded, mask), max_exp, mask
+        );
+        return true;
+    }
+
+    template <typename T, Q Mode, bool SUBNORMALS = true, class Op>
+    HWY_NOINLINE void binary_loop(
+        const Op& op,
         const APyFloatData* lhs,
         const APyFloatData* rhs,
         APyFloatData* dst,
@@ -173,8 +280,14 @@ namespace HWY_NAMESPACE {
         // Bound the deinterleaving scratch buffers on scalable-vector targets.
         constexpr hn::CappedTag<T, 64 / sizeof(T)> d;
         const auto lanes = hn::Lanes(d);
+        bool repeat_pair = false;
+        bool subtract = false;
+        if constexpr (std::is_same_v<Op, FloatAddSub>) {
+            repeat_pair = op.repeat_pair;
+            subtract = op.subtract;
+        }
         // Every block and scalar tail must start on a real component.
-        if (op.repeat_pair && lanes % 2 != 0) {
+        if (repeat_pair && lanes % 2 != 0) {
             return op.scalar(op.context, lhs, rhs, dst, n);
         }
         constexpr unsigned width = sizeof(T) * 8;
@@ -186,7 +299,7 @@ namespace HWY_NAMESPACE {
         const auto hidden = hn::Set(d, T(1) << m);
         const auto mask = hn::Sub(hidden, one);
         const auto max_exp = hn::Set(d, (T(1) << op.spec.exp_bits) - 1);
-        const auto flip = hn::Set(d, T(op.subtract));
+        const auto flip = hn::Set(d, T(subtract));
         const auto half = hn::Set(d, T(1) << (discard - 1));
         const auto low = hn::Set(d, (T(1) << discard) - 1);
         const auto leading = hn::Set(d, T(width - 1 - m - discard));
@@ -197,10 +310,10 @@ namespace HWY_NAMESPACE {
         const auto rhs_inc = op.rhs_inc;
         hn::Vec<decltype(d)> sa, ea, ma, ha, raw_sb, eb, mb, hb;
         if (!lhs_inc) {
-            broadcast_float(d, lhs, op.repeat_pair, sa, ea, ma, ha);
+            broadcast_float(d, lhs, repeat_pair, sa, ea, ma, ha);
         }
         if (!rhs_inc) {
-            broadcast_float(d, rhs, op.repeat_pair, raw_sb, eb, mb, hb);
+            broadcast_float(d, rhs, repeat_pair, raw_sb, eb, mb, hb);
         }
         const auto end = n - n % lanes;
         for (std::size_t i = 0; i < end; i += lanes) {
@@ -218,6 +331,23 @@ namespace HWY_NAMESPACE {
                 = hn::Or(hn::Or(ha, hb), hn::AndNot(mask, hn::Or(ma, mb)));
             if (!hn::AllTrue(d, hn::And(hn::Lt(ex, max_exp), hn::Eq(invalid, zero)))) {
                 op.scalar(op.context, a, b, dst + i, lanes);
+                continue;
+            }
+            if constexpr (std::is_same_v<Op, FloatMultiply>) {
+                if (!multiply_block<Mode, SUBNORMALS>(
+                        d,
+                        op.spec,
+                        dst + i,
+                        hn::Xor(sa, raw_sb),
+                        ea,
+                        ma,
+                        eb,
+                        mb,
+                        hidden,
+                        max_exp
+                    )) {
+                    op.scalar(op.context, a, b, dst + i, lanes);
+                }
                 continue;
             }
             const auto sb = hn::Xor(raw_sb, flip);
@@ -268,7 +398,7 @@ namespace HWY_NAMESPACE {
             // the rounded result contributes one to the exponent (two on carry).
             const auto left = hn::Min(ex, hn::Sub(hn::LeadingZeroCount(sum), leading));
             const auto norm = hn::Or(hn::Shl(sum, left), sticky);
-            auto rounded = round_sum<Mode>(
+            auto rounded = round_magnitude<Mode>(
                 d, hn::ShiftRightSame(norm, discard), hn::And(norm, low), half, sign
             );
             if constexpr (Mode == Q::TRN_MAG) {
@@ -279,20 +409,7 @@ namespace HWY_NAMESPACE {
             }
             auto exp = hn::Add(hn::Sub(ex, left), hn::ShiftRightSame(rounded, int(m)));
             auto man = hn::And(rounded, mask);
-            const auto overflow = hn::Ge(exp, max_exp);
-            const auto saturate = hn::IfThenElse(
-                hn::Eq(sign, one),
-                hn::Set(d, T(!do_infinity(Mode, true))),
-                hn::Set(d, T(!do_infinity(Mode, false)))
-            );
-            exp = hn::IfThenElse(overflow, hn::Sub(max_exp, saturate), exp);
-            man = hn::IfThenElse(
-                overflow, hn::IfThenElseZero(hn::Ne(saturate, zero), mask), man
-            );
-            if constexpr (!SUBNORMALS) {
-                man = hn::IfThenZeroElse(hn::Eq(exp, zero), man);
-            }
-            store_float(d, dst + i, sign, exp, man);
+            store_result<Mode, SUBNORMALS>(d, dst + i, sign, exp, man, max_exp, mask);
         }
         if (end != n) {
             op.scalar(
@@ -306,8 +423,9 @@ namespace HWY_NAMESPACE {
     }
 #endif
 
-    HWY_ATTR void float_add_sub(
-        const FloatAddSub& op,
+    template <class Op>
+    HWY_ATTR void float_binary(
+        const Op& op,
         const APyFloatData* lhs,
         const APyFloatData* rhs,
         APyFloatData* dst,
@@ -327,9 +445,22 @@ namespace HWY_NAMESPACE {
             }
             return dispatch_quantization_mode(op.mode, [&](auto mode) {
                 constexpr auto q = decltype(mode)::value;
-                if constexpr (q != Q::STOCH_WEIGHTED) {
+                if constexpr (std::is_same_v<Op, FloatMultiply>) {
+                    if constexpr (q != Q::STOCH_WEIGHTED && q != Q::STOCH_EQUAL) {
+                        // Leave headroom for the exponent sum and bias adjustments.
+                        if (op.spec.man_bits <= 15 && op.spec.exp_bits <= 30
+                            && op.spec.bias <= 0x7fffffffU) {
+                            return binary_loop<std::uint32_t, q>(op, lhs, rhs, dst, n);
+                        }
+#if HWY_HAVE_INTEGER64
+                        if (op.spec.man_bits <= 31) {
+                            return binary_loop<std::uint64_t, q>(op, lhs, rhs, dst, n);
+                        }
+#endif
+                    }
+                } else if constexpr (q != Q::STOCH_WEIGHTED) {
                     if (op.spec.man_bits <= 29) {
-                        return add_loop<std::uint32_t, q>(op, lhs, rhs, dst, n);
+                        return binary_loop<std::uint32_t, q>(op, lhs, rhs, dst, n);
                     }
 #if HWY_HAVE_INTEGER64
 #if HWY_TARGET == HWY_SSE2 || HWY_TARGET == HWY_SSSE3
@@ -342,7 +473,7 @@ namespace HWY_NAMESPACE {
                         }
                     }
 #endif
-                    return add_loop<std::uint64_t, q>(op, lhs, rhs, dst, n);
+                    return binary_loop<std::uint64_t, q>(op, lhs, rhs, dst, n);
 #endif
                 }
                 op.scalar(op.context, lhs, rhs, dst, n);
@@ -351,6 +482,27 @@ namespace HWY_NAMESPACE {
 #endif
         op.scalar(op.context, lhs, rhs, dst, n);
     }
+    HWY_ATTR void float_add_sub(
+        const FloatAddSub& op,
+        const APyFloatData* lhs,
+        const APyFloatData* rhs,
+        APyFloatData* dst,
+        std::size_t n
+    )
+    {
+        float_binary(op, lhs, rhs, dst, n);
+    }
+
+    HWY_ATTR void float_multiply(
+        const FloatMultiply& op,
+        const APyFloatData* lhs,
+        const APyFloatData* rhs,
+        APyFloatData* dst,
+        std::size_t n
+    )
+    {
+        float_binary(op, lhs, rhs, dst, n);
+    }
 } // namespace HWY_NAMESPACE
 } // namespace simd
 HWY_AFTER_NAMESPACE();
@@ -358,6 +510,18 @@ HWY_AFTER_NAMESPACE();
 #if HWY_ONCE
 namespace simd {
 HWY_EXPORT(float_add_sub);
+HWY_EXPORT(float_multiply);
+
+void vector_float_multiply(
+    const FloatMultiply& op,
+    const APyFloatData* lhs,
+    const APyFloatData* rhs,
+    APyFloatData* dst,
+    std::size_t n
+)
+{
+    HWY_DYNAMIC_DISPATCH(float_multiply)(op, lhs, rhs, dst, n);
+}
 
 void vector_float_add_sub(
     const FloatAddSub& op,

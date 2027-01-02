@@ -44,6 +44,22 @@ void vector_float_add_sub(
     std::size_t size
 );
 
+struct FloatMultiply {
+    APyFloatSpec spec;
+    QuantizationMode mode;
+    std::size_t lhs_inc, rhs_inc;
+    const void* context;
+    decltype(FloatAddSub::scalar) scalar;
+};
+
+void vector_float_multiply(
+    const FloatMultiply& op,
+    const APyFloatData* lhs,
+    const APyFloatData* rhs,
+    APyFloatData* dst,
+    std::size_t size
+);
+
 /*!
  * For each element in the iterator regions [ `*_begin`, `*_begin + size` ):
  * * Shift element in `src1_begin` left by `src1_shift_amount`

@@ -4159,6 +4159,14 @@ public:
     )
     {
         using F = FloatingPointMultiplier<SRC1_INC, SRC2_INC, DST_INC>;
+        if constexpr (DST_INC == 1 && SRC1_INC <= 1 && SRC2_INC <= 1) {
+            if (src1_spec == dst_spec && src2_spec == dst_spec
+                && dst_spec.man_bits <= 31 && qntz != QuantizationMode::STOCH_WEIGHTED
+                && qntz != QuantizationMode::STOCH_EQUAL) {
+                vector_spec = dst_spec;
+                vector_mode = qntz;
+            }
+        }
         unsigned SUM_MAN_BITS = unsigned(src1_spec.man_bits + src2_spec.man_bits);
         const bool elementwise_rne = qntz == QuantizationMode::RND_CONV
             && dst_spec.man_bits == std::max(src1_spec.man_bits, src2_spec.man_bits);
@@ -4212,13 +4220,41 @@ public:
         std::size_t nitems = 1
     ) const
     {
-        std::invoke(f, this, src1, src2, dst, nitems);
+        if (nitems >= 8 && vector_spec.exp_bits) {
+            if constexpr ((SRC1_INC == 0) != (SRC2_INC == 0)) {
+                // The scalar RNE loop already scales by signed powers of two
+                // by adjusting the exponent, without multiplying or rounding.
+                const auto& factor = SRC1_INC == 0 ? *src1 : *src2;
+                if (vector_mode == QuantizationMode::RND_CONV && !factor.man) {
+                    return std::invoke(f, this, src1, src2, dst, nitems);
+                }
+            }
+            const auto scalar = [](const void* ctx,
+                                   const APyFloatData* a,
+                                   const APyFloatData* b,
+                                   APyFloatData* z,
+                                   std::size_t n) {
+                const auto* self = static_cast<const FloatingPointMultiplier*>(ctx);
+                std::invoke(self->f, self, a, b, z, n);
+            };
+            simd::vector_float_multiply(
+                { vector_spec, vector_mode, SRC1_INC, SRC2_INC, this, scalar },
+                src1,
+                src2,
+                dst,
+                nitems
+            );
+        } else {
+            std::invoke(f, this, src1, src2, dst, nitems);
+        }
     }
 
 private:
     // Set first during functor initialization
     _FloatingPointMultiplierShort _mul_short;
     _FloatingPointMultiplierGeneral _mul_general;
+    APyFloatSpec vector_spec {};
+    QuantizationMode vector_mode {};
 
     // Pointer `f` to the correct function based on the floating-point specs
     void (FloatingPointMultiplier::*f)(
