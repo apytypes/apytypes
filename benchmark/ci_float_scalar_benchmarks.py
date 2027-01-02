@@ -24,6 +24,17 @@ def test_float_scalar_multiplication_mixed(benchmark) -> None:
     benchmark(lambda x, y: x * y, a, b)
 
 
+# Cubing exercises integer power beyond the special case for squaring.
+def test_float_scalar_integer_power_short(benchmark) -> None:
+    a = APyFloat.from_float(1.25, 4, 7)
+    benchmark(lambda x, n: x**n, a, 3)
+
+
+def test_float_scalar_integer_power_long(benchmark) -> None:
+    a = APyFloat.from_float(1.25, 16, 60)
+    benchmark(lambda x, n: x**n, a, 3)
+
+
 def test_float_scalar_division_short(benchmark) -> None:
     a = APyFloat.from_float(np.random.rand(1)[0] - 0.5, 4, 7)
     b = APyFloat.from_float(np.random.rand(1)[0] - 0.5, 4, 7)
