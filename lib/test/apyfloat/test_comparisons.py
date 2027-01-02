@@ -215,6 +215,21 @@ def test_signed_zero_comparison():
 
 
 @pytest.mark.float_comp
+@pytest.mark.parametrize("one", [1.0, APyFloat.from_float(1.0, 11, 52)])
+def test_comparison_beyond_binary64_precision(one: float | APyFloat):
+    # Both neighbors round to 1.0 in binary64, but must compare distinctly.
+    wide_one = APyFloat.from_float(1.0, 11, 61)
+    below = wide_one.next_down()
+    above = wide_one.next_up()
+    assert below != one
+    assert below < one
+    assert not below >= one
+    assert above != one
+    assert above > one
+    assert not above <= one
+
+
+@pytest.mark.float_comp
 def test_comparison_below_binary64_range():
     # The smallest positive subnormal in this format is 2**-1083.
     zero = APyFloat(0, 0, 0, 11, 61)

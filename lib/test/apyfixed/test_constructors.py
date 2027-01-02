@@ -18,6 +18,13 @@ def test_from_numpy_16bit_float(fixed, dtype):
     )
 
 
+def test_from_float_rejects_zero_dimensional_float16_array():
+    np = pytest.importorskip("numpy")
+    value = np.array(1.25, dtype=np.float16)
+    with pytest.raises(ValueError, match=r"Non supported type: .*numpy\.ndarray"):
+        APyFixed.from_float(value, int_bits=4, frac_bits=2)
+
+
 def test_construction_raises():
     """
     Disallowed construction of `APyFixed` object raises `ValueError`

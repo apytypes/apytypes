@@ -41,6 +41,14 @@ from apytypes.typing import APyArray
 @pytest.mark.parametrize(
     "array_type", [APyFixedArray, APyCFixedArray, APyFloatArray, APyCFloatArray]
 )
+def test_from_array_rejects_list(array_type):
+    with pytest.raises(TypeError, match="incompatible function arguments"):
+        array_type.from_array([1.25, -2.5], 3, 2)
+
+
+@pytest.mark.parametrize(
+    "array_type", [APyFixedArray, APyCFixedArray, APyFloatArray, APyCFloatArray]
+)
 def test_logical_reductions(array_type):
     a = array_type.from_float([0, -0.5, 1], 5, 5)
     assert a.all() is False

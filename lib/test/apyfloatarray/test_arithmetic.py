@@ -327,6 +327,17 @@ def test_scalar_and_broadcast_specialization(op, e, m, bias):
 
 
 @pytest.mark.float_array
+def test_weighted_rounding_subnormal_cancellation():
+    # These adjacent E4M3 normals straddle an exponent boundary. Their
+    # difference is exactly the smallest subnormal, regardless of rounding.
+    x = APyFloatArray.from_bits([0x10, 0x0F], 4, 3)
+    y = APyFloatArray.from_bits([0x0F, 0x10], 4, 3)
+    with APyFloatQuantizationContext(QuantizationMode.STOCH_WEIGHTED, seed=42):
+        assert (x - y).to_bits() == [0x01, 0x81]
+        assert (x + (-y)).to_bits() == [0x01, 0x81]
+
+
+@pytest.mark.float_array
 def test_mixed_subnormal_alignment():
     # The larger operand is subnormal in E4M3, but normal in the E5M3 result.
     # The smaller operand contributes 7/8 ulp at the result precision.

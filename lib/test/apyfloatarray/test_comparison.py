@@ -57,6 +57,14 @@ def test_empty_mixed_bias_equality(cls):
 
 
 @pytest.mark.float_array
+def test_compare_broadcast_outer_axis():
+    pytest.importorskip("numpy")
+    x = APyFloatArray.from_float([[1, 4, 3], [3, 0, -1]], 5, 4)
+    y = APyFloatArray.from_float([2, 1, 3], 4, 3)
+    assert (x < y).tolist() == [[True, False, False], [False, True, True]]
+
+
+@pytest.mark.float_array
 def test_complex_broadcast_mixed_bias_equality():
     pytest.importorskip("numpy")
     x = APyCFloatArray.from_float([[1], [1 + 1j * 2**-10]], 4, 3, bias=8)
