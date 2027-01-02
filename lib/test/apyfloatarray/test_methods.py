@@ -413,6 +413,20 @@ def test_from_bits_numpy():
 
 
 @pytest.mark.float_array
+@pytest.mark.parametrize("cls", [APyFloatArray, APyCFloatArray])
+@pytest.mark.parametrize(("exp_bits", "man_bits"), [(3, 0), (5, 10), (11, 52)])
+def test_from_bits_numpy_signed(cls, exp_bits, man_bits):
+    np = pytest.importorskip("numpy")
+    # Sign-extend narrow inputs before masking to the destination width.
+    words = np.array([[-1, -128], [0, 127]], dtype=np.int8)
+    mask = (1 << (1 + exp_bits + man_bits)) - 1
+    expected = [[int(word) & mask for word in row] for row in words]
+    assert cls.from_bits(words, exp_bits, man_bits).is_identical(
+        cls.from_bits(expected, exp_bits, man_bits)
+    )
+
+
+@pytest.mark.float_array
 @pytest.mark.parametrize("float_array", [APyFloatArray, APyCFloatArray])
 def test_to_numpy(float_array: type[APyCFloatArray]):
     # Skip this test if `NumPy` is not present on the machine

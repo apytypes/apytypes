@@ -279,6 +279,15 @@ def test_from_numpy_16bit_floats(array_type, dtype):
     values = np.arange(65536, dtype=np.uint16).view(dtype).reshape(256, 256)
     with np.errstate(invalid="ignore"):
         widened = values.astype(np.float64)
+    if dtype == "float16":
+        # NumPy may quiet signaling NaNs when widening on ARM. Binary16 input
+        # preserves the sign and all ten mantissa bits, including the quiet bit.
+        bits = values.view(np.uint16)
+        nan = (bits & 0x7FFF) > 0x7C00
+        raw = bits[nan].astype(np.uint64)
+        widened.view(np.uint64)[nan] = (
+            ((raw & 0x8000) << 48) | 0x7FF0000000000000 | ((raw & 0x3FF) << 42)
+        )
     for spec in (native, (4, 3, 5), (11, 52, 1023)):
         expected = array_type.from_array(widened, *spec)
         assert array_type.from_array(values, *spec).is_identical(expected)

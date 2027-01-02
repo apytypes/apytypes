@@ -6,6 +6,18 @@ import pytest
 from apytypes import APyCFixed, APyFixed, APyFloat
 
 
+@pytest.mark.parametrize("fixed", [APyFixed, APyCFixed])
+@pytest.mark.parametrize("dtype", ["float16", "bfloat16"])
+def test_from_numpy_16bit_float(fixed, dtype):
+    np = pytest.importorskip("numpy")
+    scalar = (
+        np.float16 if dtype == "float16" else pytest.importorskip("ml_dtypes").bfloat16
+    )
+    assert fixed.from_float(scalar(-1.25), 4, 1).is_identical(
+        fixed.from_float(-1.25, 4, 1)
+    )
+
+
 def test_construction_raises():
     """
     Disallowed construction of `APyFixed` object raises `ValueError`

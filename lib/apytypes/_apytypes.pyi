@@ -2019,6 +2019,9 @@ class APyCFixedArray:
         """
         Create an :class:`APyCFixedArray` object from an ndarray.
 
+        NumPy inputs include :class:`numpy.float16` and arrays with the
+        :code:`ml_dtypes.bfloat16` dtype.
+
         The initialized fixed-point values are the one closest to the
         input floating-point value, rounded away from zero on ties. Exactly
         two of the three bit-specifiers (`bits`, `int_bits`, `frac_bits`)
@@ -5383,6 +5386,9 @@ class APyFixed:
         Create an :class:`APyFixed` object from an :class:`int`, :class:`float`,
         :class:`APyFixed`, or :class:`APyFloat`.
 
+        NumPy :class:`numpy.float16` and :code:`ml_dtypes.bfloat16` scalars
+        are also accepted.
+
         .. attention::
             It is in all cases better to use :func:`~apytypes.APyFixed.cast` to
             create an :class:`APyFixed` from another :class:`APyFixed`.
@@ -6696,6 +6702,9 @@ class APyFixedArray:
     ) -> APyFixedArray:
         """
         Create an :class:`APyFixedArray` object from an ndarray.
+
+        NumPy inputs include :class:`numpy.float16` and arrays with the
+        :code:`ml_dtypes.bfloat16` dtype.
 
         The input is quantized using :class:`QuantizationMode.RND_INF` and overflow
         is handled using the :class:`OverflowMode.WRAP` mode. Exactly two of the

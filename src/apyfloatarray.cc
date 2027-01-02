@@ -1449,41 +1449,9 @@ APyFloatArray APyFloatArray::from_bits(
 
 void APyFloatArray::_set_bits_from_ndarray(const nb::ndarray<nb::c_contig>& ndarray)
 {
-    // Double value used for converting.
-    APyFloat f(exp_bits, man_bits, bias);
-
-#define CHECK_AND_SET_BITS_FROM_NPTYPE(__TYPE__)                                       \
-    do {                                                                               \
-        if (ndarray.dtype() == nb::dtype<__TYPE__>()) {                                \
-            const auto ndarray_view = ndarray.view<__TYPE__, nb::ndim<1>>();           \
-            for (std::size_t i = 0; i < ndarray.size(); i++) {                         \
-                const auto bits = static_cast<std::uint64_t>(ndarray_view.data()[i]);  \
-                f.update_from_bits(bits);                                              \
-                _data[i] = f.get_data();                                               \
-            }                                                                          \
-            return; /* Conversion completed, exit function */                          \
-        }                                                                              \
-    } while (0)
-
-    // Each `CHECK_AND_SET_BITS_FROM_NPTYPE` checks the dtype of `ndarray` and
-    // converts all the data if it matches. If successful,
-    // `CHECK_AND_SET_BITS_FROM_NPTYPES` returns. Otherwise, the next attempted
-    // conversion will take place
-    CHECK_AND_SET_BITS_FROM_NPTYPE(std::int64_t);
-    CHECK_AND_SET_BITS_FROM_NPTYPE(std::int32_t);
-    CHECK_AND_SET_BITS_FROM_NPTYPE(std::int16_t);
-    CHECK_AND_SET_BITS_FROM_NPTYPE(std::int8_t);
-    CHECK_AND_SET_BITS_FROM_NPTYPE(std::uint64_t);
-    CHECK_AND_SET_BITS_FROM_NPTYPE(std::uint32_t);
-    CHECK_AND_SET_BITS_FROM_NPTYPE(std::uint16_t);
-    CHECK_AND_SET_BITS_FROM_NPTYPE(std::uint8_t);
-
-#undef CHECK_AND_SET_BITS_FROM_NPTYPE
-
-    // None of the `CHECK_AND_VALUES_FROM_NPTYPE` succeeded. Unsupported type, throw
-    // an error. If possible, it would be nice to show a string representation of
-    // the `dtype`. Seems hard to achieve with nanobind, but please fix this if you
-    // find out how this can be achieved.
+    if (try_write_float_bits<1>(ndarray, _data.data(), spec())) {
+        return;
+    }
     throw nb::type_error(
         "APyFloatArray::_set_bits_from_ndarray(): "
         "unsupported `dtype` expecting integer"
@@ -1591,9 +1559,10 @@ bool APyFloatArray::_check_and_set_sign_bits_from_ndarray(
 )
 {
     if (ndarray_sign.dtype() == nb::dtype<DTYPE>()) {
-        auto&& ndarray_view = ndarray_sign.view<DTYPE, nb::ndim<1>>();
-        for (std::size_t i = 0; i < ndarray_sign.size(); i++) {
-            _data[i].sign = bool(DTYPE((ndarray_view.data()[i])));
+        const auto* src = static_cast<const DTYPE*>(ndarray_sign.data());
+        const auto count = ndarray_sign.size();
+        for (std::size_t i = 0; i < count; ++i) {
+            _data[i].sign = bool(src[i]);
         }
         return true;
     }
@@ -1606,11 +1575,11 @@ bool APyFloatArray::_check_and_set_exp_bits_from_ndarray(
 )
 {
     if (ndarray_exp.dtype() == nb::dtype<DTYPE>()) {
-        auto&& ndarray_view = ndarray_exp.view<DTYPE, nb::ndim<1>>();
-        for (std::size_t i = 0; i < ndarray_exp.size(); i++) {
-            std::uint64_t bits = std::uint64_t(ndarray_view.data()[i]);
-            bits &= ((1ULL) << exp_bits) - 1;
-            _data[i].exp = bits;
+        const auto* src = static_cast<const DTYPE*>(ndarray_exp.data());
+        const auto count = ndarray_exp.size();
+        const exp_t mask = (1u << exp_bits) - 1;
+        for (std::size_t i = 0; i < count; ++i) {
+            _data[i].exp = exp_t(src[i]) & mask;
         }
         return true;
     }
@@ -1623,11 +1592,11 @@ bool APyFloatArray::_check_and_set_man_bits_from_ndarray(
 )
 {
     if (ndarray_man.dtype() == nb::dtype<DTYPE>()) {
-        auto&& ndarray_view = ndarray_man.view<DTYPE, nb::ndim<1>>();
-        for (std::size_t i = 0; i < ndarray_man.size(); i++) {
-            std::uint64_t bits = std::uint64_t(ndarray_view.data()[i]);
-            bits &= ((1ULL) << man_bits) - 1;
-            _data[i].man = bits;
+        const auto* src = static_cast<const DTYPE*>(ndarray_man.data());
+        const auto count = ndarray_man.size();
+        const man_t mask = (1ULL << man_bits) - 1;
+        for (std::size_t i = 0; i < count; ++i) {
+            _data[i].man = man_t(src[i]) & mask;
         }
         return true;
     }

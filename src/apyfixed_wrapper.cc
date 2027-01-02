@@ -649,6 +649,9 @@ void bind_fixed(nb::module_& m)
             Create an :class:`APyFixed` object from an :class:`int`, :class:`float`,
             :class:`APyFixed`, or :class:`APyFloat`.
 
+            NumPy :class:`numpy.float16` and :code:`ml_dtypes.bfloat16` scalars
+            are also accepted.
+
             .. attention::
                 It is in all cases better to use :func:`~apytypes.APyFixed.cast` to
                 create an :class:`APyFixed` from another :class:`APyFixed`.

@@ -29,6 +29,54 @@ def test_from_large_integers_wraps_to_single_limb(fixed_array):
 
 
 @pytest.mark.parametrize("fixed_array", [APyFixedArray, APyCFixedArray])
+@pytest.mark.parametrize(
+    ("bits", "frac_bits"),
+    [(20, 3), (32, -2), (64, 0), (65, 16), (100, 96), (193, 128), (193, 1073)],
+)
+@pytest.mark.parametrize("dtype", ["float32", "float64"])
+def test_float_conversion_rounding_and_wrap(fixed_array, bits, frac_bits, dtype):
+    np = pytest.importorskip("numpy")
+    # Include shifts on both sides of limb boundaries and subnormal inputs.
+    values = np.array(
+        [
+            0.0,
+            np.finfo(dtype).smallest_subnormal,
+            0.0625,
+            0.5,
+            1.5,
+            2.0,
+            2**31 + 0.5,
+            2**52 + 1,
+            2**63,
+            2**64,
+            np.finfo(dtype).max,
+        ],
+        dtype=dtype,
+    )
+    values = np.concatenate((values, -values))
+
+    def rounded(x):
+        num, den = abs(x).as_integer_ratio()
+        num <<= max(0, frac_bits)
+        den <<= max(0, -frac_bits)
+        magnitude = (2 * num + den) // (2 * den)
+        return -magnitude if x < 0 else magnitude
+
+    numbers = values.tolist()
+    raw = [rounded(x) for x in numbers]
+    expected = fixed_array(raw, bits=bits, frac_bits=frac_bits)
+    for data in (values, numbers):
+        assert fixed_array.from_float(
+            data, bits=bits, frac_bits=frac_bits
+        ).is_identical(expected)
+    if fixed_array is APyFixedArray:
+        for x, pattern in zip(numbers, raw):
+            assert APyFixed.from_float(x, bits=bits, frac_bits=frac_bits).is_identical(
+                APyFixed(pattern, bits=bits, frac_bits=frac_bits)
+            )
+
+
+@pytest.mark.parametrize("fixed_array", [APyFixedArray, APyCFixedArray])
 @pytest.mark.parametrize("frac_bits", [-3, 0, 7, 20, 23])
 @pytest.mark.parametrize("dtype", ["uint64", "int64"])
 def test_from_numpy_integer_scales_and_wraps(fixed_array, frac_bits, dtype):
@@ -382,9 +430,42 @@ def test_base_constructor_ndarray(fixed_array: type[APyCFixedArray], dt: str):
 
 
 @pytest.mark.parametrize("fixed_array", [APyFixedArray, APyCFixedArray])
+@pytest.mark.parametrize("dtype", ["float16", "bfloat16"])
+def test_from_numpy_16bit_floats(fixed_array, dtype):
+    np = pytest.importorskip("numpy")
+    if dtype == "bfloat16":
+        dtype = pytest.importorskip("ml_dtypes").bfloat16
+
+    # All finite encodings, including subnormals, ties and values that wrap.
+    values = np.arange(65536, dtype=np.uint16).view(dtype)
+    with np.errstate(invalid="ignore"):
+        widened = values.astype(np.float64)
+    finite = np.isfinite(widened)
+    values = values[finite].reshape(256, -1)
+    widened = widened[finite].reshape(values.shape)
+    for spec in ((4, 3), (129, 133)):
+        expected = fixed_array.from_array(widened, *spec)
+        assert fixed_array.from_array(values, *spec).is_identical(expected)
+
+    actual = fixed_array.from_float(values.T, 4, 3)
+    assert actual.is_identical(fixed_array.from_array(widened.T, 4, 3))
+    sample = np.array([1.25, -0.5, 3.75], dtype=dtype)
+    reference = fixed_array.from_float(sample.tolist(), 4, 3)
+    assert fixed_array.from_float(list(sample), 4, 3).is_identical(reference)
+    sample.flags.writeable = False
+    assert fixed_array.from_array(sample, 4, 3).is_identical(reference)
+    swapped = sample.astype(sample.dtype.newbyteorder())
+    assert fixed_array.from_array(swapped, 4, 3).is_identical(reference)
+
+    for value in ("nan", "inf"):
+        with pytest.raises(ValueError, match=f"Cannot convert {value} to fixed-point"):
+            fixed_array.from_array(np.array([float(value)], dtype=dtype), 4, 3)
+
+
+@pytest.mark.parametrize("fixed_array", [APyFixedArray, APyCFixedArray])
 def test_from_numpy_raises(fixed_array: type[APyCFixedArray]):
     np = pytest.importorskip("numpy")
-    a = np.asarray([[0.0, 1.0]], dtype="half")
+    a = np.asarray([[False, True]])
     with pytest.raises(TypeError, match=r"APyC?FixedArray\.from_array: unsupported"):
         fixed_array.from_array(a, 14, 4)
     a = np.asarray([[0.0, 1.0]])

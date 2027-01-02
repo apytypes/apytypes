@@ -1900,9 +1900,8 @@ APyFixedArray APyFixedArray::from_numbers(
     std::optional<int> bits
 )
 {
-    if (nb::isinstance<nb::ndarray<>>(number_seq)) {
-        // Sequence is NDArray. Initialize using `from_array`
-        auto ndarray = nb::cast<nb::ndarray<nb::c_contig>>(number_seq);
+    nb::ndarray<nb::c_contig> ndarray;
+    if (try_float_ndarray(number_seq, ndarray)) {
         return from_array(ndarray, int_bits, frac_bits, bits);
     }
 
@@ -2182,11 +2181,13 @@ APyFixedArray APyFixedArray::_checked_2d_matmul(
 
 void APyFixedArray::_set_bits_from_ndarray(const nb::ndarray<nb::c_contig>& ndarray)
 {
+    const auto count = ndarray.size();
+    const auto extension_limbs = _itemsize - 1;
 #define CHECK_AND_SET_BITS_FROM_NPTYPE(__TYPE__)                                       \
     do {                                                                               \
         if (ndarray.dtype() == nb::dtype<__TYPE__>()) {                                \
             auto ndarray_view = ndarray.view<__TYPE__, nb::ndim<1>>();                 \
-            for (std::size_t i = 0; i < ndarray.size(); i++) {                         \
+            for (std::size_t i = 0; i < count; i++) {                                  \
                 apy_limb_t data;                                                       \
                 if constexpr (std::is_signed<__TYPE__>::value) {                       \
                     data = static_cast<apy_limb_signed_t>(ndarray_view.data()[i]);     \
@@ -2194,10 +2195,10 @@ void APyFixedArray::_set_bits_from_ndarray(const nb::ndarray<nb::c_contig>& ndar
                     data = static_cast<apy_limb_t>(ndarray_view.data()[i]);            \
                 }                                                                      \
                 _data[i * _itemsize] = data;                                           \
-                if (_itemsize >= 2) {                                                  \
+                if (extension_limbs) {                                                 \
                     std::fill_n(                                                       \
                         _data.begin() + i * _itemsize + 1,                             \
-                        _itemsize - 1,                                                 \
+                        extension_limbs,                                               \
                         apy_limb_signed_t(data) < 0 ? -1 : 0                           \
                     );                                                                 \
                 }                                                                      \
